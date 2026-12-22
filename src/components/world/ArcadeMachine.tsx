@@ -110,7 +110,6 @@ const BEZEL_MATERIAL = displayMaterial(new MeshBasicMaterial({ color: '#3a3a46' 
 const BEZEL = 0.05;
 const MARQUEE_PIXELS: [number, number] = [336, 49];
 const MARQUEE_EDGE = 3;
-const MARQUEE_DOT = 6;
 const MARQUEE_FONT = 24;
 
 function marqueeTexture(label: string, hex: string, highlighted: boolean, family: string): CanvasTexture {
@@ -130,13 +129,7 @@ function marqueeTexture(label: string, hex: string, highlighted: boolean, family
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#17131c';
-  const middle = Math.floor(height / 2);
-  ctx.fillText(label, width / 2, middle + 2);
-  const first = Math.round(ctx.measureText(label).width / 2) + 14;
-  const dots = [0, 1, 2].map((k) => first + k * 2 * MARQUEE_DOT);
-  if (dots[2] + MARQUEE_DOT <= width / 2 - MARQUEE_EDGE) {
-    for (const at of dots) for (const side of [-1, 1]) ctx.fillRect(width / 2 + side * at - MARQUEE_DOT / 2, middle - MARQUEE_DOT / 2, MARQUEE_DOT, MARQUEE_DOT);
-  }
+  ctx.fillText(label, width / 2, Math.floor(height / 2) + 2);
   const texture = new CanvasTexture(canvas);
   texture.magFilter = NearestFilter;
   texture.colorSpace = SRGBColorSpace;
