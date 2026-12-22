@@ -44,7 +44,7 @@ export default function WorldLoader({
   return (
     <div style={BACKGROUND} className="fixed inset-0 flex flex-col items-center justify-center p-6">
       <div className="flex flex-col items-center gap-8 [@media(min-height:820px)]:gap-10">
-        <h1 className="font-minecraft text-[32px] leading-none text-mauve [text-shadow:4px_4px_0_#3a0018]">
+        <h1 className="font-minecraft text-[32px] leading-none text-mauve [text-shadow:4px_4px_0_#420812]">
           kryo&apos;s world
         </h1>
 

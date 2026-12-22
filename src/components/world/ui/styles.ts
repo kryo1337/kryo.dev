@@ -15,4 +15,4 @@ export const TOOLTIP =
 export const PIXEL_SHADOW = '[text-shadow:2px_2px_0_#2a2a2a]';
 
 export const TITLE =
-  'font-minecraft text-mauve leading-none [text-shadow:4px_4px_0_#3a0018]';
+  'font-minecraft text-mauve leading-none [text-shadow:4px_4px_0_#420812]';

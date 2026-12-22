@@ -52,7 +52,7 @@ export default function Hero({ onContact }: { onContact: () => void }) {
             className="group relative hidden aspect-video border-2 border-black shadow-[0_0_0_2px_#3b3b4a] outline-none hover:shadow-[0_0_0_2px_#fff] focus-visible:shadow-[0_0_0_2px_#fff] max-lg:mt-8 max-lg:max-w-md md:block lg:col-span-4 lg:aspect-auto lg:self-stretch"
           >
             <Image
-              src="/images/world-preview.webp"
+              src="/images/world-sunset.webp"
               alt="The plaza in kryo's world: project machines, a fountain and a waterfall under a sunset sky"
               width={1280}
               height={720}

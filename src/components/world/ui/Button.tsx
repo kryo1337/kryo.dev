@@ -20,7 +20,7 @@ const TONE = {
   normal: `${GREY} border-black text-white`,
   danger: `${GREY} border-[#ff4a4a] text-[#ff6b6b] hover:text-[#ff8a8a] focus-visible:text-[#ff8a8a]`,
   accent:
-    'border-black bg-[#c80050] text-white shadow-[inset_2px_2px_0_#f0508c,inset_-2px_-2px_0_#7d0032] [text-shadow:2px_2px_0_#5a0024] hover:bg-[#e0206a] hover:border-white hover:shadow-[inset_2px_2px_0_#ff7fae,inset_-2px_-2px_0_#96003c] focus-visible:bg-[#e0206a] focus-visible:border-white focus-visible:shadow-[inset_2px_2px_0_#ff7fae,inset_-2px_-2px_0_#96003c] active:bg-[#9c003e] active:shadow-[inset_2px_2px_0_#6e002c,inset_-2px_-2px_0_#d03a78] active:hover:bg-[#9c003e] active:hover:shadow-[inset_2px_2px_0_#6e002c,inset_-2px_-2px_0_#d03a78]',
+    'border-black bg-[#ff1f44] text-white shadow-[inset_2px_2px_0_#ff7a90,inset_-2px_-2px_0_#9f132b] [text-shadow:2px_2px_0_#660c1b] hover:bg-[#ff4765] hover:border-white hover:shadow-[inset_2px_2px_0_#ffa0b1,inset_-2px_-2px_0_#bf1733] focus-visible:bg-[#ff4765] focus-visible:border-white focus-visible:shadow-[inset_2px_2px_0_#ffa0b1,inset_-2px_-2px_0_#bf1733] active:bg-[#c71835] active:shadow-[inset_2px_2px_0_#8c1125,inset_-2px_-2px_0_#ff5c78] active:hover:bg-[#c71835] active:hover:shadow-[inset_2px_2px_0_#8c1125,inset_-2px_-2px_0_#ff5c78]',
 };
 
 const DISABLED =

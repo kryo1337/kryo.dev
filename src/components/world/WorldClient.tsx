@@ -39,7 +39,7 @@ export default function WorldClient() {
   if (isMobile) {
     return (
       <div style={BACKGROUND} className="fixed inset-0 flex flex-col items-center justify-center gap-8 p-6">
-        <h1 className="text-center font-minecraft text-[24px] leading-none text-mauve [text-shadow:3px_3px_0_#3a0018]">
+        <h1 className="text-center font-minecraft text-[24px] leading-none text-mauve [text-shadow:3px_3px_0_#420812]">
           kryo&apos;s world
         </h1>
         <Panel title="Desktop only" className="w-full max-w-sm">

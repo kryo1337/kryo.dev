@@ -16,8 +16,8 @@ const linksVisibility = "hidden xl:flex";
 function StatusLabels({ project }: { project: Project }) {
   return (
     <span className="flex flex-wrap gap-x-2 text-[18px] leading-tight md:text-[20px]">
-      {statusLabels(project).map(({ label, color }) => (
-        <span key={label} style={{ color }} className="whitespace-nowrap">
+      {statusLabels(project).map(({ label, soft }) => (
+        <span key={label} style={{ color: soft }} className="whitespace-nowrap">
           [{label}]
         </span>
       ))}

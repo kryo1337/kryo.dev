@@ -11,8 +11,8 @@ const t = (name: string) => `/textures/${name}.png`;
 const DARK = t('dark_stone');
 const SMOOTH = t('smooth_stone');
 const WHITE = t('plaster_white');
-const CLAY = t('clay');
-const TILE = t('clay_tile');
+const CLAY = t('red_clay');
+const TILE = t('red_clay_tile');
 const PILLAR = t('pillar_side');
 const CHISELED = t('chiseled_brick');
 const PLANKS = t('planks_dark');
@@ -209,7 +209,7 @@ export function cabinetGeometry(): BufferGeometry {
 const CONTROLS: [number, number, number, number, number, number, string][] = [
   [-6.6, 15.9, 5.4, -4.4, 16.3, 7.6, '#23232c'],
   [-5.8, 16.3, 6.2, -5.2, 17.2, 6.8, '#8b8f9c'],
-  [-6.3, 17.2, 5.7, -4.7, 18.6, 7.3, '#d8145c'],
+  [-6.3, 17.2, 5.7, -4.7, 18.6, 7.3, '#f01a40'],
   [1.2, 15.9, 6, 2.8, 16.6, 7.6, '#e04444'],
   [3.8, 15.9, 5, 5.4, 16.6, 6.6, '#f0b02c'],
   [6.4, 15.9, 6, 8, 16.6, 7.6, '#44c060'],

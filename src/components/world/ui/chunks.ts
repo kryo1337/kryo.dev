@@ -118,7 +118,7 @@ const BLOCK_COLORS: Partial<Record<BlockId, [number, number, number]>> = {
   planksDark: color('#73492c'),
   barrel: color('#8c613b'),
   coarseDirt: color('#8f6e4e'),
-  clay: color('#c80050'),
+  clay: color('#ff1f44'),
   pillar: color('#c0bebb'),
 };
 const SHAPE_COLORS: [RegExp, BlockId][] = [

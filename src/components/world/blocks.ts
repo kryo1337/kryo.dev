@@ -114,9 +114,9 @@ const COBBLE_DEF = uniform('/textures/cobble.png');
 const SMOOTH_DEF = uniform('/textures/smooth_stone.png');
 const DARK_DEF = uniform('/textures/dark_stone.png');
 const PLANKS_DARK_DEF = uniform('/textures/planks_dark.png');
-const CLAY_DEF = uniform('/textures/clay.png');
+const CLAY_DEF = uniform('/textures/red_clay.png');
 const WHITE_DEF = uniform('/textures/plaster_white.png');
-const BANNER_DEF = uniform('/textures/banner.png');
+const BANNER_DEF = uniform('/textures/red_banner.png');
 const IVY_DEF: BlockDef = { ...uniform('/textures/ivy.png'), alpha: 'cutout' };
 const LADDER_DEF: BlockDef = { top: '/textures/ladder.png', side: '/textures/ladder.png', bottom: '/textures/ladder.png', alpha: 'cutout' };
 const TRAPDOOR_DEF: BlockDef = { top: '/textures/trapdoor.png', side: '/textures/trapdoor.png', bottom: '/textures/trapdoor.png' };
@@ -181,11 +181,11 @@ export const BLOCK_DEFS: Record<BlockId, BlockDef> = {
   ...defsOf(IVY_IDS, IVY_DEF),
   chain: { ...uniform('/textures/chain.png'), alpha: 'cutout' },
   clay: CLAY_DEF,
-  clayTile: uniform('/textures/clay_tile.png'),
+  clayTile: uniform('/textures/red_clay_tile.png'),
   ...defsOf(familyIds('Clay'), CLAY_DEF),
   ...defsOf(familyIds('White'), WHITE_DEF),
-  glassClay: { ...uniform('/textures/glass_clay.png'), alpha: 'coverage' },
-  glassClayPane: { top: '/textures/glass_clay_top.png', side: '/textures/glass_clay.png', bottom: '/textures/glass_clay_top.png', alpha: 'coverage' },
+  glassClay: { ...uniform('/textures/red_glass.png'), alpha: 'coverage' },
+  glassClayPane: { top: '/textures/glass_clay_top.png', side: '/textures/red_glass.png', bottom: '/textures/glass_clay_top.png', alpha: 'coverage' },
   pillar: { top: '/textures/pillar_top.png', side: '/textures/pillar_side.png', bottom: '/textures/pillar_top.png' },
   fenceSmooth: SMOOTH_DEF,
   fenceClay: CLAY_DEF,

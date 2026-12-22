@@ -7,7 +7,7 @@ const STATE_COLORS = [
   [58, 61, 78],
 ];
 const BRIGHTNESS = [0, 0, 0.42, 0.62, 0.8, 1];
-const FRONT = [200, 0, 80, 150];
+const FRONT = [255, 31, 68, 150];
 
 function shade(i: number, px: number, pz: number): number {
   const north = pz > 0 && pixels[(i - MAP_SIZE) * 4 + 3] ? heights[i - MAP_SIZE] : heights[i];
