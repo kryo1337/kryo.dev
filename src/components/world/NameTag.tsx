@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { CanvasTexture, NearestFilter, SRGBColorSpace } from 'three';
+import { useEffect, useMemo } from 'react';
+import { CanvasTexture, Color, NearestFilter, SRGBColorSpace } from 'three';
+import { usePixelFont } from './pixelFont';
 
 const SCALE = 24;
 const PAD_X = 10;
 const PAD_Y = 6;
+const TEXT_BOOST = new Color(1.8, 1.8, 1.8);
 
 function makeTexture(text: string, family: string): { texture: CanvasTexture; aspect: number } {
   const canvas = document.createElement('canvas');
@@ -16,10 +18,12 @@ function makeTexture(text: string, family: string): { texture: CanvasTexture; as
   const height = SCALE + PAD_Y * 2;
   canvas.width = width;
   canvas.height = height;
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
   ctx.fillRect(0, 0, width, height);
   ctx.font = font;
   ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#3a3a3a';
+  ctx.fillText(text, PAD_X + 3, height / 2 + 5);
   ctx.fillStyle = '#ffffff';
   ctx.fillText(text, PAD_X, height / 2 + 2);
   const texture = new CanvasTexture(canvas);
@@ -30,29 +34,16 @@ function makeTexture(text: string, family: string): { texture: CanvasTexture; as
 }
 
 export default function NameTag({ text, position }: { text: string; position: [number, number, number] }) {
-  const [tex, setTex] = useState<{ texture: CanvasTexture; aspect: number } | null>(null);
+  const family = usePixelFont();
+  const tag = useMemo(() => (family ? makeTexture(text, family) : null), [text, family]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const family = getComputedStyle(document.documentElement).getPropertyValue('--font-minecraft').trim() || 'monospace';
-    document.fonts
-      .load(`${SCALE}px ${family}`)
-      .catch(() => undefined)
-      .then(() => {
-        if (!cancelled) setTex(makeTexture(text, family));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [text]);
+  useEffect(() => () => tag?.texture.dispose(), [tag]);
 
-  useEffect(() => () => tex?.texture.dispose(), [tex]);
-
-  if (!tex) return null;
+  if (!tag) return null;
   const h = 0.32;
   return (
-    <sprite position={position} scale={[h * tex.aspect, h, 1]}>
-      <spriteMaterial map={tex.texture} transparent depthWrite={false} toneMapped={false} />
+    <sprite position={position} scale={[h * tag.aspect, h, 1]}>
+      <spriteMaterial map={tag.texture} color={TEXT_BOOST} transparent depthWrite={false} toneMapped={false} />
     </sprite>
   );
 }

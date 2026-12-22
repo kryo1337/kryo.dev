@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:physics": "node --no-warnings tests/physics/vectors.test.mts && node --no-warnings tests/physics/adapter.test.mjs && node --no-warnings tests/physics/parkour.test.mjs && node --no-warnings tests/physics/terrain.test.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",
@@ -32,6 +33,7 @@
     "baseline-browser-mapping": "^2.9.19",
     "eslint": "^9",
     "eslint-config-next": "16.0.5",
+    "jiti": "^2.6.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

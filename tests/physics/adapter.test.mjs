@@ -1,0 +1,800 @@
+import { createJiti } from 'jiti';
+const jiti = createJiti(import.meta.url, { interopDefault: false });
+const W = new URL('../../src/components/world', import.meta.url).pathname;
+const map = await jiti.import(W + '/map.ts');
+const core = await jiti.import(W + '/physics/mc189.ts');
+const { PHYSICS_WORLD, blockBoxes } = await jiti.import(W + '/physics/world.ts');
+const mesher = await jiti.import(W + '/render/mesher.ts');
+const { editExport } = await jiti.import(W + '/build.ts');
+const terrain = await jiti.import(W + '/worldgen-terrain.ts');
+const { WORLD, EDITS, SPAWN, WORLD_EDGE, blockAt, isSolid, isMachineCell, forEachVoxel, placeBlock, removeBlock, generateWorld } = map;
+for (const steps = generateWorld(); !steps.next().done; );
+const PATCH = { x0: -11, x1: 11, z0: -8, z1: -5 };
+const paving = [];
+for (let x = PATCH.x0; x <= PATCH.x1; x++) for (let z = PATCH.z0; z <= PATCH.z1; z++) paving.push([x, 0, z, 'smoothStone']);
+map.applyWorldEdits(WORLD.voxels, paving);
+const { SURFACE, LIQUID } = terrain;
+const column = (x, z) => (x + 200) * 400 + z + 200;
+
+let pass = 0, fail = 0;
+const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
+const f = (n) => (Math.round(n * 1e6) / 1e6).toString();
+const DIRS = { S: [0, 1, 0], N: [0, -1, 180], E: [1, 0, -90], W: [-1, 0, 90] };
+const input = (o = {}) => ({ forward: 0, strafe: 0, jump: false, sneak: false, sprintKey: false, yaw: 0, ...o });
+function run(s, inp, n, each) { for (let i = 0; i < n; i++) { core.tick(s, inp, PHYSICS_WORLD); each?.(s, i); } return s; }
+function settle(x, y, z) { return run(core.createPlayerState(x, y, z), input(), 30); }
+const liquid = (id) => id !== undefined && map.LIQUID_KIND[map.CODES[id]] > 0;
+const shaped = (id) => id !== undefined && !liquid(id) && (map.SHAPED_IDS.includes(id) || ['hedge', 'lantern', 'stairBrick'].includes(id));
+const fullAt = (x, y, z) => { const id = blockAt(x, y, z); return id !== undefined && !liquid(id) && !shaped(id); };
+const empty = (x, y, z) => blockAt(x, y, z) === undefined && !isMachineCell(x, y, z);
+const cells = (pred) => { const out = []; forEachVoxel(WORLD.voxels, (x, y, z, id) => { if (Math.abs(x) <= 37 && Math.abs(z) <= 37 && pred(id)) out.push([x, y, z, id]); }); return out.sort((a, b) => a[0] - b[0] || a[2] - b[2] || a[1] - b[1]); };
+function approach(x, y, z, d) {
+  const [dx, dz] = DIRS[d];
+  const nx = x - dx, nz = z - dz;
+  return empty(nx, y, nz) && empty(nx, y + 1, nz) && empty(nx, y + 2, nz) && empty(x, y + 1, z) && empty(x, y + 2, z) &&
+    fullAt(nx, y - 1, nz) && empty(nx - dx, y, nz - dz) && empty(nx - dx, y + 1, nz - dz) && fullAt(nx - dx, y - 1, nz - dz);
+}
+
+{
+  let bad = 0, total = 0;
+  forEachVoxel(WORLD.voxels, (x, y, z, id) => { total++; if (!liquid(id) !== isSolid(x, y, z)) bad++; });
+  check('isSolid matches every block except still and flowing water and lava (prefilter is safe)', bad === 0 && total > 0, `mismatches=${bad}, blocks=${total}`);
+}
+
+{
+  const s = core.createPlayerState(...SPAWN);
+  let minY = Infinity, maxY = -Infinity;
+  run(s, input(), 200, (p, i) => { if (i >= 20) { minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); } });
+  const ground = Math.max(...[-1, 0].flatMap((ox) => [-1, 0].map((oz) => { for (let y = 5; y >= 0; y--) if (blockAt(Math.floor(SPAWN[0] + ox * 0.6 + 0.3), y, Math.floor(SPAWN[2] + oz * 0.6 + 0.3)) !== undefined) return y + 1; return 0; })));
+  check('spawn settles on the ground and stays for 200 idle ticks', s.onGround && minY === ground && maxY === ground, `y=${f(s.y)} expected=${ground} range=[${f(minY)},${f(maxY)}] onGround=${s.onGround}`);
+}
+
+for (const [d, axisX, sign] of [['E', true, 1], ['W', true, -1], ['S', false, 1], ['N', false, -1]]) {
+  const limit = sign * (WORLD_EDGE - 0.3);
+  const cx = axisX ? sign * 190 : 20, cz = axisX ? 20 : sign * 190;
+  const s = core.createPlayerState(cx + 0.5, 0.5, cz + 0.5);
+  let maxPos = -Infinity, swam = 0;
+  run(s, input({ forward: 1, sprintKey: true, jump: true, yaw: DIRS[d][2] }), 400, (p) => { maxPos = Math.max(maxPos, sign * (axisX ? p.x : p.z)); swam += p.inWater ? 1 : 0; });
+  const pos = axisX ? s.x : s.z;
+  check(`edge ${d}: swimming into the offshore wall stops at the bound`, blockAt(cx, 0, cz) === 'water' && swam > 200 && Math.abs(pos - limit) < 1e-6 && maxPos <= sign * limit + 1e-6, `start (${cx},0.5,${cz}) in ${blockAt(cx, 0, cz)}, in water ${swam}/400 ticks, final=${f(pos)} bound=${limit} y=${f(s.y)}`);
+}
+
+{
+  const columns = [];
+  for (let x = -195; x <= 195; x++) for (let z = -195; z <= 195; z++) if (Math.abs(x) > 37 || Math.abs(z) > 37) columns.push([x, z, SURFACE[column(x, z)], LIQUID[column(x, z)]]);
+  const clearAbove = (x, h, z) => empty(x, h + 1, z) && empty(x, h + 2, z);
+  const flat = (x, h, z, id) => [-1, 0, 1].every((dx) => [-1, 0, 1].every((dz) => blockAt(x + dx, h, z + dz) === id && clearAbove(x + dx, h, z + dz)));
+  const stand = (label, [x, z, h]) => {
+    const s = settle(x + 0.5, h + 1, z + 0.5);
+    check(`world: standing on ${label} settles on its top block`, s.onGround && s.y === h + 1 && !s.inWater, `${blockAt(x, h, z)} at (${x},${h},${z}) y=${f(s.y)} onGround=${s.onGround}`);
+  };
+  stand('a beach', columns.find(([x, z, h, l]) => l === -128 && flat(x, h, z, 'sand')));
+  stand('the highest peak', columns.filter(([x, z, h, l]) => l === -128 && clearAbove(x, h, z) && fullAt(x, h, z)).reduce((a, b) => (b[2] > a[2] ? b : a)));
+  const bed = columns.find(([x, z, h, l]) => l === 0 && h <= -4 && Math.max(Math.abs(x), Math.abs(z)) > 180);
+  const sb = core.createPlayerState(bed[0] + 0.5, 0, bed[1] + 0.5);
+  let wet = false;
+  run(sb, input(), 600, (p) => { wet ||= p.inWater; });
+  check('world: sinking in the sea comes to rest on the sea bed', wet && sb.onGround && sb.y === bed[2] + 1, `column (${bed[0]},${bed[1]}) bed y=${bed[2]}, rested at y=${f(sb.y)} onGround=${sb.onGround}`);
+  const swim = (label, [x, z, h, l], id) => {
+    const s = core.createPlayerState(x + 0.5, h + 1, z + 0.5);
+    let wet = 0, top = s.y;
+    run(s, input({ jump: true }), 200, (p) => { wet += p.inWater ? 1 : 0; top = Math.max(top, p.y); });
+    check(`world: holding jump in ${label} swims up to the surface`, liquid(blockAt(x, h + 1, z)) && blockAt(x, h + 1, z).startsWith(id) && PHYSICS_WORLD.material(x, h + 1, z).water && wet > 20 && top >= l, `${id} column (${x},${z}) bed ${h} level ${l}: in liquid ${wet}/200 ticks, rose to y=${f(top)}`);
+  };
+  swim('the sea', columns.find(([x, z, h, l]) => l === 0 && h <= -3 && Math.max(Math.abs(x), Math.abs(z)) > 180), 'water');
+  swim('a river', columns.find(([x, z, h, l]) => Math.hypot(x + 104, z + 70) < 10 && l > 0 && l - h >= 2 && blockAt(x, l, z) === 'water'), 'water');
+  swim('the lava stream', columns.filter(([x, z, h]) => /^lava(\d|Fall)/.test(blockAt(x, h + 1, z))).reduce((a, b) => (b[3] - b[2] > a[3] - a[2] ? b : a)), 'lava');
+}
+
+function walkInto(x, y, z, d, ticks, o = {}) {
+  const [dx, dz] = DIRS[d];
+  const s = settle(x - 2 * dx + 0.5, y, z - 2 * dz + 0.5);
+  const startY = s.y;
+  let maxY = s.y;
+  run(s, input({ forward: 1, yaw: DIRS[d][2], ...o }), ticks, (p) => { maxY = Math.max(maxY, p.y); });
+  return { s, startY, maxY, along: dx ? s.x : s.z, dx, dz };
+}
+
+{
+  const c = cells((id) => id === 'slabBrick').flatMap(([x, y, z]) => Object.keys(DIRS).filter((d) => approach(x, y, z, d)).map((d) => [x, y, z, d]))[0];
+  if (!c) check('bottom slab step-up', false, 'no slab with a clear approach');
+  else {
+    const [x, y, z, d] = c;
+    const [dx, dz] = DIRS[d];
+    const s = settle(x - 2 * dx + 0.5, y, z - 2 * dz + 0.5);
+    const startY = s.y; let maxY = s.y, jumped = false;
+    const inp = input({ forward: 1, yaw: DIRS[d][2] });
+    for (let i = 0; i < 60; i++) { core.tick(s, inp, PHYSICS_WORLD); maxY = Math.max(maxY, s.y); if (dx * (s.x - (x + 0.5)) + dz * (s.z - (z + 0.5)) >= 0) break; }
+    check('walking onto a bottom slab steps up +0.5 without jumping', s.y - startY === 0.5 && maxY - startY === 0.5 && s.onGround && !jumped, `slab (${x},${y},${z}) from ${d}-ward walk: y ${f(startY)} -> ${f(s.y)}, max ${f(maxY)}`);
+  }
+}
+
+{
+  const c = cells((id) => !shaped(id) && !liquid(id))
+    .filter(([x, y, z]) => y === 1 && empty(x, y + 1, z) && empty(x, y + 2, z))
+    .sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]))
+    .flatMap(([x, y, z]) => Object.keys(DIRS).filter((d) => approach(x, y, z, d)).map((d) => [x, y, z, d]))[0];
+  const [x, y, z, d] = c;
+  const [dx, dz] = DIRS[d];
+  const a = walkInto(x, y, z, d, 40);
+  const face = (dx ? x : z) + (dx + dz > 0 ? 0 : 1) - Math.sign(dx + dz) * core.HALF_WIDTH;
+  check('a full block cannot be stepped onto without jumping', a.s.y === a.startY && a.maxY === a.startY && Math.abs(a.along - face) < 1e-6, `block ${blockAt(x, y, z)} (${x},${y},${z}) walking ${d}: y stays ${f(a.s.y)}, stopped at ${f(a.along)} (face ${f(face)})`);
+  const s = settle(x - 2 * dx + 0.5, y, z - 2 * dz + 0.5);
+  const inp = input({ forward: 1, jump: true, yaw: DIRS[d][2] });
+  for (let i = 0; i < 60; i++) { core.tick(s, inp, PHYSICS_WORLD); if (s.onGround && s.y === y + 1) break; }
+  check('a full block can be jumped onto', s.y === y + 1 && s.onGround, `y ${f(a.startY)} -> ${f(s.y)} standing on top`);
+}
+
+{
+  let c = cells((id) => id === 'fenceBrick').flatMap(([x, y, z]) => Object.keys(DIRS).filter((d) => approach(x, y, z, d)).map((d) => [x, y, z, d]))[0];
+  let placed = null;
+  if (!c) {
+    const [x, y, z] = [6, 1, 5];
+    if (!placeBlock(x, y, z, 'fenceBrick')) throw new Error('cannot place test fence');
+    placed = [x, y, z];
+    c = [x, y, z, Object.keys(DIRS).find((d) => approach(x, y, z, d))];
+  }
+  const [x, y, z, d] = c;
+  const a = walkInto(x, y, z, d, 80, { jump: true, sprintKey: true });
+  const crossed = a.dx * (a.s.x - (x + 0.5)) + a.dz * (a.s.z - (z + 0.5));
+  check('a fence cannot be jumped over', crossed < -0.5 && a.maxY - a.startY < 1.5, `${placed ? 'placed' : 'existing'} fence (${x},${y},${z}) sprint-jumping ${d}-ward for 80 ticks: centre stays ${f(-crossed)} before the fence centre, max rise ${f(a.maxY - a.startY)}`);
+  if (placed) removeBlock(...placed);
+}
+
+{
+  const [x, y, z] = [6, 1, 5];
+  const id = 'stairBrickE';
+  if (!placeBlock(x, y, z, id)) throw new Error('cannot place test stair');
+  const ok = approach(x, y, z, 'E') && approach(x, y, z, 'W');
+  const s = settle(x - 2 + 0.5, y, z + 0.5); const startY = s.y; let maxY = s.y;
+  const inp = input({ forward: 1, yaw: DIRS.E[2] });
+  for (let i = 0; i < 80; i++) { core.tick(s, inp, PHYSICS_WORLD); maxY = Math.max(maxY, s.y); if (s.x - (x + 0.5) >= 0.45) break; }
+  check('a stair can be walked up from its low side', ok && s.y - startY === 1 && maxY - startY === 1, `placed ${id} (${x},${y},${z}) (no existing stair has a clear approach), walking E: y ${f(startY)} -> ${f(s.y)}`);
+  const a = walkInto(x, y, z, 'W', 40);
+  check('a stair blocks from its high side', a.s.y === a.startY && a.maxY === a.startY && Math.abs(a.along - (x + 1 + core.HALF_WIDTH)) < 1e-6, `walking W: y stays ${f(a.s.y)}, stopped at x=${f(a.along)} (face ${x + 1})`);
+  removeBlock(x, y, z);
+}
+
+{
+  const m = WORLD.machines.find((mm) => mm.rotationY === 0);
+  const box = WORLD.machineBoxes[WORLD.machines.indexOf(m)];
+  const s = settle(m.x + 0.5, 1, box.maxZ + 3);
+  run(s, input({ forward: 1, yaw: 180 }), 60);
+  check('a machine cabinet blocks', Math.abs(s.z - (box.maxZ + core.HALF_WIDTH)) < 1e-6, `machine at (${m.x},${m.z}) front face z=${f(box.maxZ)}, player stopped at z=${f(s.z)}`);
+}
+
+{
+  const lake = cells((id) => id === 'water').filter(([x, y, z]) => Math.abs(x) < 4 && Math.abs(z + 20) < 4 && blockAt(x, y - 1, z) !== undefined && blockAt(x, y - 1, z) !== 'water');
+  const [x, y, z] = lake.find(([x, , z]) => x === 0 && z === -20) ?? lake[0];
+  const s = core.createPlayerState(x + 0.5, y, z + 0.5);
+  run(s, input(), 10);
+  const inWaterIdle = s.inWater, y0 = s.y;
+  const vys = [];
+  run(s, input({ jump: true }), 25, (p) => vys.push(p.y));
+  check('standing in the lake registers inWater', inWaterIdle, `lake cell (${x},${y},${z}) depth below surface, y=${f(y0)}`);
+  check('holding jump in the lake swims up', s.y > y0 + 0.5, `y ${f(y0)} -> ${f(s.y)} after 25 ticks; first dy ${f(vys[0] - y0)}, ${f(vys[1] - vys[0])}, ${f(vys[2] - vys[1])}`);
+}
+
+{
+  const [x, y, z] = [5, 1, -6];
+  const ok = empty(x + 2, y, z) && empty(x + 2, y + 1, z) && fullAt(x + 2, 0, z) && empty(x, y, z) && empty(x + 1, y, z) && empty(x + 3, y, z) && empty(x + 1, y + 1, z) && empty(x + 3, y + 1, z);
+  const s = settle(x + 0.5, y, z + 0.5);
+  if (!placeBlock(x + 2, y, z, 'brick')) throw new Error('place failed');
+  run(s, input({ forward: 1, yaw: -90 }), 40);
+  const blockedAt = s.x;
+  removeBlock(x + 2, y, z);
+  run(s, input({ forward: 1, yaw: -90 }), 20);
+  check('placeBlock immediately blocks, removeBlock immediately frees', ok && Math.abs(blockedAt - (x + 2 - core.HALF_WIDTH)) < 1e-6 && s.x > x + 3, `clear row=${ok}, stopped at x=${f(blockedAt)} (face ${x + 2}), after remove x=${f(s.x)}`);
+}
+
+{
+  let hit = false;
+  const s = settle(-8.5, 1, 6.5);
+  const xs = [];
+  run(s, input({ forward: 1, yaw: -90 }), 50, (p) => { xs.push(p.x); hit ||= p.collidedHorizontally; });
+  const walk = (xs[49] - xs[29]) / 20;
+  const s2 = settle(-8.5, 1, 6.5); const xs2 = [];
+  run(s2, input({ forward: 1, sprintKey: true, yaw: -90 }), 50, (p) => { xs2.push(p.x); hit ||= p.collidedHorizontally; });
+  const sprint = (xs2[49] - xs2[29]) / 20;
+  if (hit) console.log('  (speed lane hit something)');
+  check('flat-ground speeds with the real world', Math.abs(walk - 0.215859) < 1e-5 && Math.abs(sprint - 0.280617) < 1e-5, `walk ${f(walk * 20)} b/s, sprint ${f(sprint * 20)} b/s`);
+  const j = settle(5.5, 1, 6.5); const y0 = j.y; let peak = y0;
+  run(j, input({ jump: true }), 1); run(j, input(), 15, (p) => { peak = Math.max(peak, p.y); });
+  check('standing jump peak', Math.abs(peak - y0 - 1.2492) < 1e-3, `peak +${f(peak - y0)}`);
+}
+
+{
+  const pattern = (t) => {
+    const k = Math.floor(t / 0.5 + 1e-9) % 6;
+    return { forward: k === 0 || k === 1 || k === 4 ? 1 : 0, strafe: k === 2 ? 1 : k === 4 ? -1 : 0, jump: k === 1 || k === 3, sneak: k === 5, sprintKey: k === 0 || k === 1, yaw: 30 * k + 7.3 };
+  };
+  const N = 400;
+  const results = [];
+  for (const fps of [30, 60, 144, 37.3]) {
+    const s = core.createPlayerState(5.5, 1, 6.5);
+    let acc = 0, ticks = 0, t = 0;
+    const inp = input();
+    while (ticks < N) {
+      const delta = 1 / fps;
+      t += delta;
+      acc += delta;
+      const due = Math.floor(acc / core.TICK_SECONDS);
+      acc -= due * core.TICK_SECONDS;
+      Object.assign(inp, pattern(t));
+      for (let i = Math.min(due, 10); i > 0 && ticks < N; i--) { core.tick(s, inp, PHYSICS_WORLD); ticks++; }
+    }
+    results.push([fps, s.x, s.y, s.z]);
+  }
+  const same = results.every((r) => r[1] === results[0][1] && r[2] === results[0][2] && r[3] === results[0][3]);
+  check(`frame-rate independence: ${N} ticks of the same scripted inputs`, same, results.map((r) => `${r[0]}fps=(${r[1]}, ${r[2]}, ${r[3]})`).join('  '));
+}
+
+{
+  const tap = (gap) => {
+    const s = settle(-8.5, 1, 6.5);
+    const seq = [...Array(2).fill(1), ...Array(gap).fill(0), ...Array(30).fill(1)];
+    const xs = [];
+    for (const fw of seq) { core.tick(s, input({ forward: fw, yaw: -90 }), PHYSICS_WORLD); xs.push(s.x); }
+    return { sprinting: s.sprinting, v: xs.at(-1) - xs.at(-2) };
+  };
+  const a = tap(2), b = tap(10);
+  check('double-tap forward (2-tick gap) starts sprinting', a.sprinting && Math.abs(a.v - 0.280617) < 1e-5, `sprinting=${a.sprinting} speed=${f(a.v)} b/t`);
+  check('double-tap with a 10-tick gap does not sprint', !b.sprinting && Math.abs(b.v - 0.215859) < 1e-5, `sprinting=${b.sprinting} speed=${f(b.v)} b/t`);
+  const s = settle(-8.5, 1, 6.5);
+  run(s, input({ strafe: 1, yaw: 0 }), 10);
+  check('A (strafe +1) at yaw 0 moves toward +X (player\'s left when facing +Z)', s.x > -8.5 + 0.5, `x -8.5 -> ${f(s.x)}`);
+}
+
+
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+const rel = (id, x = 0, y = 0, z = 0) => { const out = []; blockBoxes(id, x, y, z, out); return out.map((b) => [b.minX - x, b.minY - y, b.minZ - z, b.maxX - x, b.maxY - y, b.maxZ - z]); };
+const sameBoxes = (a, b) => JSON.stringify([...a].map((x) => [...x]).sort()) === JSON.stringify([...b].map((x) => [...x]).sort());
+const PLATE_IDS = ['plateStart', 'plateFinish'];
+{
+  let clear = true;
+  for (let x = PATCH.x0; x <= PATCH.x1; x++) for (let z = PATCH.z0; z <= PATCH.z1; z++) { if (!map.OPAQUE[map.CODES[blockAt(x, 0, z)]]) clear = false; for (let y = 1; y <= 9; y++) if (!empty(x, y, z)) clear = false; }
+  check('test patch x -11..11, z -8..-5, paved for the tests, has 9 clear blocks above', clear);
+}
+const placed = [];
+const put = (x, y, z, id) => { if (!placeBlock(x, y, z, id)) throw new Error(`cannot place ${id} at ${x},${y},${z}`); placed.push([x, y, z]); };
+const clearPlaced = () => { while (placed.length) removeBlock(...placed.pop()); };
+const yawOf = (d) => DIRS[d][2];
+
+{
+  for (let x = -30; x <= 30; x++) put(x, 30, 0, 'ice');
+  const speed = (sprintKey) => { const s = settle(-29.5, 31, 0.5); const xs = []; run(s, input({ forward: 1, sprintKey, yaw: -90 }), 150, (p) => xs.push(p.x)); return { v: xs[149] - xs[148], y: s.y, hit: s.collidedHorizontally }; };
+  const w = speed(false), r = speed(true);
+  check('ice: walking top speed 0.207862 b/t (spec 11.13)', near(w.v, 0.207862, 1e-6) && w.y === 31, `measured ${f(w.v)} b/t after 150 ticks on a 61-block floating ice lane`);
+  check('ice: sprinting top speed 0.27022 b/t (spec 11.13)', near(r.v, 0.27022, 1e-5) && r.y === 31, `measured ${f(r.v)} b/t`);
+  clearPlaced();
+}
+
+{
+  const [x, z] = [-9, -7];
+  put(x, 1, z, 'slime');
+  const bounce = (sneak) => {
+    const s = settle(x + 0.5, 2, z + 0.5); const y0 = s.y; const peaks = []; let peak = -Infinity, air = false;
+    run(s, input({ jump: true }), 1);
+    run(s, input({ sneak }), 120, (p) => { if (!p.onGround) { air = true; peak = Math.max(peak, p.y); } else if (air) { peaks.push(peak - y0); peak = -Infinity; air = false; } });
+    return { y0, peaks, y: s.y };
+  };
+  const b = bounce(false);
+  const ok = b.y0 === 2 && near(b.peaks[0], 1.2492, 1e-4) && near(b.peaks[1], 0.9617, 1e-4) && near(b.peaks[2], 0.5684, 1e-4);
+  check('slime: standing jump then no input bounces with peaks 1.2492, 0.9617, 0.5684 (spec 11.16)', ok, `stood at y=${f(b.y0)}, peaks ${b.peaks.slice(0, 5).map(f).join(', ')}`);
+  const sn = bounce(true);
+  check('slime: sneaking on landing cancels the bounce (spec 9)', sn.peaks.length === 1 && near(sn.peaks[0], 1.2492, 1e-4) && sn.y === 2, `peaks with sneak held after the jump: ${sn.peaks.map(f).join(', ')}, final y ${f(sn.y)}`);
+  const s = settle(x + 0.5, 2, z + 0.5);
+  check('slime: material slipperiness 0.8 under the feet, slime flag set', PHYSICS_WORLD.material(x, 1, z).slipperiness === 0.8 && PHYSICS_WORLD.material(x, 1, z).slime && PHYSICS_WORLD.material(-29, 30, 0).slipperiness === 0.6 && s.y === 2);
+  clearPlaced();
+}
+
+{
+  const [x, z] = [-6, -5];
+  for (let y = 1; y <= 9; y++) put(x, y, z, 'brick');
+  for (let y = 1; y <= 8; y++) put(x, y, z - 1, 'ladderN');
+  check('ladder: material().ladder is set only for the ladder cell', PHYSICS_WORLD.material(x, 3, z - 1).ladder && !PHYSICS_WORLD.material(x, 3, z).ladder && !PHYSICS_WORLD.material(x + 1, 3, z - 1).ladder);
+  const s = settle(x + 0.5, 1, z - 1 + 0.5); const y0 = s.y; const ys = []; let t1 = -1, contactZ = NaN;
+  run(s, input({ forward: 1, yaw: 0 }), 70, (p, i) => { ys.push(p.y - y0); if (t1 < 0 && p.collidedHorizontally) { t1 = i; contactZ = p.z; } });
+  const per = [1, 2, 3, 10, 20].map((m) => ys[t1 + m] / m);
+  const k5 = ys.findIndex((h) => h >= 5) - t1 + 1;
+  check('ladder: pressing into it climbs 0.1176 b/t (spec 8)', t1 >= 0 && ys[t1] === 0 && per.every((v) => near(v, 0.1176, 1e-6)), `first contact on tick ${t1 + 1} at z=${f(s.z)}; climb per tick ${per.map(f).join(', ')}`);
+  check('ladder: 5 blocks in 44 ticks from standing pressed against it (spec 11.11)', k5 === 44, `reached +5 on tick ${k5} counting the contact tick as 1 (h after tick 43: ${f(ys[t1 + 42])}, 44: ${f(ys[t1 + 43])})`);
+  check('ladder: the player stops against the 0.125 box (face z = ' + (z - 0.125) + ')', near(contactZ + core.HALF_WIDTH, z - 0.125), `player maxZ at contact ${f(contactZ + core.HALF_WIDTH)}`);
+  const d = core.createPlayerState(x + 0.5, 7.5, z - 1 + 0.5); const dys = []; let py = d.y;
+  run(d, input(), 30, (p) => { if (p.y > y0 + 0.01) dys.push(p.y - py); py = p.y; });
+  const fastest = Math.min(...dys);
+  check('ladder: descending without input is at most 0.15 b/t (spec 8)', fastest >= -0.15 - 1e-12 && near(fastest, -0.15, 1e-9), `fastest dy ${fastest}`);
+  const h = settle(x + 0.5, 1, z - 1 + 0.5);
+  run(h, input({ forward: 1, yaw: 0 }), 20);
+  run(h, input({ sneak: true }), 10);
+  const hy = h.y; let drift = 0;
+  run(h, input({ sneak: true }), 40, (p) => { drift = Math.max(drift, Math.abs(p.y - hy)); });
+  check('ladder: sneaking holds position (spec 8)', drift === 0 && hy > 2, `held at y=${f(hy)} for 40 ticks, drift ${drift}`);
+  clearPlaced();
+}
+
+{
+  const lone = (fn) => { const r = fn(); clearPlaced(); return r; };
+  const walkZ = (cx, cz, ticks = 60) => { const s = settle(cx, 1, cz); run(s, input({ forward: 1, yaw: 0 }), ticks); return s; };
+  const [px, pz] = [0, -6];
+  lone(() => {
+    put(px, 1, pz, 'glassPane');
+    check('pane: a lone pane is a cross (spec 9)', sameBoxes(rel('glassPane', px, 1, pz), [[0, 0, 0.4375, 1, 1, 0.5625], [0.4375, 0, 0, 0.5625, 1, 1]]), JSON.stringify(rel('glassPane', px, 1, pz)));
+    const c = walkZ(px + 0.5, pz - 1.5);
+    const side = walkZ(px + 0.1, pz - 1.5);
+    const edge = walkZ(px - 0.3 + 0.01, pz - 1.5);
+    const out = walkZ(px - 0.31, pz - 1.5, 40);
+    check('pane: a lone pane blocks walking through the cell: centred on the Z arm the player stops at the cell edge, off-centre at the X arm', near(c.z + core.HALF_WIDTH, pz) && near(side.z + core.HALF_WIDTH, pz + 0.4375), `centred maxZ ${f(c.z + core.HALF_WIDTH)} (Z arm end ${pz}), x centre +0.1 maxZ ${f(side.z + core.HALF_WIDTH)} (X arm face ${pz + 0.4375})`);
+    check('pane: its full-width X arm also stops a player overlapping the cell edge by 0.01; a player 0.01 outside passes', near(edge.z + core.HALF_WIDTH, pz + 0.4375) && out.z > pz + 2, `edge maxZ ${f(edge.z + core.HALF_WIDTH)}, outside z ${f(out.z)}`);
+    const corner = settle(px + 0.4375 - core.HALF_WIDTH, 1, pz + 0.4375 - core.HALF_WIDTH);
+    const free = !rel('glassPane', px, 1, pz).some((b) => corner.box.maxX > px + b[0] && corner.box.minX < px + b[3] && corner.box.maxZ > pz + b[2] && corner.box.minZ < pz + b[5]);
+    check('pane: the 0.6-wide player can stand with one corner filling a 0.4375 quadrant but cannot pass the cell', free && near(corner.x, px + 0.1375, 1e-6), `player box x ${f(corner.box.minX)}..${f(corner.box.maxX)}, z ${f(corner.box.minZ)}..${f(corner.box.maxZ)}`);
+  });
+  lone(() => {
+    put(px, 1, pz, 'glassPane'); put(px + 1, 1, pz, 'glassPane');
+    const a = rel('glassPane', px, 1, pz), b = rel('glassPane', px + 1, 1, pz);
+    const stops = [px + 0.6, px + 1, px + 1.4].map((cx) => walkZ(cx, pz - 1.5).z + core.HALF_WIDTH);
+    const outer = walkZ(px + 0.5 - core.HALF_WIDTH - 0.01, pz - 1.5, 40).z;
+    check('pane: two panes in a line form a continuous wall from x+0.5 to x+1.5 (half arms, spec 9)', sameBoxes(a, [[0.5, 0, 0.4375, 1, 1, 0.5625]]) && sameBoxes(b, [[0, 0, 0.4375, 0.5, 1, 0.5625]]) && stops.every((v) => near(v, pz + 0.4375)) && outer > pz + 2, `boxes ${JSON.stringify(a)} + ${JSON.stringify(b)}; stops ${stops.map(f).join(', ')}; outer half open: z ${f(outer)}`);
+  });
+  lone(() => {
+    put(px, 1, pz, 'ironBars'); put(px - 1, 1, pz, 'brick');
+    const a = rel('ironBars', px, 1, pz);
+    const blocked = walkZ(px + 0.35, pz - 1.5).z + core.HALF_WIDTH;
+    const open = walkZ(px + 0.5 + core.HALF_WIDTH + 0.01, pz - 1.5, 40).z;
+    check('bars: next to a full block they connect to it (W half arm only)', sameBoxes(a, [[0, 0, 0.4375, 0.5, 1, 0.5625]]) && near(blocked, pz + 0.4375) && open > pz + 2, `boxes ${JSON.stringify(a)}, stop maxZ ${f(blocked)}, east half open z ${f(open)}`);
+  });
+  lone(() => {
+    put(px, 1, pz, 'glassPane'); put(px - 1, 1, pz, 'ice'); put(px + 1, 1, pz, 'ironBars');
+    check('pane: does not connect to ice (translucent, not a full opaque cube), does connect to bars', sameBoxes(rel('glassPane', px, 1, pz), [[0.5, 0, 0.4375, 1, 1, 0.5625]]), JSON.stringify(rel('glassPane', px, 1, pz)));
+  });
+}
+
+{
+  const [x, z] = [3, -6];
+  const along = (d, y = 1, ticks = 40, o = {}) => { const [dx, dz] = DIRS[d]; const s = settle(x + 0.5 - 2.5 * dx, y, z + 0.5 - 2.5 * dz); const y0 = s.y; let maxY = y0; run(s, input({ forward: 1, yaw: yawOf(d), ...o }), ticks, (p) => { maxY = Math.max(maxY, p.y); }); return { s, y0, maxY }; };
+  put(x, 1, z, 'trapdoorN');
+  const st = settle(x - 2, 1, z + 0.5); const sy0 = st.y; let smax = sy0, jumpedOff = false;
+  for (let i = 0; i < 40 && st.x < x + 0.5; i++) { core.tick(st, input({ forward: 1, yaw: -90 }), PHYSICS_WORLD); smax = Math.max(smax, st.y); jumpedOff ||= !st.onGround && st.y > sy0 && st.y < sy0 + 0.1875; }
+  check('trapdoor: closed-bottom is a 0.1875 step, walked up without jumping', st.y - sy0 === 0.1875 && smax - sy0 === 0.1875 && st.onGround && !jumpedOff, `y ${f(sy0)} -> ${f(st.y)} at x ${f(st.x)}, max ${f(smax)}`);
+  clearPlaced();
+  put(x, 1, z, 'trapdoorNT');
+  const low = along('E');
+  check('trapdoor: closed-top in the cell just above the floor (y 1.8125-2) blocks a 1.8-tall player at head height', near(low.s.x + core.HALF_WIDTH, x) && low.s.y === 1, `stopped at maxX ${f(low.s.x + core.HALF_WIDTH)}, y ${f(low.s.y)}`);
+  clearPlaced();
+  put(x, 2, z, 'trapdoorNT');
+  const high = along('E');
+  check('trapdoor: closed-top one cell higher (y 2.8125-3) leaves 0.0125 headroom and the player walks under', high.s.x > x + 1.5 && high.s.y === 1, `x ${f(high.s.x)}`);
+  clearPlaced();
+  const OPEN = { N: [0, 0, 0.8125, 1, 1, 1], S: [0, 0, 0, 1, 1, 0.1875], W: [0.8125, 0, 0, 1, 1, 1], E: [0, 0, 0, 0.1875, 1, 1] };
+  for (const f0 of ['N', 'S', 'E', 'W']) {
+    for (const half of ['', 'T']) {
+      const id = `trapdoor${f0}${half}O`;
+      put(x, 1, z, id);
+      const b = OPEN[f0];
+      const axisX = f0 === 'E' || f0 === 'W';
+      const [pos, neg] = axisX ? ['E', 'W'] : ['S', 'N'];
+      const a1 = along(pos).s, a2 = along(neg).s, p1 = along(axisX ? 'S' : 'E').s;
+      const c = axisX ? x : z;
+      const front1 = (axisX ? a1.x : a1.z) + core.HALF_WIDTH, front2 = (axisX ? a2.x : a2.z) - core.HALF_WIDTH;
+      const ok = sameBoxes(rel(id), [b]) && near(front1, c + b[axisX ? 0 : 2]) && near(front2, c + b[axisX ? 3 : 5]) && (axisX ? p1.z : p1.x) > (axisX ? z : x) + 1.5;
+      check(`trapdoor: open ${id} blocks along its normal only`, ok, `box ${JSON.stringify(b)}; from ${neg}-side stop ${f(front1)}, from ${pos}-side stop ${f(front2)}, parallel walk passes to ${f(axisX ? p1.z : p1.x)}`);
+      clearPlaced();
+    }
+  }
+}
+
+{
+  const [x, z] = [-3, -7];
+  put(x, 1, z, 'plateStart'); put(x + 2, 1, z, 'plateFinish');
+  const s = settle(x - 1.5, 1, z + 0.5); let maxY = s.y, minY = s.y;
+  run(s, input({ forward: 1, yaw: -90 }), 40, (p) => { maxY = Math.max(maxY, p.y); minY = Math.min(minY, p.y); });
+  const drop = core.createPlayerState(x + 1.5, 3, z + 0.5); run(drop, input(), 40);
+  check('plates: never collide (walk across, fall onto)', maxY === 1 && minY === 1 && s.x > x + 4 && drop.y === 1 && PLATE_IDS.every((id) => rel(id).length === 0), `walk y ${f(minY)}..${f(maxY)} to x ${f(s.x)}, dropped player rests at y ${f(drop.y)}`);
+  clearPlaced();
+}
+
+{
+  const OLD_IDS = [
+    'grass', 'grassFull', 'dirt', 'stone', 'brick', 'planks', 'path', 'leaves', 'leavesOrange', 'leavesPine', 'hedge', 'log', 'logBirch', 'lamp',
+    'glowstone', 'chiseled', 'slabBrick', 'slabBrickTop', 'fenceBrick', 'stairBrick', 'stairBrickN', 'stairBrickS', 'stairBrickE', 'stairBrickW',
+    'stairBrickNI', 'stairBrickSI', 'stairBrickEI', 'stairBrickWI', 'water', 'snowCap', 'lantern', 'ice', 'slime', 'ladder', 'ladderN', 'ladderS',
+    'ladderE', 'ladderW', 'trapdoor', 'trapdoorN', 'trapdoorNT', 'trapdoorNO', 'trapdoorNTO', 'trapdoorS', 'trapdoorST', 'trapdoorSO', 'trapdoorSTO',
+    'trapdoorE', 'trapdoorET', 'trapdoorEO', 'trapdoorETO', 'trapdoorW', 'trapdoorWT', 'trapdoorWO', 'trapdoorWTO', 'glassPane', 'ironBars',
+    'plateStart', 'plateFinish', 'sand', 'lava', 'water1', 'water2', 'water3', 'water4', 'water5', 'water6', 'water7', 'waterFall', 'lava1', 'lava2',
+    'lava3', 'lava4', 'lava5', 'lava6', 'lava7', 'lavaFall', 'leavesPink',
+    'cobble', 'cobbleMossy', 'brickMossy', 'brickCracked', 'smoothStone', 'darkStone', 'plasterWhite', 'plasterRed', 'planksDark', 'barrel', 'coarseDirt',
+    'slabWood', 'slabWoodTop', 'stairWood', 'stairWoodN', 'stairWoodS', 'stairWoodE', 'stairWoodW', 'stairWoodNI', 'stairWoodSI', 'stairWoodEI',
+    'stairWoodWI', 'slabCobble', 'slabCobbleTop', 'stairCobble', 'stairCobbleN', 'stairCobbleS', 'stairCobbleE', 'stairCobbleW', 'stairCobbleNI',
+    'stairCobbleSI', 'stairCobbleEI', 'stairCobbleWI', 'slabSmooth', 'slabSmoothTop', 'stairSmooth', 'stairSmoothN', 'stairSmoothS', 'stairSmoothE',
+    'stairSmoothW', 'stairSmoothNI', 'stairSmoothSI', 'stairSmoothEI', 'stairSmoothWI', 'slabDark', 'slabDarkTop', 'stairDark', 'stairDarkN', 'stairDarkS',
+    'stairDarkE', 'stairDarkW', 'stairDarkNI', 'stairDarkSI', 'stairDarkEI', 'stairDarkWI', 'fenceCobble', 'fenceWood', 'ivy', 'ivyN', 'ivyS', 'ivyE',
+    'ivyW', 'chain',
+  ];
+  const moved = OLD_IDS.filter((id, i) => map.BLOCK_IDS[i] !== id || map.CODES[id] !== i + 1);
+  check('codes: the first ' + OLD_IDS.length + ' block ids keep their codes, and every code fits below 255', moved.length === 0 && map.BLOCK_IDS.length < 255, `${map.BLOCK_IDS.length} ids; moved: ${moved.join(' ')}`);
+}
+
+{
+  const FULL_BOX = [[0, 0, 0, 1, 1, 1]];
+  const isSolidCode = (id) => map.SOLID[map.CODES[id]] === 1;
+  const cubes = ['cobble', 'cobbleMossy', 'brickMossy', 'brickCracked', 'smoothStone', 'darkStone', 'plasterWhite', 'plasterRed', 'planksDark', 'barrel', 'coarseDirt', 'clay', 'clayTile', 'pillar'];
+  check('new full cubes: opaque, full collision and drawn full', cubes.every((id) => map.OPAQUE[map.CODES[id]] === 1 && sameBoxes(rel(id), FULL_BOX) && sameBoxes(mesher.drawBoxes(id, 0, 0, 0), FULL_BOX)));
+  const STEP = {
+    N: [0, 0, 1, 0.5],
+    S: [0, 0.5, 1, 1],
+    E: [0.5, 0, 1, 1],
+    W: [0, 0, 0.5, 1],
+  };
+  const variants = ['', 'Top', ...['N', 'S', 'E', 'W'].flatMap((d) => [d, `${d}I`])];
+  const name = (m, v) => (v === '' || v === 'Top' ? `slab${m}${v}` : `stair${m}${v}`);
+  const bad = [];
+  for (const m of map.SHAPE_MATERIALS) {
+    for (const v of variants) {
+      const id = name(m, v);
+      const boxes = rel(id);
+      if (map.OPAQUE[map.CODES[id]] !== 0 || !map.SHAPED_IDS.includes(id)) bad.push(`${id} occludes`);
+      if (!sameBoxes(boxes, rel(name('Brick', v))) || !sameBoxes(boxes, mesher.drawBoxes(id, 0, 0, 0))) bad.push(`${id} boxes`);
+      if (map.genericId(id) !== (id.startsWith('slab') ? `slab${m}` : `stair${m}`)) bad.push(`${id} picks ${map.genericId(id)}`);
+      if (!id.startsWith('stair')) continue;
+      const [x0, z0, x1, z1] = STEP[v[0]];
+      const high = v.endsWith('I') ? [0, 0.5] : [0.5, 1];
+      if (!boxes.some((b) => JSON.stringify(b) === JSON.stringify([x0, high[0], z0, x1, high[1], z1]))) bad.push(`${id} step`);
+    }
+  }
+  check(`slabs and stairs: all ${map.SHAPE_MATERIALS.length} families have the brick boxes, let light through, step up towards their facing and pick their palette id`, bad.length === 0, bad.join('; '));
+  for (const id of ['fenceCobble', 'fenceSmooth', 'fenceClay']) {
+    check(`${id}: same post as fenceBrick, 1.5 high collision`, sameBoxes(rel(id), [[0.25, 0, 0.25, 0.75, 1.5, 0.75]]) && sameBoxes(rel(id), rel('fenceBrick')) && sameBoxes(mesher.drawBoxes(id, 0, 0, 0), mesher.drawBoxes('fenceBrick', 0, 0, 0)) && map.OPAQUE[map.CODES[id]] === 0);
+  }
+  check('glassClay: full collision and drawn full, not occluding', sameBoxes(rel('glassClay'), FULL_BOX) && sameBoxes(mesher.drawBoxes('glassClay', 0, 0, 0), FULL_BOX) && map.OPAQUE[map.CODES.glassClay] === 0 && isSolidCode('glassClay'));
+  check('chain: thin collision box, drawn as two crossed planes inside it, not occluding', sameBoxes(rel('chain'), [[0.4375, 0, 0.4375, 0.5625, 1, 0.5625]]) && sameBoxes(mesher.drawBoxes('chain', 0, 0, 0), [[0.4375, 0, 0.5, 0.5625, 1, 0.5], [0.5, 0, 0.4375, 0.5, 1, 0.5625]]) && map.OPAQUE[map.CODES.chain] === 0);
+  const { PALETTE } = await jiti.import(W + '/build.ts');
+  const generic = [...new Set(map.BLOCK_IDS.slice(map.CODES.leavesPink).map(map.genericId))];
+  check('palette: every new block is in it once, by its generic id', new Set(PALETTE).size === PALETTE.length && generic.every((id) => PALETTE.includes(id)) && PALETTE.every((id) => map.genericId(id) === id), generic.filter((id) => !PALETTE.includes(id)).join(' '));
+}
+
+{
+  const [x, y, z] = [0, 40, 0];
+  const SIDES = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+  const arm = (d, [y0, y1], [a0, a1]) => ({ n: [a0, y0, 0, a1, y1, 0.375], s: [a0, y0, 0.625, a1, y1, 1], w: [0, y0, a0, 0.375, y1, a1], e: [0.625, y0, a0, 1, y1, a1] })[d];
+  const fails = [];
+  for (const other of ['fenceWood', 'brick']) {
+    for (let m = 0; m < 16; m++) {
+      const sides = Object.keys(SIDES).filter((_, i) => m & (1 << i));
+      put(x, y, z, 'fenceWood');
+      for (const d of sides) put(x + SIDES[d][0], y, z + SIDES[d][1], other);
+      const col = [[0.375, 0, 0.375, 0.625, 1.5, 0.625], ...sides.map((d) => arm(d, [0, 1.5], [0.375, 0.625]))];
+      const draw = [[0.375, 0, 0.375, 0.625, 1, 0.625], ...sides.flatMap((d) => [[0.375, 0.5625], [0.75, 0.9375]].map((r) => arm(d, r, [0.4375, 0.5625])))];
+      if (!sameBoxes(rel('fenceWood', x, y, z), col) || !sameBoxes(mesher.drawBoxes('fenceWood', x, y, z), draw)) fails.push(`${other} ${sides.join('')}`);
+      clearPlaced();
+    }
+  }
+  check('fenceWood: 1.5 high post and arms, two rails per joined side, for all 16 combinations of fence and full cube neighbours', fails.length === 0, fails.join('; '));
+  put(x, y, z, 'fenceWood');
+  ['slabWood', 'fenceCobble', 'glassPane', 'ice'].forEach((id, i) => put(x + Object.values(SIDES)[i][0], y, z + Object.values(SIDES)[i][1], id));
+  check('fenceWood: does not join slabs, wall posts, panes or ice', rel('fenceWood', x, y, z).length === 1 && mesher.drawBoxes('fenceWood', x, y, z).length === 1);
+  clearPlaced();
+}
+
+{
+  const [x, z] = [0, -6];
+  put(x, 1, z, 'fenceWood'); put(x + 1, 1, z, 'fenceWood');
+  const s = settle(x + 1, 1, z - 1.5); let top = s.y;
+  run(s, input({ forward: 1, jump: true, yaw: 0 }), 60, (p) => { top = Math.max(top, p.y); });
+  check('fenceWood: a jumping player cannot get over a run of it', top > 2 && near(s.z + core.HALF_WIDTH, z + 0.375), `peak y ${f(top)}, maxZ ${f(s.z + core.HALF_WIDTH)}`);
+  clearPlaced();
+}
+
+{
+  const [x, z] = [-6, -5];
+  const thin = { N: [0, 0, 0.9375, 1, 1, 1], S: [0, 0, 0, 1, 1, 0.0625], W: [0.9375, 0, 0, 1, 1, 1], E: [0, 0, 0, 0.0625, 1, 1] };
+  check('ivy: a thin sheet on the same wall as the ladder of that facing, no collision, not occluding, picks ivy', map.FACINGS.every((d) => {
+    const id = `ivy${d}`;
+    const ladder = mesher.drawBoxes(`ladder${d}`, 0, 0, 0)[0], sheet = mesher.drawBoxes(id, 0, 0, 0);
+    return sameBoxes(sheet, [thin[d]]) && [0, 1, 2].every((a) => sheet[0][a] >= ladder[a] && sheet[0][a + 3] <= ladder[a + 3]) && rel(id).length === 0 && map.OPAQUE[map.CODES[id]] === 0 && map.genericId(id) === 'ivy';
+  }));
+  for (let y = 1; y <= 9; y++) put(x, y, z, 'brick');
+  for (let y = 1; y <= 8; y++) put(x, y, z - 1, 'ivyN');
+  const s = settle(x + 0.5, 1, z - 0.5); const ys = []; let t1 = -1, contact = NaN;
+  run(s, input({ forward: 1, yaw: 0 }), 50, (p, i) => { ys.push(p.y - 1); if (t1 < 0 && p.collidedHorizontally) { t1 = i; contact = p.z + core.HALF_WIDTH; } });
+  check('ivy: the player walks through it to the wall and climbs like on a ladder', PHYSICS_WORLD.material(x, 3, z - 1).ladder && near(contact, z) && [1, 5, 20].every((n) => near(ys[t1 + n] / n, 0.1176, 1e-6)), `contact maxZ ${f(contact)}, climb per tick ${f(ys[t1 + 20] / 20)}`);
+  clearPlaced();
+}
+
+{
+  const [x, z] = [-6, -5];
+  const strip = { N: [0.125, 0, 0.9375, 0.875, 1, 1], S: [0.125, 0, 0, 0.875, 1, 0.0625], W: [0.9375, 0, 0.125, 1, 1, 0.875], E: [0, 0, 0.125, 0.0625, 1, 0.875] };
+  check('banner: a strip inside the ivy sheet of that facing, inset at the sides, no collision, not occluding, no ladder, picks banner', map.FACINGS.every((d) => {
+    const id = `banner${d}`;
+    const ivy = mesher.drawBoxes(`ivy${d}`, 0, 0, 0)[0], sheet = mesher.drawBoxes(id, 0, 0, 0);
+    return sameBoxes(sheet, [strip[d]]) && [0, 1, 2].every((a) => sheet[0][a] >= ivy[a] && sheet[0][a + 3] <= ivy[a + 3]) && rel(id).length === 0 && map.OPAQUE[map.CODES[id]] === 0 && map.genericId(id) === 'banner';
+  }));
+  for (let y = 1; y <= 9; y++) put(x, y, z, 'brick');
+  for (let y = 1; y <= 8; y++) put(x, y, z - 1, 'bannerN');
+  const s = settle(x + 0.5, 1, z - 0.5); let top = s.y;
+  run(s, input({ forward: 1, yaw: 0 }), 50, (p) => { top = Math.max(top, p.y); });
+  check('banner: the player walks through it to the wall and does not climb', !PHYSICS_WORLD.material(x, 3, z - 1).ladder && near(s.z + core.HALF_WIDTH, z) && top === 1, `maxZ ${f(s.z + core.HALF_WIDTH)}, top y ${f(top)}`);
+  clearPlaced();
+}
+
+{
+  const [x, y, z] = [0, 40, 0];
+  const joined = (id, other) => { put(x, y, z, id); put(x + 1, y, z, other); const ok = sameBoxes(rel(id, x, y, z), [[0.5, 0, 0.4375, 1, 1, 0.5625]]); clearPlaced(); return ok; };
+  const partners = ['glassPane', 'ironBars', 'glassClayPane', 'glassClay', 'lamp', 'brick', 'clay', 'pillar'];
+  const apart = ['ice', 'slime', 'slabClay', 'fenceSmooth', 'fenceClay', 'bannerN'];
+  const bad = map.PANE_IDS.flatMap((id) => [...partners.filter((o) => !joined(id, o)).map((o) => `${id} misses ${o}`), ...apart.filter((o) => joined(id, o)).map((o) => `${id} joins ${o}`)]);
+  check('panes: glass, bars and clay glass join each other, the clay glass block, lamps and full cubes, but not ice, slime, slabs, wall posts or banners', bad.length === 0, bad.join('; '));
+}
+
+{
+  const ids = [...map.LADDER_IDS, ...map.TRAPDOOR_IDS, 'ice', 'slime'];
+  const bad = ids.filter((id) => !sameBoxes(mesher.drawBoxes(id, 0, 0, 0), rel(id)));
+  check(`draw boxes equal collision boxes for all ${ids.length} ladder/trapdoor/ice/slime ids`, bad.length === 0, bad.join(' '));
+  const plateDraw = PLATE_IDS.every((id) => sameBoxes(mesher.drawBoxes(id, 0, 0, 0), [[0.0625, 0, 0.0625, 0.9375, 0.0625, 0.9375]]));
+  check('plates draw a 1/16-high plate inset by 1/16 and have no collision', plateDraw);
+}
+
+{
+  const [x, y, z] = [0, 40, 0];
+  const N = 32, inside = (boxes, px, py, pz) => boxes.some((b) => px > b[0] && px < b[3] && py > b[1] && py < b[4] && pz > b[2] && pz < b[5]);
+  const overlap = (a, b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5];
+  const fails = [];
+  for (const id of ['glassPane', 'ironBars', 'glassClayPane']) {
+    for (let m = 0; m < 16; m++) {
+      const [n, s, w, e] = [m & 1, m & 2, m & 4, m & 8].map(Boolean);
+      put(x, y, z, id);
+      if (n) put(x, y, z - 1, 'brick'); if (s) put(x, y, z + 1, id); if (w) put(x - 1, y, z, 'glassPane'); if (e) put(x + 1, y, z, 'ironBars');
+      const col = rel(id, x, y, z), draw = mesher.drawBoxes(id, x, y, z).map((b) => [...b]);
+      const lone = !n && !s && !w && !e;
+      const arm = (lo, hi) => ((lo && hi) || lone ? [0, 1] : lo ? [0, 0.5] : hi ? [0.5, 1] : null);
+      const xa = arm(w, e), za = arm(n, s);
+      const spec = [...(xa ? [[xa[0], 0, 0.4375, xa[1], 1, 0.5625]] : []), ...(za ? [[0.4375, 0, za[0], 0.5625, 1, za[1]]] : [])];
+      let diff = 0;
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) { const q = [(i + 0.5) / N, (j + 0.5) / N, (k + 0.5) / N]; if (inside(col, ...q) !== inside(draw, ...q)) diff++; }
+      const overlaps = draw.some((a, i) => draw.some((b, j) => i < j && overlap(a, b)));
+      if (!sameBoxes(col, spec) || diff || overlaps) fails.push(`${id} n${+n}s${+s}w${+w}e${+e}: specMatch=${sameBoxes(col, spec)} diffSamples=${diff} overlaps=${overlaps}`);
+      clearPlaced();
+    }
+  }
+  check('pane/bars: collision matches the spec arm rule, and draw boxes cover exactly the collision volume with no overlaps, for all 16 neighbour combinations each', fails.length === 0, fails.join('; ') || '48 combinations x 32768 samples');
+}
+
+{
+  const edits = [
+    { op: 'place', x: 1, y: 1, z: 1, id: 'ice' },
+    { op: 'place', x: 2, y: 1, z: 1, id: 'trapdoorN' },
+    { op: 'remove', x: 2, y: 1, z: 1 },
+    { op: 'place', x: 2, y: 1, z: 1, id: 'trapdoorNO' },
+    { op: 'place', x: 3, y: 1, z: 1, id: 'slime' },
+    { op: 'remove', x: 3, y: 1, z: 1 },
+    { op: 'remove', x: 4, y: 0, z: 1 },
+    { op: 'remove', x: 5, y: 0, z: 1 },
+    { op: 'place', x: 5, y: 0, z: 1, id: 'ladderE' },
+  ];
+  const { json, pos } = editExport(edits, { x: 1, y: 2, z: 3, yaw: 0 });
+  const want = ["    [1, 1, 1, 'ice'],", "    [2, 1, 1, 'trapdoorNO'],", '    [4, 0, 1, null],', "    [5, 0, 1, 'ladderE'],"].join('\n');
+  check('export: tuple lines, last edit per cell wins, place-then-remove of an empty cell drops out', json === want && pos.startsWith('PLAYER'), '\n' + json);
+}
+
+{
+  const oldCellKey = (x, y, z) => ((x + 128) * 512 + (y + 128)) * 512 + (z + 128);
+  const boxesAt = (x, y, z) => { const out = []; PHYSICS_WORLD.collectBoxes(x + 0.2, y + 0.2, z + 0.2, x + 0.8, y + 0.8, z + 0.8, out); return out; };
+  const changedCells = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+  for (const [x, y, z] of [[190, 5, -190], [-195, 60, 195]]) {
+    const partners = [[x, y - 1, z + 512], [x + 1, y - 512, z]].filter((p) => oldCellKey(...p) === oldCellKey(x, y, z));
+    const before = WORLD.voxels.codes.slice();
+    const boxesBefore = boxesAt(x, y, z).length;
+    const placedOk = placeBlock(x, y, z, 'stone');
+    const boxes = boxesAt(x, y, z);
+    const hasBox = boxes.some((b) => b.minX === x && b.minY === y && b.minZ === z && b.maxX === x + 1 && b.maxY === y + 1 && b.maxZ === z + 1);
+    const changed = changedCells(before, WORLD.voxels.codes);
+    const partnersClear = partners.every((p) => blockAt(...p) === undefined && !isSolid(...p));
+    check(`far edit at (${x},${y},${z}): blockAt, isSolid and collectBoxes see it, exactly one cell changed, old cellKey partners stay air`, placedOk && blockAt(x, y, z) === 'stone' && isSolid(x, y, z) && hasBox && boxes.length === boxesBefore + 1 && changed === 1 && partners.length === 2 && partnersClear, `changed=${changed} boxes ${boxesBefore}->${boxes.length} partners=${JSON.stringify(partners)}`);
+    const removedOk = removeBlock(x, y, z);
+    const left = changedCells(before, WORLD.voxels.codes);
+    check(`far edit at (${x},${y},${z}): removing restores air and every other cell`, removedOk && blockAt(x, y, z) === undefined && !isSolid(x, y, z) && boxesAt(x, y, z).length === boxesBefore && left === 0, `changed=${left}`);
+  }
+  const edits = EDITS.length;
+  const rejected = [[0, 88, 0], [0, -9, 0], [200, 5, 0], [0, 5, -201]].every((c) => !placeBlock(...c, 'stone'));
+  const top = placeBlock(0, 87, 0, 'stone') && blockAt(0, 87, 0) === 'stone' && removeBlock(0, 87, 0);
+  check('edits outside the world store are rejected without an edit entry, the top layer is editable', rejected && top && EDITS.length === edits + 2);
+}
+
+{
+  const grid = await jiti.import(W + '/render/grid.ts');
+  const sectors = await jiti.import(W + '/render/sectors.ts');
+  const { CHUNKS, chunkAt, drain } = await jiti.import(W + '/ui/chunks.ts');
+  const ARENA_CHUNKS = [...new Set(Array.from({ length: 77 * 77 }, (_, i) => chunkAt(Math.floor(i / 77) - 38, (i % 77) - 38)))];
+  drain(sectors.buildMeshes(ARENA_CHUNKS, () => {}));
+  const KEYS = ['groups', 'positions', 'normals', 'uvs', 'colors', 'lights', 'flips'];
+  const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+  const sameMesh = (a, b) => !a === !b && (!a || KEYS.every((k) => bytes(a[k]).equals(bytes(b[k]))));
+  const initial = ARENA_CHUNKS.map((c) => sectors.chunkMeshes[c]);
+  const mismatches = [];
+  const update = (label) => {
+    const dirty = sectors.updateMeshes();
+    const lit = grid.LIGHT.slice();
+    grid.lightWorld();
+    const stale = [...new Set([...ARENA_CHUNKS, ...dirty])].filter((c) => !sameMesh(sectors.chunkMeshes[c], mesher.meshChunk(c)));
+    if (!bytes(lit).equals(bytes(grid.LIGHT)) || stale.length) mismatches.push(`${label}: light ${bytes(lit).equals(bytes(grid.LIGHT)) ? 'ok' : 'stale'}, stale chunks ${stale}`);
+    return dirty;
+  };
+  const STRUCTURE = [
+    ...[0, 1, 2, 3].flatMap((x) => [0, 1, 2, 3].map((z) => [x, 0, z, x === 3 && z === 1 ? 'glowstone' : 'stone'])),
+    ...[-1, 0, 1, 2, 3, 4].flatMap((x) => [-1, 0, 1, 2, 3, 4].filter((z) => x === -1 || x === 4 || z === -1 || z === 4).map((z) => [x, 1, z, 'stone'])),
+    [1, 1, 1, 'stone'], [0, 1, 0, 'slabBrick'], [2, 1, 1, 'glassPane'], [2, 1, 2, 'glassPane'], [0, 1, 2, 'water'], [1, 1, 2, 'water'],
+  ];
+  const build = (ox, oy, oz, label) => {
+    for (const [x, y, z, id] of STRUCTURE) if (!placeBlock(ox + x, oy + y, oz + z, id)) throw new Error(`cannot place ${id} at ${ox + x},${oy + y},${oz + z}`);
+    const dirty = update(`${label} placed`);
+    let flows = 0;
+    for (let x = -1; x <= 4; x++) for (let z = -1; z <= 4; z++) if (map.isFlowing(ox + x, oy + 1, oz + z)) flows++;
+    const quads = [];
+    let chunks = 0;
+    for (const c of dirty) {
+      const m = sectors.chunkMeshes[c];
+      const before = quads.length;
+      for (let q = 0; m && q < m.flips.length; q++) {
+        const v = (k) => [m.positions[k * 3] - ox, m.positions[k * 3 + 1] - oy, m.positions[k * 3 + 2] - oz, ...m.normals.slice(k * 3, k * 3 + 3), ...m.uvs.slice(k * 2, k * 2 + 2), ...m.colors.slice(k * 3, k * 3 + 3), m.lights[k]].map(f).join(',');
+        if (m.positions[q * 12 + 1] >= oy - 1) quads.push(`${[0, 1, 2, 3].map((k) => v(q * 4 + k)).join('|')}#${m.flips[q]}`);
+      }
+      if (quads.length > before) chunks++;
+    }
+    for (const [x, y, z] of [...STRUCTURE].reverse()) removeBlock(ox + x, oy + y, oz + z);
+    update(`${label} removed`);
+    return { quads: quads.sort(), chunks, flows };
+  };
+  const inside = build(-2, 60, -2, 'inside chunk');
+  const corner = build(-9, 60, -9, 'across chunk corner');
+  check('per-chunk mesher: a structure across a chunk corner meshes exactly like inside one chunk (no seams in faces, AO, light, panes, water, flowing water)', inside.flows > 0 && inside.quads.length > 0 && inside.quads.join() === corner.quads.join() && inside.chunks === 1 && corner.chunks === 4, `${inside.quads.length} vs ${corner.quads.length} quads, in ${inside.chunks} vs ${corner.chunks} chunks, ${inside.flows} flowing cells`);
+  const mid = (placeBlock(0, 70, 0, 'stone'), update('mid-chunk place'));
+  const midBack = (removeBlock(0, 70, 0), update('mid-chunk remove'));
+  const edge = (placeBlock(-8, 70, 0, 'stone'), update('chunk edge place'));
+  removeBlock(-8, 70, 0);
+  update('chunk edge remove');
+  const cornerEdit = (placeBlock(-8, 70, -8, 'stone'), update('chunk corner place'));
+  removeBlock(-8, 70, -8);
+  update('chunk corner remove');
+  const counts = [mid, midBack, edge, cornerEdit].map((d) => d.size);
+  check('edit update: re-meshes 1 chunk mid-chunk, 2 at an edge, 4 at a corner', counts.join() === '1,1,2,4' && [...mid][0] === chunkAt(0, 0) && [...cornerEdit].every((c) => [chunkAt(-9, -9), chunkAt(-8, -9), chunkAt(-9, -8), chunkAt(-8, -8)].includes(c)), `dirty chunk counts ${counts}`);
+  check('edit update: after every edit the re-meshed chunks and the light field equal a from-scratch build, and removing restores the initial meshes', mismatches.length === 0 && ARENA_CHUNKS.every((c, i) => sameMesh(initial[i], sectors.chunkMeshes[c])), mismatches.join('; '));
+  const geometries = sectors.sectorGeometries(-1).flatMap((s) => [s.blocks, s.water]).filter(Boolean);
+  const quads = sectors.chunkMeshes.reduce((n, m) => n + (m ? m.flips.length : 0), 0);
+  const indices = geometries.reduce((n, g) => n + g.index.count, 0);
+  const contiguous = geometries.every((g) => g.groups.every((grp, i) => grp.start === (i ? g.groups[i - 1].start + g.groups[i - 1].count : 0)) && g.groups.at(-1).start + g.groups.at(-1).count === g.index.count);
+  const bounded = geometries.every((g) => { const p = g.attributes.position.array; for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i] - g.boundingSphere.center.x, p[i + 1] - g.boundingSphere.center.y, p[i + 2] - g.boundingSphere.center.z) > g.boundingSphere.radius + 1e-4) return false; return true; });
+  check('sector geometries hold every chunk quad once in contiguous material groups, inside their bounding spheres', indices === quads * 6 && contiguous && bounded && CHUNKS === 25, `${geometries.length} geometries, ${indices / 6} quads in sectors vs ${quads} in chunks`);
+}
+
+{
+  const bounds = { minX: -WORLD_EDGE + 0.5, minY: -8, minZ: -WORLD_EDGE + 0.5, maxX: WORLD_EDGE - 0.5, maxY: 104, maxZ: WORLD_EDGE - 0.5 };
+  const fly = (s, inp, n, each) => { for (let i = 0; i < n; i++) { core.tickFly(s, inp, bounds); each?.(s); } return s; };
+  const hover = fly(core.createPlayerState(0.5, -4, 0.5), input(), 100);
+  check('fly: no keys holds the position, even inside terrain', hover.x === 0.5 && hover.y === -4 && hover.z === 0.5, `(${f(hover.x)},${f(hover.y)},${f(hover.z)})`);
+  const s = core.createPlayerState(0.5, -4, 0.5);
+  let solid = 0;
+  fly(s, input({ forward: 1, yaw: -90 }), 40, (p) => { if (isSolid(Math.floor(p.x), -4, 0)) solid++; });
+  const walk = s.x - s.prevX;
+  fly(s, input({ forward: 1, yaw: -90, sprintKey: true }), 20);
+  const sprint = s.x - s.prevX;
+  fly(s, input({ jump: true, yaw: -90 }), 20);
+  const up = s.y - s.prevY;
+  const stopAt = s.x;
+  fly(s, input({ yaw: -90 }), 8);
+  check('fly: passes through solid cells at 0.55/tick, 1.1 sprinting, 0.4 up, and stops within 8 ticks', solid > 0 && Math.abs(walk - 0.55) < 1e-6 && Math.abs(sprint - 1.1) < 1e-6 && Math.abs(up - 0.4) < 1e-6 && s.vx === 0 && s.vy === 0 && s.x - stopAt < 1, `solid cells=${solid} per tick ${f(walk)} / ${f(sprint)} / ${f(up)} v=(${s.vx},${s.vy},${s.vz})`);
+  const edge = fly(core.createPlayerState(190.5, 100, -190.5), input({ forward: 1, strafe: 1, jump: true, sprintKey: true, yaw: -90 }), 100);
+  check('fly: clamped inside the world bounds', edge.x === bounds.maxX && edge.y === bounds.maxY && edge.z === bounds.minZ, `(${f(edge.x)},${f(edge.y)},${f(edge.z)})`);
+}
+
+{
+  const { createHash } = await import('node:crypto');
+  const { settleFluids } = await jiti.import(W + '/fluids.ts');
+  const { WATER_GROUP } = mesher;
+  const { chunkAt } = await jiti.import(W + '/ui/chunks.ts');
+  const { resetWorld, applyWorldEdits, voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES, PLAYER_STATE } = map;
+  const codes = WORLD.voxels.codes;
+  const hash = (a = codes) => createHash('sha1').update(a).digest('hex');
+  resetWorld();
+  const generated = codes.slice();
+  const R = 11, FLOOR = 75, Y = FLOOR + 1, TOP = 87;
+  let clear = true;
+  for (let x = -R - 1; x <= R + 1; x++) for (let z = -R - 1; z <= R + 1; z++) for (let y = FLOOR - 2; y <= TOP; y++) if (blockAt(x, y, z) !== undefined) clear = false;
+  check(`liquid test platform: x,z -${R + 1}..${R + 1} from y ${FLOOR - 2} to the top is clear sky`, clear);
+  const set = (x, y, z, id) => { if (!(id ? placeBlock(x, y, z, id) : removeBlock(x, y, z))) throw new Error(`cannot ${id ? 'place ' + id : 'remove'} at ${x},${y},${z}`); };
+  const platform = () => { resetWorld(); for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) set(x, FLOOR, z, 'stone'); };
+  const box = (fn) => { for (let x = -R - 1; x <= R + 1; x++) for (let z = -R - 1; z <= R + 1; z++) for (let y = FLOOR - 2; y <= TOP; y++) fn(x, y, z, voxelIndex(x, y, z)); };
+  const liquids = () => { const out = new Map(); box((x, y, z, i) => { if (LIQUID_KIND[codes[i]]) out.set(`${x},${y},${z}`, blockAt(x, y, z)); }); return out; };
+  const same = (a, b) => a.size === b.size && [...a].every(([k, id]) => b.get(k) === id);
+  const oracle = () => {
+    const v = { codes: codes.slice() };
+    const sources = [];
+    box((x, y, z, i) => { if (LIQUID_LEVEL[v.codes[i]]) v.codes[i] = 0; else if (LIQUID_KIND[v.codes[i]]) sources.push({ index: i, code: v.codes[i] }); });
+    for (const c of settleFluids(v, sources)) v.codes[c.index] = c.code;
+    return hash(v.codes) === hash();
+  };
+
+  platform();
+  set(0, Y, 0, 'water');
+  let bad = 0;
+  for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) { const d = Math.abs(x) + Math.abs(z); if (blockAt(x, Y, z) !== (d === 0 ? 'water' : d <= 7 ? `water${d}` : undefined)) bad++; }
+  check('liquid: a source on flat ground spreads levels 1..7 in a diamond and nothing beyond', bad === 0 && liquids().size === 113 && oracle(), `${liquids().size} liquid cells, ${bad} cells off the diamond`);
+
+  platform();
+  for (let y = Y; y <= Y + 3; y++) set(0, y, 0, 'stone');
+  set(0, Y + 4, 0, 'water');
+  const ledge = new Map([[`0,${Y + 4},0`, 'water']]);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ledge.set(`${dx},${Y + 4},${dz}`, 'water1'); for (let y = Y; y <= Y + 3; y++) ledge.set(`${dx},${y},${dz}`, 'waterFall'); }
+  for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) { const d = Math.abs(x) + Math.abs(z); if (d >= 2 && d <= 8) ledge.set(`${x},${Y},${z}`, `water${d - 1}`); }
+  check('liquid: a source on a ledge falls down four columns and spreads from the landing cells', same(liquids(), ledge) && oracle(), `${liquids().size} liquid cells, expected ${ledge.size}`);
+
+  const corridor = () => { for (let x = -7; x <= 3; x++) for (const z of [-2, 2]) set(x, Y, z, 'stone'); for (const z of [-1, 0, 1]) set(-7, Y, z, 'stone'); };
+  const hole = () => { set(-3, FLOOR - 1, 0, 'stone'); set(-3, FLOOR, 0, null); };
+  platform(); corridor(); set(-6, Y, 0, 'water');
+  const flooded = liquids().size;
+  hole();
+  const channel = new Map([[`-6,${Y},0`, 'water'], [`-5,${Y},0`, 'water1'], [`-4,${Y},0`, 'water2'], [`-3,${Y},0`, 'water3'], [`-3,${FLOOR},0`, 'waterFall']]);
+  const sourceFirst = hash();
+  check('liquid: in a 3-wide corridor the source floods it, and once a hole is dug 3 cells away it flows only toward the hole', flooded === 22 && same(liquids(), channel) && oracle(), `flooded ${flooded} cells, then ${[...liquids()].map(([k, id]) => `${k}=${id}`).join(' ')}`);
+  platform(); corridor(); hole(); set(-6, Y, 0, 'water');
+  const holeFirst = hash();
+  platform(); set(-4, Y, 0, 'water'); set(4, Y, 0, 'water');
+  const both = hash();
+  set(-4, Y, 0, null);
+  const removed = hash();
+  platform(); set(4, Y, 0, 'water'); set(-4, Y, 0, 'water');
+  const swapped = hash();
+  platform(); set(4, Y, 0, 'water');
+  const alone = hash();
+  check('liquid: removing one of two overlapping sources dries everything only it fed and leaves the other flow as if placed alone', removed === alone && removed !== both && oracle());
+  check('liquid: the same edits in a different order give the same store (corridor, hole and source; two sources)', sourceFirst === holeFirst && both === swapped);
+
+  platform(); set(0, Y, 0, 'water'); set(2, Y, 0, 'stone');
+  check('liquid: a solid block placed into a flowing cell replaces it and the flow re-settles around it', blockAt(2, Y, 0) === 'stone' && blockAt(3, Y, 0) === 'water5' && blockAt(1, Y, 0) === 'water1' && blockAt(6, Y, 0) === undefined && oracle(), `(3,${Y},0)=${blockAt(3, Y, 0)}, (6,${Y},0)=${blockAt(6, Y, 0)}, ${liquids().size} liquid cells`);
+
+  platform(); set(-4, Y, 0, 'water');
+  const water = liquids();
+  set(4, Y, 0, 'lava');
+  const mixed = liquids();
+  const lava = [...mixed].filter(([, id]) => id.startsWith('lava'));
+  const touching = lava.filter(([k]) => { const [x, y, z] = k.split(',').map(Number); return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => mixed.get(`${x + dx},${y},${z + dz}`)?.startsWith('water')); }).length;
+  check('liquid: water and lava stop at each other: the water flow stays as it was, lava fills only dry cells, nothing else appears', [...water].every(([k, id]) => mixed.get(k) === id) && mixed.size === water.size + lava.length && lava.length > 40 && touching > 0 && oracle(), `${water.size} water, ${lava.length} lava, ${touching} lava cells touching water`);
+
+  platform();
+  for (let x = 3; x <= 11; x++) for (let z = 3; z <= 11; z++) if (x === 3 || x === 11 || z === 3 || z === 11) set(x, Y, z, 'stone');
+  for (const [x, z] of [[4, 4], [5, 4], [4, 5], [5, 5]]) set(x, Y, z, 'water');
+  set(8, FLOOR - 1, 5, 'stone'); set(8, FLOOR, 5, null);
+  const tops = new Map();
+  let sloped = 0;
+  for (const c of new Set([chunkAt(7, 7), chunkAt(8, 7), chunkAt(7, 8), chunkAt(8, 8)])) {
+    const m = mesher.meshChunk(c);
+    for (let q = m.groups[WATER_GROUP]; q < m.groups[WATER_GROUP + 1]; q++) {
+      if (m.normals[q * 12 + 1] <= 0.5) continue;
+      if (m.normals[q * 12 + 1] < 1) sloped++;
+      for (let k = 0; k < 4; k++) { const [x, y, z] = m.positions.slice((q * 4 + k) * 3, (q * 4 + k) * 3 + 3); const key = `${x},${Math.ceil(y) - 1},${z}`; tops.set(key, [...(tops.get(key) ?? []), y]); }
+    }
+  }
+  const cracks = [...tops].filter(([, ys]) => ys.some((y) => Math.abs(y - ys[0]) > 1e-6));
+  check('liquid mesh: a pool feeding a stream to a hole across a chunk corner gives every shared top corner one height (no cracks between sloped, flat and neighbouring-chunk cells)', sloped > 4 && cracks.length === 0 && oracle(), `${sloped} sloped tops, ${tops.size} corners, cracks ${cracks.map(([k, ys]) => `${k}:${ys.join('/')}`).join(' ')}`);
+
+  resetWorld();
+  check('liquid: reset restores the generated world after flows', hash() === hash(generated) && EDITS.length === 0);
+  platform(); corridor(); set(-6, Y, 0, 'water'); set(0, Y, 0, 'lava');
+  const first = editExport(EDITS, PLAYER_STATE).json;
+  const rows = (json) => JSON.parse(`[${json.replace(/'/g, '"').replace(/,\s*$/, '')}]`);
+  resetWorld();
+  applyWorldEdits(WORLD.voxels, rows(first));
+  set(-6, Y, 0, null); set(0, Y, 0, null); hole(); set(-6, Y, 1, 'water'); set(-1, Y, 0, 'stone');
+  const second = editExport(EDITS, PLAYER_STATE).json;
+  const baked = { codes: generated.slice() };
+  applyWorldEdits(baked, rows(first));
+  applyWorldEdits(baked, rows(second));
+  const wasFlow = new Set(rows(first).filter(([, , , id]) => id && LIQUID_LEVEL[CODES[id]]).map(([x, y, z]) => `${x},${y},${z}`));
+  const dried = rows(second).filter(([x, y, z, id]) => id === null && wasFlow.has(`${x},${y},${z}`)).length;
+  const changed = rows(second).filter(([x, y, z, id]) => id && wasFlow.has(`${x},${y},${z}`)).length;
+  check('liquid export: rows from a session with flows, then from a second session that changes and dries those baked flows, rebuild the store exactly', hash(baked.codes) === hash() && /water\d/.test(first) && /lava\d/.test(first) && dried > 0 && changed > 0, `${rows(first).length} + ${rows(second).length} rows, ${dried} baked flow cells dried to null, ${changed} rewritten, store ${hash(baked.codes) === hash() ? 'equal' : 'differs'}`);
+  resetWorld();
+  codes.set(generated);
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

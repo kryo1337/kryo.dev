@@ -1,40 +1,78 @@
-const PIXELS = [0, 1, 2, 3, 4];
-const BAR_CELLS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+import { ReactNode, useSyncExternalStore } from 'react';
+import { keyLabel, Settings, useSettings } from './settings';
+import KeyCap from './ui/KeyCap';
+import { tiledBackground } from './ui/styles';
 
-export default function WorldLoader({ progress }: { progress?: number }) {
-  const filled = progress === undefined ? 0 : Math.round((progress / 100) * BAR_CELLS.length);
+const HINT_MS = 5000;
+const BACKGROUND = tiledBackground('dirt', 0.74);
+
+type Hint = [string, string, string];
+
+function hints({ binds, toggleSprint }: Settings): Hint[] {
+  return [
+    toggleSprint
+      ? ['Press', keyLabel(binds.sprint), 'to toggle sprint on and off']
+      : ['Hold', keyLabel(binds.sprint), 'to sprint'],
+    ['Hold', keyLabel(binds.sneak), 'to sneak and stay on ledges'],
+    ['Walk up to a machine and press', keyLabel(binds.interact), 'to inspect it'],
+    ['Press', 'Esc', 'to pause and rebind your keys'],
+  ];
+}
+
+function subscribeHint(onChange: () => void) {
+  const id = setInterval(onChange, 500);
+  return () => clearInterval(id);
+}
+
+export default function WorldLoader({
+  stage,
+  detail,
+  progress,
+  map,
+}: {
+  stage: string;
+  detail?: string;
+  progress: number;
+  map?: ReactNode;
+}) {
+  const settings = useSettings();
+  const tick = useSyncExternalStore(subscribeHint, () => Math.floor(Date.now() / HINT_MS), () => 0);
+  const list = hints(settings);
+  const [before, key, after] = list[tick % list.length];
+  const percent = Math.floor(progress);
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-[#0e0d12] p-6">
-      <div className="w-full max-w-sm bg-[#2a2933] border-4 border-black shadow-[inset_2px_2px_0_rgba(255,255,255,0.15),inset_-2px_-2px_0_rgba(0,0,0,0.5)] p-8 text-center space-y-6">
-        <p className="font-minecraft text-sm text-mauve [text-shadow:3px_3px_0_rgba(0,0,0,0.6)]">
-          loading world
-        </p>
+    <div style={BACKGROUND} className="fixed inset-0 flex flex-col items-center justify-center p-6">
+      <div className="flex flex-col items-center gap-8 [@media(min-height:820px)]:gap-10">
+        <h1 className="font-minecraft text-[32px] leading-none text-mauve [text-shadow:4px_4px_0_#3a0018]">
+          kryo&apos;s world
+        </h1>
 
-        <div className="flex items-center justify-center gap-1.5">
-          {PIXELS.map((i) => (
-            <span
-              key={i}
-              className="w-3 h-3 bg-mauve animate-pulse"
-              style={{ animationDelay: `${i * 140}ms` }}
-            />
-          ))}
-        </div>
-
-        {progress !== undefined && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-center gap-1">
-              {BAR_CELLS.map((i) => (
-                <span
-                  key={i}
-                  className={`w-4 h-4 border-2 border-black ${i < filled ? 'bg-mauve' : 'bg-[#1a1922]'}`}
-                />
-              ))}
-            </div>
-            <p className="font-minecraft text-[10px] text-white/70">{Math.round(progress)}%</p>
+        <div className="flex flex-col items-center gap-3">
+          <p className="font-minecraft text-[16px] leading-none text-white [text-shadow:2px_2px_0_#2a2a2a]">{percent}%</p>
+          <div
+            role="progressbar"
+            aria-label={stage}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            className="size-[270px] border-2 border-black bg-[#141418] p-2 shadow-[inset_2px_2px_0_#0c0c0e,inset_-2px_-2px_0_#34343a] [@media(min-height:820px)]:size-[395px]"
+          >
+            {map}
           </div>
-        )}
+          <p className="flex h-5 items-center gap-3 font-tui text-[20px] leading-none text-[#c8c8d0] [text-shadow:2px_2px_0_#111]" aria-live="polite">
+            <span>{stage}</span>
+            {detail && <span className="text-[#8a8a94]">{detail}</span>}
+          </p>
+        </div>
       </div>
+
+      <p className="absolute inset-x-0 bottom-8 flex flex-wrap items-center justify-center gap-2 px-6 font-tui text-[22px] leading-none text-[#c8c8d0] [text-shadow:2px_2px_0_#111]">
+        <span className="text-[#8a8a94]">Tip:</span>
+        <span>{before}</span>
+        <KeyCap>{key}</KeyCap>
+        <span>{after}</span>
+      </p>
     </div>
   );
 }

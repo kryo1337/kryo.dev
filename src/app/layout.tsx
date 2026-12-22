@@ -14,8 +14,9 @@ const vt323 = VT323({
   variable: "--font-tui",
 });
 
-const TITLE = "kryo - software developer";
-const DESCRIPTION = "kryo - software developer";
+const TITLE = "kryo";
+const NAME = "Jakub Ostrowski";
+const DESCRIPTION = "kryo - full-stack developer, competitive gamer";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://kryo.dev"),
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
     default: TITLE,
     template: "%s | kryo.dev",
   },
-  description: DESCRIPTION,
+  description: `${NAME} (kryo) - full-stack developer, competitive gamer`,
   alternates: {
     canonical: "/",
   },
@@ -43,17 +44,18 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
-  authors: [{ name: "kryo", url: "https://kryo.dev" }],
+  authors: [{ name: NAME, url: "https://kryo.dev" }],
   creator: "kryo",
 };
 
 const PERSON = {
   "@type": "Person",
   "@id": "https://kryo.dev/#person",
-  name: "kryo",
+  name: NAME,
+  alternateName: "kryo",
   url: "https://kryo.dev",
   image: "https://kryo.dev/icon.png",
-  jobTitle: "Software Developer",
+  jobTitle: "Full-Stack Developer",
   sameAs: ["https://x.com/kryoxd", "https://github.com/kryo1337"],
 };
 

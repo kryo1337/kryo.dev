@@ -15,7 +15,7 @@ import {
   Vector3,
 } from 'three';
 import { layerPositions } from './map';
-import { disposeMeshes } from './dispose';
+import { withFog } from './render/shading';
 
 interface Part {
   size: [number, number, number];
@@ -56,27 +56,46 @@ export default function Lanterns({ version }: { version: number }) {
 
   const spots = layerPositions('lantern', version);
 
-  const meshes = useMemo(() => {
+  const materials = useMemo(() => {
     const materials = {
       core: new MeshStandardMaterial({
         map: glowTex,
         emissive: new Color('#ffce7a'),
         emissiveMap: glowTex,
-        emissiveIntensity: 3.4,
+        emissiveIntensity: 3.8,
       }),
       frame: new MeshStandardMaterial({ color: '#8a8578', roughness: 0.85 }),
       cap: new MeshStandardMaterial({ color: '#343a4e', roughness: 0.9 }),
     };
+    for (const material of Object.values(materials)) {
+      material.onBeforeCompile = (shader) => withFog(shader);
+      material.customProgramCacheKey = () => 'voxel-fog';
+    }
+    return materials;
+  }, [glowTex]);
 
+  useEffect(() => () => Object.values(materials).forEach((material) => material.dispose()), [materials]);
+
+  const geometries = useMemo(
+    () =>
+      PARTS.map((part) => {
+        const geometry = new BoxGeometry(...part.size);
+        geometry.translate(...part.offset);
+        return geometry;
+      }),
+    []
+  );
+
+  useEffect(() => () => geometries.forEach((geometry) => geometry.dispose()), [geometries]);
+
+  const meshes = useMemo(() => {
     const matrix = new Matrix4();
     const quaternion = new Quaternion();
     const position = new Vector3();
     const scale = new Vector3();
 
-    return PARTS.map((part) => {
-      const geometry = new BoxGeometry(...part.size);
-      geometry.translate(...part.offset);
-      const mesh = new InstancedMesh(geometry, materials[part.material], spots.length);
+    return PARTS.map((part, p) => {
+      const mesh = new InstancedMesh(geometries[p], materials[part.material], spots.length);
       spots.forEach(([x, y, z], i) => {
         position.set(x + 0.5, y, z + 0.5);
         scale.setScalar(0.9);
@@ -87,9 +106,9 @@ export default function Lanterns({ version }: { version: number }) {
       mesh.castShadow = part.material !== 'core';
       return mesh;
     });
-  }, [glowTex, spots]);
+  }, [materials, geometries, spots]);
 
-  useEffect(() => () => disposeMeshes(meshes), [meshes]);
+  useEffect(() => () => meshes.forEach((mesh) => mesh.dispose()), [meshes]);
 
   return (
     <group>
