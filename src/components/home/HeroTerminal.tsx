@@ -12,9 +12,9 @@ const LINE_MS = 70;
 const LOOP_MEDIA = "(min-width: 768px) and (prefers-reduced-motion: no-preference)";
 
 const SCREENS = [
-  { command: "whoami", lines: 8, hold: 9000 },
-  { command: "fastfetch", lines: 10, hold: 9000 },
-  { command: "cat trophies-valorant.txt", lines: 6, hold: 5000 },
+  { command: "whoami", lines: 8, hold: 3000 },
+  { command: "fastfetch", lines: 10, hold: 3000 },
+  { command: "cat trophies-valorant.txt", lines: 6, hold: 3000 },
 ] as const;
 
 function keyTimes(text: string) {
@@ -49,7 +49,7 @@ function uptime(now: Date) {
 
 const FETCH = [
   ["name", "Jakub Ostrowski"],
-  ["os", "arch linux, macos"],
+  ["degree", "MSc + BEng, computer science"],
   ["main", ".net, blazor"],
   ["backend", "rust, go, zig, c++, postgres"],
   ["frontend", "ts, react, three.js, webgpu"],
