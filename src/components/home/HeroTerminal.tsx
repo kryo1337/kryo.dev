@@ -9,7 +9,7 @@ const START_MS = 500;
 const RESUME_MS = 1500;
 const ENTER_MS = 320;
 const LINE_MS = 70;
-const LOOP_MEDIA = "(min-width: 768px) and (prefers-reduced-motion: no-preference)";
+const LOOP_MEDIA = "(prefers-reduced-motion: no-preference)";
 
 const SCREENS = [
   { command: "whoami", lines: 8, hold: 2500 },
@@ -126,11 +126,12 @@ function Typed({ text, at }: { text: string; at: number }) {
 }
 
 const CURSOR = "inline-block h-[0.85em] w-[0.45em] bg-foreground";
+const PROMPT_SIZE = "text-[length:min(20px,5.6vw)]";
 
 export function TerminalCommand({ run }: Terminal) {
   const { command } = screenOf(run);
   return (
-    <p key={run} className="whitespace-pre text-[20px] text-muted">
+    <p key={run} className={`whitespace-pre text-muted max-md:w-full ${PROMPT_SIZE}`}>
       [kryo@dev ~]$ <Typed text={command} at={START_MS} />
       <span aria-hidden="true" className={`term-until ${CURSOR} align-middle`} style={delay(outputAt(command, 0))} />
     </p>
@@ -149,23 +150,22 @@ function Whoami() {
   return (
     <>
       <h1
-        className="term-print font-minecraft text-5xl leading-none text-mauve mc-shadow-lg md:text-7xl"
+        className="term-print font-minecraft text-[64px] leading-none text-mauve mc-shadow-lg md:text-7xl"
         style={delay(outputAt("whoami", 0))}
       >
         kryo
       </h1>
       <p
-        className="term-print mt-5 text-[26px] leading-tight text-foreground mc-shadow md:text-[32px]"
+        className="term-print mt-5 text-[length:min(32px,9vw)] leading-tight text-foreground mc-shadow"
         style={delay(outputAt("whoami", 4))}
       >
         full-stack developer,
       </p>
       <p
-        className="term-print text-[26px] leading-tight text-foreground mc-shadow md:text-[32px]"
+        className="term-print text-[length:min(32px,9vw)] leading-tight text-foreground mc-shadow"
         style={delay(outputAt("whoami", 6))}
       >
         competitive gamer
-        <span aria-hidden="true" className={`cursor-blink ml-1.5 align-middle md:hidden ${CURSOR}`} />
       </p>
     </>
   );
@@ -173,9 +173,13 @@ function Whoami() {
 
 function Fastfetch() {
   return (
-    <div className="flex items-center gap-6 whitespace-nowrap xl:gap-8 text-[24px] leading-[26px] text-muted">
-      <Line command="fastfetch" line={0} className="shrink-0 border-2 border-black shadow-[0_0_0_2px_#3b3b4a]">
-        <Image src="/images/kryo.webp" alt="" width={256} height={256} loading="eager" className="block" />
+    <div className="items-center gap-6 whitespace-nowrap text-[length:min(24px,6vw)] leading-[26px] text-muted md:flex xl:gap-8">
+      <Line
+        command="fastfetch"
+        line={0}
+        className="shrink-0 border-2 border-black shadow-[0_0_0_2px_#3b3b4a] max-md:float-left max-md:mt-0.5 max-md:mr-4 max-md:ml-0.5"
+      >
+        <Image src="/images/kryo.webp" alt="" width={256} height={256} loading="eager" className="block max-md:size-20" />
       </Line>
       <div>
         <Line command="fastfetch" line={0} className="text-foreground">
@@ -183,7 +187,7 @@ function Fastfetch() {
         </Line>
         <Line command="fastfetch" line={1}>--------</Line>
         {FETCH.map(([key, value], i) => (
-          <Line key={key} command="fastfetch" line={i + 2}>
+          <Line key={key} command="fastfetch" line={i + 2} className={i === 1 ? "max-md:clear-left max-md:pt-2" : undefined}>
             {key}: <span className="text-foreground">{value}</span>
           </Line>
         ))}
@@ -194,12 +198,12 @@ function Fastfetch() {
 
 function Trophies() {
   return (
-    <div className="text-[24px] leading-tight text-muted">
+    <div className="flex flex-col gap-1.5 text-[length:min(20px,5vw)] leading-6 text-muted md:gap-0 md:text-[24px] md:leading-tight">
       {TROPHIES.map(([place, event, year], i) => (
-        <Line key={event} command="cat trophies-valorant.txt" line={i} className="grid grid-cols-[10ch_47ch_auto]">
+        <Line key={event} command="cat trophies-valorant.txt" line={i} className="grid grid-cols-[9ch_minmax(0,1fr)_5ch] md:grid-cols-[10ch_47ch_auto]">
           <span>{place}</span>
           <span className="text-foreground">{event}</span>
-          <span>{year}</span>
+          <span className="max-md:text-right">{year}</span>
         </Line>
       ))}
     </div>
@@ -210,7 +214,7 @@ export function TerminalOutput({ run, clearing, onHold }: LiveTerminal) {
   const { command, lines } = screenOf(run);
   const hold = (event: PointerEvent) => event.pointerType === "mouse" && onHold(true);
   return (
-    <div className="flex flex-col items-start md:min-h-[306px]">
+    <div className="flex flex-col items-start min-h-[322px] md:min-h-[306px]">
       <div onPointerEnter={hold} onPointerMove={hold} onPointerLeave={() => onHold(false)}>
         <div key={run}>
           {command === "whoami" ? (
@@ -226,7 +230,7 @@ export function TerminalOutput({ run, clearing, onHold }: LiveTerminal) {
       <p
         key={`prompt-${run}`}
         aria-hidden="true"
-        className="term-print mt-4 hidden whitespace-pre text-[20px] text-muted md:block"
+        className={`term-print mt-4 whitespace-pre text-muted ${PROMPT_SIZE}`}
         style={delay(outputAt(command, lines))}
       >
         [kryo@dev ~]$ {clearing && <Typed text="clear" at={0} />}

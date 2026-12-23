@@ -9,14 +9,17 @@ import { Project } from "@/lib/data";
 const pad = (n: number) => String(n).padStart(2, "0");
 const thumb = (image: string) => image.replace("/images/", "/images/thumbs/");
 
-const rowCols = "grid-cols-[32px_90px_minmax(0,1fr)] md:grid-cols-[48px_128px_minmax(0,1fr)_120px]";
+const rowCols = "grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[48px_128px_minmax(0,1fr)_120px]";
 const linksCol = "w-[180px] shrink-0";
 const linksVisibility = "hidden xl:flex";
 
 function StatusLabels({ project }: { project: Project }) {
+  const labels = statusLabels(project);
   return (
-    <span className="flex flex-wrap gap-x-2 text-[18px] leading-tight md:text-[20px]">
-      {statusLabels(project).map(({ label, soft }) => (
+    <span
+      className={`col-start-2 row-start-1 flex flex-col items-end pt-[3px] text-[16px] leading-tight min-[380px]:text-[18px] md:pt-0 md:col-auto md:row-auto md:flex-row md:flex-wrap md:items-start md:gap-x-2 md:text-[20px] ${labels.length > 1 ? "row-span-2" : ""}`}
+    >
+      {labels.map(({ label, soft }) => (
         <span key={label} style={{ color: soft }} className="whitespace-nowrap">
           [{label}]
         </span>
@@ -135,25 +138,29 @@ export default function ProjectBrowser({
                   tabIndex={on ? 0 : -1}
                   aria-current={on ? "true" : undefined}
                   onClick={() => pick(i)}
-                  className={`grid min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-x-2 px-3 py-2 text-left outline-none md:min-h-20 md:gap-x-4 md:px-4 ${rowCols}`}
+                  className={`grid min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-x-2.5 px-3 py-2 text-left outline-none md:min-h-20 md:gap-x-4 md:px-4 ${rowCols}`}
                 >
-                  <span className="flex items-center gap-1 text-muted md:gap-2">
+                  <span className="hidden items-center gap-2 text-muted md:flex">
                     <span aria-hidden="true" className="w-2 text-white">
                       {on ? ">" : ""}
                     </span>
                     {pad(i + 1)}
                   </span>
                   <span
-                    className={`relative block h-[51px] w-[90px] overflow-hidden border bg-black md:h-[72px] md:w-32 ${on ? "border-mauve" : "border-border-subtle"}`}
+                    className={`relative block h-[41px] w-18 self-start overflow-hidden border bg-black min-[380px]:h-[45px] min-[380px]:w-20 md:h-[72px] md:w-32 md:self-center ${on ? "border-mauve" : "border-border-subtle"}`}
                   >
                     <Image src={thumb(project.image)} alt="" fill sizes="128px" className="object-cover" />
                   </span>
-                  <span className="flex min-w-0 flex-col gap-1 md:contents">
-                    <span className="flex min-w-0 flex-col md:gap-1">
-                      <span className={`mc-shadow truncate text-[22px] leading-tight md:text-[24px] ${on ? "text-white" : "text-mauve"}`}>
+                  <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2 md:contents">
+                    <span className="contents min-w-0 md:flex md:flex-col md:gap-1">
+                      <span className={`mc-shadow truncate text-[20px] leading-tight min-[380px]:text-[22px] md:text-[24px] ${on ? "text-white" : "text-mauve"}`}>
                         {project.title}
                       </span>
-                      <span className="hidden truncate text-[18px] leading-tight text-muted md:block">{project.tagline}</span>
+                      <span
+                        className={`row-start-2 text-[18px] leading-tight text-muted md:truncate ${statusLabels(project).length > 1 ? "" : "max-md:col-span-2"}`}
+                      >
+                        {project.tagline}
+                      </span>
                     </span>
                     <StatusLabels project={project} />
                   </span>
