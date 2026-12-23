@@ -3,17 +3,17 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MathUtils, Object3D, PerspectiveCamera, Vector3 } from 'three';
-import { blockAt, BlockId, Facing, genericId, isFlowing, isMachineCell, isSlab, isStair, placeBlock, PLAYER_STATE, removeBlock, SPAWN, WORLD, WORLD_EDGE } from './map';
-import { INPUT, isFlying, isZooming } from './controls';
+import { blockAt, BlockId, Facing, genericId, isFlowing, isMachineCell, isSlab, isStair, placeBlock, PLAYER_STATE, removeBlock, SPAWN, WORLD } from './map';
+import { INPUT, isZooming, setFlying, takeRestart } from './controls';
 import { applyCamera, CAMERA, devPose, resetCamera, stepZoom } from './camera';
 import { getSettings } from './settings';
-import { createPlayerState, eyePosition, fovMultiplier, tick, tickFly, TICK_SECONDS, viewBob } from './physics/mc189';
+import { createPlayerState, eyePosition, fovMultiplier, tick, TICK_SECONDS, viewBob } from './physics/mc189';
 import type { Box, TickInput } from './physics/types';
 import { blockBoxes, PHYSICS_WORLD } from './physics/world';
-import { publishRun, resetRun, RUN, stepRun } from './parkour';
-import { SIZE_Y, Y0 } from './voxels';
+import { flyAllowed, type Pose, publishRun, resetRun, restartRun, RUN, stepRun } from './parkour';
 
 const INTERACT_RANGE = 3.2;
+const MACHINE_Y = 1;
 const BASE_FOV = 75;
 const UNDERWATER_FOV = 60 / 70;
 const MAX_TICKS = 10;
@@ -21,10 +21,8 @@ const HOLD_DELAY_MS = 250;
 const HOLD_REPEAT_MS = 100;
 const HOLD_RAMP_MS = 3000;
 
-const TICK_INPUT: TickInput = { forward: 0, strafe: 0, jump: false, sneak: false, sprintKey: false, yaw: 0 };
+const TICK_INPUT: TickInput = { forward: 0, strafe: 0, jump: false, sneak: false, sprintKey: false, yaw: 0, mayFly: true };
 const PLACE_BOXES: Box[] = [];
-const FLY_EDGE = WORLD_EDGE - 0.5;
-const FLY_BOUNDS: Box = { minX: -FLY_EDGE, minY: Y0, minZ: -FLY_EDGE, maxX: FLY_EDGE, maxY: Y0 + SIZE_Y + 16, maxZ: FLY_EDGE };
 const OPPOSITE: Record<Facing, Facing> = { N: 'S', S: 'N', E: 'W', W: 'E' };
 
 const axis = (positive: boolean, negative: boolean) => (Number(positive) - Number(negative)) as -1 | 0 | 1;
@@ -115,7 +113,6 @@ export default function Player({
   const lookDir = useRef(new Vector3());
   const target = useRef<RayTarget>(null);
   const posed = useRef(false);
-  const wasFlying = useRef(false);
   const hold = useRef<{ button: number; since: number; next: number } | null>(null);
 
   useEffect(() => {
@@ -173,7 +170,7 @@ export default function Player({
             b.minY < p.maxY && b.maxY > p.minY &&
             b.minZ < p.maxZ && b.maxZ > p.minZ
         );
-        if ((!overlapsPlayer || isFlying()) && placeBlock(bx, by, bz, id)) onMapChange();
+        if (!overlapsPlayer && placeBlock(bx, by, bz, id)) onMapChange();
       }
     }
   };
@@ -213,7 +210,14 @@ export default function Player({
 
   useFrame(({ camera }, delta) => {
     if (active) posed.current = false;
+    const restart = takeRestart() && active;
     if (!posed.current) {
+      const teleport = (to: Pose) => {
+        player.current = createPlayerState(to.x, to.y, to.z, to.yaw);
+        player.current.jumpHeld = TICK_INPUT.jump;
+        CAMERA.yaw = TICK_INPUT.yaw = to.yaw;
+        CAMERA.pitch = to.pitch;
+      };
       accumulator.current += delta;
       const due = Math.floor(accumulator.current / TICK_SECONDS);
       accumulator.current -= due * TICK_SECONDS;
@@ -223,26 +227,18 @@ export default function Player({
       TICK_INPUT.sneak = active && INPUT.sneak;
       TICK_INPUT.sprintKey = active && INPUT.sprint;
       TICK_INPUT.yaw = CAMERA.yaw;
-      const flying = isFlying();
-      if (flying !== wasFlying.current) {
-        wasFlying.current = flying;
-        if (flying) resetRun(RUN);
-        else player.current.vx = player.current.vy = player.current.vz = 0;
-      }
+      const entry = restart && restartRun(RUN);
+      if (entry) teleport(entry);
       for (let i = Math.min(due, MAX_TICKS); i > 0; i--) {
-        if (flying) {
-          tickFly(player.current, TICK_INPUT, FLY_BOUNDS);
-          continue;
-        }
+        TICK_INPUT.mayFly = flyAllowed(RUN);
         tick(player.current, TICK_INPUT, PHYSICS_WORLD);
-        const back = stepRun(RUN, player.current.box, CAMERA.yaw, CAMERA.pitch);
-        if (back) {
-          player.current = createPlayerState(back.x, back.y, back.z, back.yaw);
-          CAMERA.yaw = TICK_INPUT.yaw = back.yaw;
-          CAMERA.pitch = back.pitch;
-        } else if (player.current.y < -20) player.current = createPlayerState(...SPAWN, CAMERA.yaw);
+        if (player.current.flying) resetRun(RUN);
+        const back = !player.current.flying && stepRun(RUN, player.current.box, CAMERA.yaw, CAMERA.pitch);
+        if (back) teleport(back);
+        else if (player.current.y < -20) player.current = createPlayerState(...SPAWN, CAMERA.yaw);
       }
       publishRun(RUN);
+      setFlying(player.current.flying);
     }
 
     const s = player.current;
@@ -285,7 +281,7 @@ export default function Player({
       const dx = m.x + 0.5 - s.x;
       const dz = m.z + 0.5 - s.z;
       const dist = Math.sqrt(dx * dx + dz * dz);
-      if (dist < closestDist) {
+      if (dist < closestDist && Math.abs(s.y - MACHINE_Y) < INTERACT_RANGE) {
         closest = i;
         closestDist = dist;
       }

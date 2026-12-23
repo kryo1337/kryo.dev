@@ -431,6 +431,17 @@ rotateX(|cos(p*PI - 0.2) * b| * 5)
 rotateX(t)
 ```
 
+## 10b. Creative flight
+
+Read from the decompiled client: [MCP client/entity/EntityPlayerSP.java#L823-L908], [MCP entity/player/EntityPlayer.java#L597-L625], [MCP entity/player/EntityPlayer.java#L1788-L1809], [MCP client/entity/AbstractClientPlayer.java#L109-L119].
+
+- **Toggle:** a new jump press starts a 7-tick timer. Another new press while the timer runs toggles flight. The timer also counts down in the tick of the press, so the second press has to come at most 6 ticks later.
+- **Vertical:** jump adds `fr(fr(0.05) * 3)` to vy and sneak subtracts it, before the 0.005 threshold. After the move `vy = vyBeforeMove * 0.6`, which replaces gravity and drag. Top speed is 0.375 per tick (7.5 m/s).
+- **Horizontal:** the normal air branch with air factor `fr(0.05)`, or `fr(0.05 * 2)` when sprinting, and 0.91 friction. Top speed is 10.89 m/s, or 21.78 m/s sprinting. Sneak still scales the input by 0.3.
+- **Collision** is the same as on foot. Water does not slow a flying player, ladders do.
+- **End:** flight stops at the end of any tick that ends on the ground.
+- **Camera:** the FOV multiplier is `fr(1.1)` times the sprint one. `distanceWalked` does not grow, so there is no walking bob.
+
 ## 11. Test vectors
 
 All come from my simulator (float32-faithful) unless stated otherwise, and were cross-checked against the cited figures. The full-precision, machine-readable versions are in `vectors.json` (section 0b).

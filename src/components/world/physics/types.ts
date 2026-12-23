@@ -26,6 +26,7 @@ export interface TickInput {
   sneak: boolean;
   sprintKey: boolean;
   yaw: number;
+  mayFly?: boolean;
 }
 
 export interface PlayerState {
@@ -50,6 +51,9 @@ export interface PlayerState {
   sprintToggleTimer: number;
   sprintTicksLeft: number;
   inWater: boolean;
+  flying: boolean;
+  flyToggleTimer: number;
+  jumpHeld: boolean;
   fov: number;
   prevFov: number;
   bob: number;

@@ -667,23 +667,86 @@ const yawOf = (d) => DIRS[d][2];
 }
 
 {
-  const bounds = { minX: -WORLD_EDGE + 0.5, minY: -8, minZ: -WORLD_EDGE + 0.5, maxX: WORLD_EDGE - 0.5, maxY: 104, maxZ: WORLD_EDGE - 0.5 };
-  const fly = (s, inp, n, each) => { for (let i = 0; i < n; i++) { core.tickFly(s, inp, bounds); each?.(s); } return s; };
-  const hover = fly(core.createPlayerState(0.5, -4, 0.5), input(), 100);
-  check('fly: no keys holds the position, even inside terrain', hover.x === 0.5 && hover.y === -4 && hover.z === 0.5, `(${f(hover.x)},${f(hover.y)},${f(hover.z)})`);
-  const s = core.createPlayerState(0.5, -4, 0.5);
-  let solid = 0;
-  fly(s, input({ forward: 1, yaw: -90 }), 40, (p) => { if (isSolid(Math.floor(p.x), -4, 0)) solid++; });
-  const walk = s.x - s.prevX;
-  fly(s, input({ forward: 1, yaw: -90, sprintKey: true }), 20);
-  const sprint = s.x - s.prevX;
-  fly(s, input({ jump: true, yaw: -90 }), 20);
-  const up = s.y - s.prevY;
-  const stopAt = s.x;
-  fly(s, input({ yaw: -90 }), 8);
-  check('fly: passes through solid cells at 0.55/tick, 1.1 sprinting, 0.4 up, and stops within 8 ticks', solid > 0 && Math.abs(walk - 0.55) < 1e-6 && Math.abs(sprint - 1.1) < 1e-6 && Math.abs(up - 0.4) < 1e-6 && s.vx === 0 && s.vy === 0 && s.x - stopAt < 1, `solid cells=${solid} per tick ${f(walk)} / ${f(sprint)} / ${f(up)} v=(${s.vx},${s.vy},${s.vz})`);
-  const edge = fly(core.createPlayerState(190.5, 100, -190.5), input({ forward: 1, strafe: 1, jump: true, sprintKey: true, yaw: -90 }), 100);
-  check('fly: clamped inside the world bounds', edge.x === bounds.maxX && edge.y === bounds.maxY && edge.z === bounds.minZ, `(${f(edge.x)},${f(edge.y)},${f(edge.z)})`);
+  const { CEILING } = await jiti.import(W + '/physics/world.ts');
+  const near = (a, b, tolerance = 1e-6) => Math.abs(a - b) < tolerance;
+  const fly = (o = {}) => input({ mayFly: true, yaw: -90, ...o });
+  const airborne = (x, y, z) => Object.assign(core.createPlayerState(x, y, z), { flying: true });
+  const overlap = (s) => {
+    const p = s.box, out = [], e = 1e-7;
+    PHYSICS_WORLD.collectBoxes(p.minX, p.minY, p.minZ, p.maxX, p.maxY, p.maxZ, out);
+    return out.some((b) => b.minX < p.maxX - e && b.maxX > p.minX + e && b.minY < p.maxY - e && b.maxY > p.minY + e && b.minZ < p.maxZ - e && b.maxZ > p.minZ + e);
+  };
+
+  const taps = (gap, mayFly) => {
+    const s = core.createPlayerState(0.5, 60, 0.5);
+    run(s, fly({ jump: true, mayFly }), 1);
+    run(s, fly({ mayFly }), gap - 1);
+    run(s, fly({ jump: true, mayFly }), 1);
+    return s.flying;
+  };
+  const held = run(core.createPlayerState(0.5, 60, 0.5), fly({ jump: true }), 40);
+  check('fly: a second jump press 2 to 6 ticks after the first toggles it, 7 ticks is too late, holding jump never does, and it needs mayFly', [2, 3, 4, 5, 6].every((n) => taps(n, true)) && !taps(7, true) && !held.flying && !taps(3, false));
+
+  const cruise = (o, n = 200) => run(airborne(-150.5, 100, 0.5), fly(o), n);
+  const walk = cruise({ forward: 1 });
+  const sprint = cruise({ forward: 1, sprintKey: true });
+  const speed = (s) => Math.hypot(s.x - s.prevX, s.z - s.prevZ) * 20;
+  check('fly: 10.89 m/s forward and 21.78 m/s sprinting', near(speed(walk), (20 * 0.05 * 0.98) / 0.09, 1e-4) && near(speed(sprint), (20 * 0.1 * 0.98) / 0.09, 1e-4), `${f(speed(walk))} / ${f(speed(sprint))}`);
+
+  const rise = run(airborne(0.5, 40, 0.5), fly({ jump: true }), 60);
+  const sink = run(airborne(0.5, 90, 0.5), fly({ sneak: true }), 60);
+  const both = run(airborne(0.5, 60, 0.5), fly({ jump: true, sneak: true }), 60);
+  check('fly: 7.5 m/s up with jump, 7.5 m/s down with sneak, both cancel out', near((rise.y - rise.prevY) * 20, 7.5, 1e-4) && near((sink.y - sink.prevY) * 20, -7.5, 1e-4) && both.y === 60, `${f((rise.y - rise.prevY) * 20)} / ${f((sink.y - sink.prevY) * 20)} / ${f(both.y)}`);
+
+  let vx = 0, x = 0.5, drift = 0;
+  const glide = airborne(0.5, 60, 0.5);
+  for (let i = 0; i < 80; i++) {
+    core.tick(glide, fly({ forward: i < 20 ? 1 : 0 }), PHYSICS_WORLD);
+    if (Math.abs(vx) < 0.005) vx = 0;
+    if (i < 20) vx += 0.05 * 0.98;
+    x += vx;
+    vx *= 0.91;
+    drift = Math.max(drift, Math.abs(glide.x - x));
+  }
+  check('fly: speeds up and glides to a stop with 0.91 air friction, and hovers without sinking', drift < 1e-4 && glide.vx === 0 && glide.y === 60 && glide.flying, `max error ${drift.toExponential(1)}, glided ${f(glide.x - 0.5)}`);
+
+  check('fly: FOV grows by 1.1, times 1.15 when sprinting', near(walk.fov, 1.1) && near(sprint.fov, 1.1 * 1.15), `${f(walk.fov)} / ${f(sprint.fov)}`);
+
+  const wall = [];
+  for (let y = 60; y < 66; y++) for (let a = -3; a <= 3; a++) wall.push([4, y, a], [-4, y, a], [a, y, 4], [a, y, -4]);
+  for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) wall.push([a, 66, b], [a, 59, b]);
+  for (const c of wall) placeBlock(...c, 'stone');
+  const stops = Object.entries(DIRS).map(([d, [dx, dz, yaw]]) => {
+    const s = run(airborne(0.5, 61, 0.5), fly({ forward: 1, sprintKey: true, yaw }), 60);
+    return { d, at: dx ? s.x : s.z, want: dx + dz > 0 ? 3.7 : -2.7, sprinting: s.sprinting, flying: s.flying };
+  });
+  check('fly: sprinting into a wall stops at the wall from all four sides', stops.every((s) => near(s.at, s.want, 1e-6) && s.flying), stops.map((s) => `${s.d} ${f(s.at)}`).join(', '));
+  const roof = run(airborne(0.5, 61, 0.5), fly({ jump: true }), 60);
+  const floor = run(airborne(0.5, 62, 0.5), fly({ sneak: true }), 60);
+  check('fly: the head stops at the ceiling, and touching the floor ends the flight', near(roof.y, 66 - 1.8) && roof.flying && floor.y === 60 && floor.onGround && !floor.flying, `roof y=${f(roof.y)}, floor y=${f(floor.y)}`);
+  for (const c of wall) removeBlock(...c);
+
+  const corner = run(airborne(190.5, 90, -190.5), fly({ forward: 1, strafe: 1, jump: true, sprintKey: true }), 200);
+  check('fly: stays inside the world walls and under the height limit', near(corner.x, WORLD_EDGE - 0.3) && near(corner.z, -WORLD_EDGE + 0.3) && near(corner.y, CEILING - 1.8), `(${f(corner.x)},${f(corner.y)},${f(corner.z)})`);
+
+  let seed = 7;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const pick = (...options) => options[Math.floor(random() * options.length)];
+  const s = airborne(SPAWN[0], SPAWN[1] + 2, SPAWN[2]);
+  let inside = 0, bumps = 0, landings = 0, below = 0, where = '';
+  const visited = new Set();
+  for (let leg = 0; leg < 6000; leg++) {
+    const inp = fly({ forward: pick(1, 1, 1, 0, -1), strafe: pick(0, 0, 1, -1), jump: random() < 0.3, sneak: random() < 0.45, sprintKey: random() < 0.6, yaw: random() * 360 - 180 });
+    for (let i = 0; i < 15; i++) {
+      if (!s.flying) { landings++; s.flying = true; }
+      core.tick(s, inp, PHYSICS_WORLD);
+      if (s.collidedHorizontally) bumps++;
+      if (s.y < -20) below++;
+      if (overlap(s)) { inside++; where ||= `(${f(s.x)},${f(s.y)},${f(s.z)})`; }
+      visited.add(`${Math.floor(s.x / 16)},${Math.floor(s.z / 16)}`);
+    }
+  }
+  check('fly: 90,000 ticks of random flight over the map never end inside a block', inside === 0 && below === 0 && bumps > 1000 && landings > 100 && visited.size > 200, `inside=${inside} ${where} bumps=${bumps} landings=${landings} chunks=${visited.size}`);
 }
 
 {

@@ -11,7 +11,7 @@ export default function ParkourTimer() {
     <div className="absolute inset-x-0 top-3 z-20 flex flex-col items-center gap-1.5 pointer-events-none">
       <div className={`${TOOLTIP} flex flex-col items-center px-3 pb-1.5 pt-1`}>
         <span
-          className={`font-tui text-[30px] leading-none tabular-nums ${finished ? 'text-[#ffffa8]' : 'text-white'}`}
+          className={`font-tui text-[30px] leading-none tabular-nums ${finished ? 'text-mauve' : 'text-white'}`}
         >
           {formatTicks(run.time)}
         </span>

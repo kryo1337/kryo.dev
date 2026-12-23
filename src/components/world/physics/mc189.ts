@@ -40,10 +40,11 @@ const LANDING_PROBE = fr(0.2);
 const SPRINT_TIMEOUT = 600;
 const DOUBLE_TAP_TICKS = 7;
 const JUMP_COOLDOWN = 10;
-const FLY_SPEED = 0.55;
-const FLY_SPRINT_SPEED = 1.1;
-const FLY_VERTICAL = 0.4;
-const FLY_ACCEL = 0.5;
+const FLY_SPEED = fr(0.05);
+const FLY_LIFT = fr(FLY_SPEED * 3);
+const FLY_DRAG_Y = 0.6;
+const FLY_FOV = fr(1.1);
+const FLY_TOGGLE_TICKS = 7;
 
 const SIN = new Float32Array(65536);
 for (let i = 0; i < 65536; i++) SIN[i] = Math.sin((i * 2 * Math.PI) / 65536);
@@ -253,7 +254,7 @@ function move(s: PlayerState, world: PhysicsWorld, dx: number, dy: number, dz: n
     else if (s.vy < 0) s.vy = -s.vy;
   }
 
-  if (!(startOnGround && s.sneaking)) {
+  if (!s.flying && !(startOnGround && s.sneaking)) {
     if (s.onGround && land.slime && !s.sneaking && Math.abs(s.vy) < 0.1) {
       const m = 0.4 + Math.abs(s.vy) * 0.2;
       s.vx *= m;
@@ -287,6 +288,13 @@ function travelLand(s: PlayerState, world: PhysicsWorld, strafe: number, forward
   s.vy = (s.vy - GRAVITY) * AIR_DRAG;
   s.vx *= slip;
   s.vz *= slip;
+}
+
+function travelFlying(s: PlayerState, world: PhysicsWorld, strafe: number, forward: number): void {
+  const vy = s.vy;
+  s.airFactor = fr(FLY_SPEED * (s.sprinting ? 2 : 1));
+  travelLand(s, world, strafe, forward);
+  s.vy = vy * FLY_DRAG_Y;
 }
 
 function travelWater(s: PlayerState, world: PhysicsWorld, strafe: number, forward: number): void {
@@ -326,6 +334,9 @@ export function createPlayerState(x: number, y: number, z: number, yaw = 0): Pla
     sprintToggleTimer: 0,
     sprintTicksLeft: 0,
     inWater: false,
+    flying: false,
+    flyToggleTimer: 0,
+    jumpHeld: false,
     fov: 1,
     prevFov: 1,
     bob: 0,
@@ -368,6 +379,18 @@ export function tick(s: PlayerState, input: TickInput, world: PhysicsWorld): voi
   if (!s.sprinting && forwardOk && input.sprintKey) setSprinting(s, true);
   if (s.sprinting && (!forwardOk || s.collidedHorizontally)) setSprinting(s, false);
 
+  if (input.mayFly && input.jump && !s.jumpHeld) {
+    if (s.flyToggleTimer === 0) {
+      s.flyToggleTimer = FLY_TOGGLE_TICKS;
+    } else {
+      s.flying = !s.flying;
+      s.flyToggleTimer = 0;
+    }
+  }
+  s.jumpHeld = input.jump;
+  if (s.flying) s.vy += (Number(input.jump) - Number(input.sneak)) * FLY_LIFT;
+  if (s.flyToggleTimer > 0) s.flyToggleTimer--;
+
   if (s.jumpTicks > 0) s.jumpTicks--;
   if (Math.abs(s.vx) < MOMENTUM_THRESHOLD) s.vx = 0;
   if (Math.abs(s.vy) < MOMENTUM_THRESHOLD) s.vy = 0;
@@ -390,7 +413,8 @@ export function tick(s: PlayerState, input: TickInput, world: PhysicsWorld): voi
   strafe = fr(strafe * INPUT_MUL);
   forward = fr(forward * INPUT_MUL);
 
-  if (s.inWater) travelWater(s, world, strafe, forward);
+  if (s.flying) travelFlying(s, world, strafe, forward);
+  else if (s.inWater) travelWater(s, world, strafe, forward);
   else travelLand(s, world, strafe, forward);
 
   s.airFactor = s.sprinting ? AIR_FACTOR_SPRINT : AIR_FACTOR;
@@ -398,46 +422,9 @@ export function tick(s: PlayerState, input: TickInput, world: PhysicsWorld): voi
   const speed = Math.sqrt(s.vx * s.vx + s.vz * s.vz);
   s.bob += ((s.onGround ? Math.min(speed, 0.1) : 0) - s.bob) * 0.4;
   s.tilt += ((s.onGround ? 0 : Math.atan(-s.vy * 0.2) * 15) - s.tilt) * 0.8;
-  const fovTarget = ((s.sprinting ? SPRINT_SPEED : WALK_SPEED) / WALK_SPEED + 1) / 2;
+  if (s.onGround) s.flying = false;
+  const fovTarget = ((s.flying ? FLY_FOV : 1) * ((s.sprinting ? SPRINT_SPEED : WALK_SPEED) / WALK_SPEED + 1)) / 2;
   s.fov = Math.min(Math.max(s.fov + (fovTarget - s.fov) * 0.5, 0.1), 1.5);
-}
-
-export function tickFly(s: PlayerState, input: TickInput, bounds: Box): void {
-  s.prevX = s.x;
-  s.prevY = s.y;
-  s.prevZ = s.z;
-  s.prevFov = s.fov;
-  s.prevBob = s.bob;
-  s.prevTilt = s.tilt;
-  s.prevDistWalked = s.distWalked;
-  s.yaw = fr(input.yaw);
-
-  const speed = (input.sprintKey ? FLY_SPRINT_SPEED : FLY_SPEED) / (Math.hypot(input.forward, input.strafe) || 1);
-  const forward = input.forward * speed;
-  const strafe = input.strafe * speed;
-  const r = (s.yaw * Math.PI) / 180;
-  const sin = Math.sin(r);
-  const cos = Math.cos(r);
-  s.vx += (strafe * cos - forward * sin - s.vx) * FLY_ACCEL;
-  s.vy += ((Number(input.jump) - Number(input.sneak)) * FLY_VERTICAL - s.vy) * FLY_ACCEL;
-  s.vz += (forward * cos + strafe * sin - s.vz) * FLY_ACCEL;
-  if (Math.abs(s.vx) < MOMENTUM_THRESHOLD) s.vx = 0;
-  if (Math.abs(s.vy) < MOMENTUM_THRESHOLD) s.vy = 0;
-  if (Math.abs(s.vz) < MOMENTUM_THRESHOLD) s.vz = 0;
-
-  s.x = Math.min(Math.max(s.x + s.vx, bounds.minX), bounds.maxX);
-  s.y = Math.min(Math.max(s.y + s.vy, bounds.minY), bounds.maxY);
-  s.z = Math.min(Math.max(s.z + s.vz, bounds.minZ), bounds.maxZ);
-  s.box = boxAt(s.x, s.y, s.z);
-  s.onGround = false;
-  s.collidedHorizontally = false;
-  s.sneaking = false;
-  s.inWater = false;
-  setSprinting(s, false);
-
-  s.bob *= 0.6;
-  s.tilt *= 0.2;
-  s.fov += (1 - s.fov) * 0.5;
 }
 
 export function eyePosition(s: PlayerState, alpha: number): Vec3 {

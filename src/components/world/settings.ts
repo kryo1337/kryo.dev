@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sprint' | 'sneak' | 'interact' | 'zoom';
+export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sprint' | 'sneak' | 'interact' | 'zoom' | 'restart';
 
 export type Binds = Record<Action, string>;
 
@@ -12,7 +12,7 @@ export type Settings = {
   viewBobbing: boolean;
 };
 
-export const ACTIONS: Action[] = ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'sneak', 'interact', 'zoom'];
+export const ACTIONS: Action[] = ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'sneak', 'interact', 'zoom', 'restart'];
 
 export const ACTION_LABELS: Record<Action, string> = {
   forward: 'Forward',
@@ -24,6 +24,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   sneak: 'Sneak',
   interact: 'Inspect',
   zoom: 'Zoom',
+  restart: 'Restart',
 };
 
 export const DEFAULT_BINDS: Binds = {
@@ -36,6 +37,7 @@ export const DEFAULT_BINDS: Binds = {
   sneak: 'ControlLeft',
   interact: 'KeyE',
   zoom: 'KeyX',
+  restart: 'KeyR',
 };
 
 export const DEFAULT_SETTINGS: Settings = {

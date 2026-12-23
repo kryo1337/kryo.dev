@@ -18,7 +18,7 @@ import { BUILD_ENABLED } from './input';
 import { LOW_END } from './quality';
 import { editExport, PALETTE } from './build';
 import { usePointerLock } from './usePointerLock';
-import { installControls, isBound, setFlyAllowed } from './controls';
+import { installControls, isBound } from './controls';
 import { installMouseLook } from './camera';
 import Atmosphere from './scene/Atmosphere';
 import Effects from './scene/Effects';
@@ -118,7 +118,6 @@ export default function World() {
 
   useEffect(() => installControls(), []);
   useEffect(() => installMouseLook(), []);
-  useEffect(() => setFlyAllowed(buildMode), [buildMode]);
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (isBound('interact', e.code) && locked && near !== null && activeProject === null) {

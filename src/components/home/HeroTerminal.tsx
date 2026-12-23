@@ -3,8 +3,8 @@
 import Image from "next/image";
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
-const KEY_MS = [60, 105, 50, 85, 130, 55, 75, 45, 110, 65];
-const WORD_MS = 120;
+const KEY_MS = [30, 52, 25, 42, 65, 28, 38, 22, 55, 32];
+const WORD_MS = 60;
 const START_MS = 500;
 const RESUME_MS = 1500;
 const ENTER_MS = 320;
@@ -12,9 +12,9 @@ const LINE_MS = 70;
 const LOOP_MEDIA = "(min-width: 768px) and (prefers-reduced-motion: no-preference)";
 
 const SCREENS = [
-  { command: "whoami", lines: 8, hold: 3000 },
-  { command: "fastfetch", lines: 10, hold: 3000 },
-  { command: "cat trophies-valorant.txt", lines: 6, hold: 3000 },
+  { command: "whoami", lines: 8, hold: 2500 },
+  { command: "fastfetch", lines: 10, hold: 2500 },
+  { command: "cat trophies-valorant.txt", lines: 6, hold: 2500 },
 ] as const;
 
 function keyTimes(text: string) {

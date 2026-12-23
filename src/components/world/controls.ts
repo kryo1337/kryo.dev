@@ -21,23 +21,20 @@ export const INPUT: InputState = {
   sprint: false,
 };
 
-const FLY_TAP_MS = 300;
-
 const held = new Set<Action>();
 const latchListeners = new Set<() => void>();
 let sprintLatch = false;
 let flying = false;
-let flyAllowed = false;
-let lastJumpTap = -Infinity;
+let restartPressed = false;
 
 function setSprintLatch(value: boolean) {
   sprintLatch = value;
   latchListeners.forEach((listener) => listener());
 }
 
-function setFlying(value: boolean) {
+export function setFlying(value: boolean) {
+  if (value === flying) return;
   flying = value;
-  lastJumpTap = -Infinity;
   latchListeners.forEach((listener) => listener());
 }
 
@@ -56,17 +53,14 @@ export function useFlying() {
   return useSyncExternalStore(subscribeLatches, () => flying, () => false);
 }
 
-export function isFlying() {
-  return flying;
+export function takeRestart() {
+  const pressed = restartPressed;
+  restartPressed = false;
+  return pressed;
 }
 
 export function isZooming() {
   return held.has('zoom');
-}
-
-export function setFlyAllowed(value: boolean) {
-  flyAllowed = value;
-  if (!value && flying) setFlying(false);
 }
 
 export function isBound(action: Action, code: string) {
@@ -101,10 +95,7 @@ export function installControls() {
     e.preventDefault();
     for (const action of actions) {
       if (action === 'sprint' && !e.repeat) setSprintLatch(!sprintLatch);
-      if (action === 'jump' && !e.repeat && flyAllowed) {
-        if (e.timeStamp - lastJumpTap < FLY_TAP_MS) setFlying(!flying);
-        else lastJumpTap = e.timeStamp;
-      }
+      if (action === 'restart' && !e.repeat) restartPressed = true;
       held.add(action);
     }
     sync();

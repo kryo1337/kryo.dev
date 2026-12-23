@@ -1,5 +1,6 @@
 import { BANNER_IDS, BlockId, blockAt, FLOW_IDS, hash2, isSolid, IVY_IDS, LADDER_IDS, PANE_IDS, PLATE_IDS, WALL_POST_IDS, WORLD, WORLD_EDGE } from '../map';
 import { fenceBoxes, FULL, paneBoxes, SHAPES } from '../render/mesher';
+import { SIZE_Y, Y0 } from '../voxels';
 import type { BlockMaterial, Box, PhysicsWorld } from './types';
 
 type Shape = readonly [number, number, number, number, number, number];
@@ -31,12 +32,14 @@ const MATERIALS: Partial<Record<BlockId, BlockMaterial>> = {
 const WEST = -WORLD_EDGE;
 const EAST = WORLD_EDGE;
 const FAR = 1024;
+export const CEILING = Y0 + SIZE_Y + 16;
 
 const WALLS: Box[] = [
   { minX: WEST - FAR, minY: -FAR, minZ: -FAR, maxX: WEST, maxY: FAR, maxZ: FAR },
   { minX: EAST, minY: -FAR, minZ: -FAR, maxX: EAST + FAR, maxY: FAR, maxZ: FAR },
   { minX: -FAR, minY: -FAR, minZ: WEST - FAR, maxX: FAR, maxY: FAR, maxZ: WEST },
   { minX: -FAR, minY: -FAR, minZ: EAST, maxX: FAR, maxY: FAR, maxZ: EAST + FAR },
+  { minX: -FAR, minY: CEILING, minZ: -FAR, maxX: FAR, maxY: CEILING + FAR, maxZ: FAR },
 ];
 
 export function blockBoxes(id: BlockId, x: number, y: number, z: number, out: Box[]): void {
