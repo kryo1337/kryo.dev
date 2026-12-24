@@ -1,21 +1,12 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
-import { useTexture } from '@react-three/drei';
-import {
-  BoxGeometry,
-  Color,
-  InstancedMesh,
-  Matrix4,
-  MeshStandardMaterial,
-  NearestFilter,
-  NearestMipmapLinearFilter,
-  Quaternion,
-  SRGBColorSpace,
-  Vector3,
-} from 'three';
+import { use, useEffect, useMemo } from 'react';
+import { BoxGeometry, DataArrayTexture, Float32BufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { loadWorld } from './load';
 import { layerPositions } from './map';
-import { withFog } from './render/shading';
+import { withFog, withSurface } from './render/shading';
+import { LANTERN_SURFACE } from './render/surfaces';
+import { useLayers } from './render/textures';
 
 interface Part {
   size: [number, number, number];
@@ -38,41 +29,30 @@ const PARTS: Part[] = [
   { size: [0.24, 0.06, 0.06], offset: [0, 1.0, 0], material: 'cap' },
 ];
 
+export function createLanternMaterials(layers: DataArrayTexture) {
+  const materials = {
+    core: new MeshStandardMaterial({ map: layers }),
+    frame: new MeshStandardMaterial({ color: '#8a8578', roughness: 0.85 }),
+    cap: new MeshStandardMaterial({ color: '#343a4e', roughness: 0.9 }),
+  };
+  for (const material of Object.values(materials)) {
+    material.onBeforeCompile = (shader) => withFog(shader);
+    material.customProgramCacheKey = () => 'voxel-fog';
+  }
+  materials.core.onBeforeCompile = (shader) => {
+    withFog(shader);
+    withSurface(shader);
+  };
+  materials.core.customProgramCacheKey = () => 'voxel-lantern';
+  return materials;
+}
+
 export default function Lanterns({ version }: { version: number }) {
-  const loaded = useTexture('/textures/glowstone.png');
-
-  const glowTex = useMemo(() => {
-    const tex = loaded.clone();
-    tex.magFilter = NearestFilter;
-    tex.minFilter = NearestMipmapLinearFilter;
-    tex.anisotropy = 4;
-    tex.colorSpace = SRGBColorSpace;
-    tex.generateMipmaps = true;
-    tex.needsUpdate = true;
-    return tex;
-  }, [loaded]);
-
-  useEffect(() => () => glowTex.dispose(), [glowTex]);
-
+  const layers = useLayers();
+  use(loadWorld());
   const spots = layerPositions('lantern', version);
 
-  const materials = useMemo(() => {
-    const materials = {
-      core: new MeshStandardMaterial({
-        map: glowTex,
-        emissive: new Color('#ffce7a'),
-        emissiveMap: glowTex,
-        emissiveIntensity: 3.8,
-      }),
-      frame: new MeshStandardMaterial({ color: '#8a8578', roughness: 0.85 }),
-      cap: new MeshStandardMaterial({ color: '#343a4e', roughness: 0.9 }),
-    };
-    for (const material of Object.values(materials)) {
-      material.onBeforeCompile = (shader) => withFog(shader);
-      material.customProgramCacheKey = () => 'voxel-fog';
-    }
-    return materials;
-  }, [glowTex]);
+  const materials = useMemo(() => createLanternMaterials(layers), [layers]);
 
   useEffect(() => () => Object.values(materials).forEach((material) => material.dispose()), [materials]);
 
@@ -81,6 +61,7 @@ export default function Lanterns({ version }: { version: number }) {
       PARTS.map((part) => {
         const geometry = new BoxGeometry(...part.size);
         geometry.translate(...part.offset);
+        geometry.setAttribute('surface', new Float32BufferAttribute(new Array(24).fill(LANTERN_SURFACE), 1));
         return geometry;
       }),
     []

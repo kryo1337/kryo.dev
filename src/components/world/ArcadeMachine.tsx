@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
-import { useTexture } from '@react-three/drei';
+import { use, useEffect, useMemo } from 'react';
+import { useLoader } from '@react-three/fiber';
 import {
   CanvasTexture,
   Color,
@@ -10,15 +10,18 @@ import {
   Matrix4,
   MeshBasicMaterial,
   NearestFilter,
-  NearestMipmapLinearFilter,
-  RepeatWrapping,
   SRGBColorSpace,
+  Texture,
+  TextureLoader,
 } from 'three';
 import { Project } from '@/lib/data';
 import { MachineSpot, MACHINE_FORWARD, WORLD } from './map';
-import { cabinetGeometry, controlsGeometry, MACHINE_TEXTURES, MARQUEE, SCREEN } from './machine-model';
+import { loadWorld } from './load';
+import { cabinetGeometry, controlsGeometry, MARQUEE, SCREEN } from './machine-model';
 import { usePixelFont } from './pixelFont';
-import { createBlockMaterial } from './render/materials';
+import { createBlockMaterial, createCutoutDepthMaterial } from './render/materials';
+import { useLayers } from './render/textures';
+import { screenImage } from './screens';
 import { marquee } from './ui/status';
 
 const INVERSE_ACES = `
@@ -52,6 +55,10 @@ function displayMaterial<T extends Material>(material: T): T {
   return material;
 }
 
+export const createControlsMaterial = () => displayMaterial(new MeshBasicMaterial({ vertexColors: true }));
+
+export const createScreenMaterial = (map: Texture) => displayMaterial(new MeshBasicMaterial({ map }));
+
 const machinePosition = (m: MachineSpot): [number, number, number] => [
   m.x + 0.5 + Math.sin(m.rotationY) * MACHINE_FORWARD,
   1,
@@ -59,42 +66,30 @@ const machinePosition = (m: MachineSpot): [number, number, number] => [
 ];
 
 export function Cabinets() {
-  const loaded = useTexture(MACHINE_TEXTURES);
+  const layers = useLayers();
+  use(loadWorld());
 
   const meshes = useMemo(() => {
-    const materials = MACHINE_TEXTURES.map((path, i) => {
-      const map = loaded[i].clone();
-      map.wrapS = RepeatWrapping;
-      map.wrapT = RepeatWrapping;
-      map.magFilter = NearestFilter;
-      map.minFilter = NearestMipmapLinearFilter;
-      map.anisotropy = 4;
-      map.colorSpace = SRGBColorSpace;
-      map.needsUpdate = true;
-      return createBlockMaterial({ path, emissive: path.includes('glowstone'), alpha: path.includes('bars') ? 'cutout' : undefined }, map);
-    });
-    const controls = displayMaterial(new MeshBasicMaterial({ vertexColors: true }));
-    const cabinets = new InstancedMesh(cabinetGeometry(), materials, WORLD.machines.length);
-    const panels = new InstancedMesh(controlsGeometry(), controls, WORLD.machines.length);
+    const cabinets = new InstancedMesh(cabinetGeometry(), createBlockMaterial(layers, 'cutout', true), WORLD.machines.length);
+    const panels = new InstancedMesh(controlsGeometry(), createControlsMaterial(), WORLD.machines.length);
     const matrix = new Matrix4();
     WORLD.machines.forEach((m, i) => {
       matrix.makeRotationY(m.rotationY).setPosition(...machinePosition(m));
       cabinets.setMatrixAt(i, matrix);
       panels.setMatrixAt(i, matrix);
     });
+    cabinets.customDepthMaterial = createCutoutDepthMaterial(true);
     cabinets.castShadow = true;
     cabinets.receiveShadow = true;
     return [cabinets, panels];
-  }, [loaded]);
+  }, [layers]);
 
   useEffect(
     () => () => {
       for (const mesh of meshes) {
         mesh.geometry.dispose();
-        for (const material of [mesh.material].flat() as MeshBasicMaterial[]) {
-          material.map?.dispose();
-          material.dispose();
-        }
+        (mesh.material as Material).dispose();
+        mesh.customDepthMaterial?.dispose();
         mesh.dispose();
       }
     },
@@ -105,7 +100,7 @@ export function Cabinets() {
 }
 
 const WHITE = new Color('#ffffff');
-const GLASS_MATERIAL = displayMaterial(new MeshBasicMaterial({ color: '#0d0d13' }));
+export const GLASS_MATERIAL = displayMaterial(new MeshBasicMaterial({ color: '#0d0d13' }));
 const BEZEL_MATERIAL = displayMaterial(new MeshBasicMaterial({ color: '#3a3a46' }));
 const BEZEL = 0.05;
 const MARQUEE_PIXELS: [number, number] = [336, 49];
@@ -137,34 +132,35 @@ function marqueeTexture(label: string, hex: string, highlighted: boolean, family
   return texture;
 }
 
+class ScreenLoader extends TextureLoader {
+  load(...args: Parameters<TextureLoader['load']>) {
+    const map = super.load(...args);
+    map.colorSpace = SRGBColorSpace;
+    map.anisotropy = 8;
+    return map;
+  }
+}
+
+export const preloadScreen = (project: Project) => useLoader.preload(ScreenLoader, screenImage(project.image));
+
 export default function ArcadeMachine({ machine, project, highlighted }: { machine: MachineSpot; project: Project; highlighted: boolean }) {
-  const image = useTexture(project.image);
+  const map = useLoader(ScreenLoader, screenImage(project.image));
   const family = usePixelFont();
 
   const { screen, size } = useMemo(() => {
-    const map = image.clone();
-    map.colorSpace = SRGBColorSpace;
-    map.anisotropy = 8;
-    map.needsUpdate = true;
     const source = map.image as { width?: number; height?: number } | undefined;
     const aspect = source?.width && source?.height ? source.width / source.height : 1.6;
     const width = Math.min(SCREEN.width, SCREEN.height * aspect);
-    return { screen: displayMaterial(new MeshBasicMaterial({ map })), size: [width, width / aspect] as [number, number] };
-  }, [image]);
+    return { screen: createScreenMaterial(map), size: [width, width / aspect] as [number, number] };
+  }, [map]);
 
   const signs = useMemo(() => {
     if (!family) return null;
     const { label, color } = marquee(project);
-    return [false, true].map((lit) => displayMaterial(new MeshBasicMaterial({ map: marqueeTexture(label, color, lit, family) })));
+    return [false, true].map((lit) => createScreenMaterial(marqueeTexture(label, color, lit, family)));
   }, [project, family]);
 
-  useEffect(
-    () => () => {
-      screen.map?.dispose();
-      screen.dispose();
-    },
-    [screen]
-  );
+  useEffect(() => () => screen.dispose(), [screen]);
 
   useEffect(
     () => () =>

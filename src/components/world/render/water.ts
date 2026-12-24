@@ -1,5 +1,7 @@
-import { Color, MeshStandardMaterial, Texture } from 'three';
-import { TIME, withFog } from './shading';
+import { Color, DataArrayTexture, MeshStandardMaterial, Vector2 } from 'three';
+import { TIME, withFog, withLayer, withPackedUv } from './shading';
+
+export const WATER_OFFSET = { value: new Vector2() };
 
 const NOISE_GLSL = `
 uniform float uTime;
@@ -73,19 +75,21 @@ vec3 waterSurfaceNormal(vec3 wp, vec3 n, float dist) {
 export const SEA_EDGE = 200;
 const SEA_FADE = 150;
 
-export function createWaterMaterial(texture: Texture): MeshStandardMaterial {
+export function createWaterMaterial(map: DataArrayTexture): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
-    map: texture,
+    map,
     color: new Color('#1b5a6e'),
     roughness: 0.12,
     metalness: 0,
     transparent: true,
   });
   material.onBeforeCompile = (shader) => {
-    withFog(shader);
+    withFog(shader, 'fragment');
     shader.uniforms.uTime = TIME;
+    shader.uniforms.uWaterOffset = WATER_OFFSET;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWaterPos;\nvarying vec3 vWaterNormal;')
+      .replace('#include <common>', '#include <common>\nuniform vec2 uWaterOffset;\nvarying vec3 vWaterPos;\nvarying vec3 vWaterNormal;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv += uWaterOffset;')
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
@@ -128,6 +132,8 @@ float waterEdge = smoothstep(${SEA_FADE.toFixed(1)}, ${(SEA_EDGE - 2).toFixed(1)
 diffuseColor.a = mix(mix(0.62, 0.97, waterF), 1.0, max(waterEdge, waterFall * 0.6));
 #include <opaque_fragment>`
       );
+    withLayer(shader, '/textures/water.png');
+    withPackedUv(shader);
   };
   material.customProgramCacheKey = () => 'voxel-water';
   return material;

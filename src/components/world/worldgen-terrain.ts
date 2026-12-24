@@ -1,15 +1,14 @@
 import { BlockId, CODES, LIQUID_KIND } from './blocks';
 import { settleFluids } from './fluids';
+import { DecorSpot, PlantKind, SEA_LEVEL } from './layout';
 import { hash2, valueNoise } from './noise';
 import { columnIndex, SIZE_X, SIZE_Y, SIZE_Z, Voxels, X0, Y0, Z0 } from './voxels';
 import {
-  DecorSpot,
   growTree,
   MAX,
   MIN,
   OAK_GAP,
   plantAt,
-  PlantKind,
   shadesSun,
   STREAM_GATE,
   SUN_BEARING,
@@ -21,7 +20,6 @@ import {
 } from './worldgen';
 
 const WORLD_MAX = X0 + SIZE_X - 1;
-export const SEA_LEVEL = 0;
 export const OPEN_SEA = 6;
 const TERRAIN_CHUNK = 16;
 const LAVA_BEARING = Math.atan2(28, -40);

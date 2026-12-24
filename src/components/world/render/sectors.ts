@@ -1,43 +1,33 @@
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from 'three';
 import { takeChanges, voxelCoords, X0, Z0 } from '../map';
-import { lightWorld, markChunks, relight } from './grid';
-import { ChunkMesh, meshChunk, sectorGeometry, WATER_GROUP } from './mesher';
-import { CHUNKS } from '../ui/chunks';
+import { drain, FRONTIER } from '../ui/chunks';
+import { cutoutGeometry, sectorGeometry } from './geometry';
+import { markChunks, relight } from './grid';
+import { meshChunk } from './mesher';
+import { chunkMeshes, meshWorld, packSector, SECTOR_CHUNKS, SectorBuffers, sectorOf } from './meshes';
 
-export const SECTOR = 5;
-const SECTORS = CHUNKS / SECTOR;
+export { chunkMeshes };
 
 export interface SectorGeometry {
   blocks: BufferGeometry | null;
+  cutout: BufferGeometry | null;
   water: BufferGeometry | null;
 }
 
-const SECTOR_CHUNKS = Array.from({ length: SECTORS * SECTORS }, (_, s) => {
-  const chunks: number[] = [];
-  const sx = Math.floor(s / SECTORS) * SECTOR;
-  const sz = (s % SECTORS) * SECTOR;
-  for (let cx = sx; cx < sx + SECTOR; cx++) {
-    for (let cz = sz; cz < sz + SECTOR; cz++) chunks.push(cx * CHUNKS + cz);
-  }
-  return chunks;
-});
-
-export const sectorOf = (chunk: number) =>
-  Math.floor(chunk / CHUNKS / SECTOR) * SECTORS + Math.floor((chunk % CHUNKS) / SECTOR);
-
-export const chunkMeshes: (ChunkMesh | null)[] = new Array(CHUNKS * CHUNKS).fill(null);
-
 const PRODUCTION = process.env.NODE_ENV === 'production';
 
-let sectors: SectorGeometry[] = SECTOR_CHUNKS.map(() => ({ blocks: null, water: null }));
+let sectors: SectorGeometry[] = SECTOR_CHUNKS.map(() => ({ blocks: null, cutout: null, water: null }));
 let seen = -1;
 let released = false;
+let meshedHere = false;
 
-function releaseOnUpload(geometry: BufferGeometry | null): BufferGeometry | null {
-  if (!geometry || !PRODUCTION) return geometry;
-  for (const attribute of [...Object.values(geometry.attributes), geometry.index] as BufferAttribute[]) {
-    attribute.onUpload(() => {
-      attribute.array = attribute.array.slice(0, 0);
+function releaseOnUpload(geometry: BufferGeometry): BufferGeometry {
+  if (!PRODUCTION) return geometry;
+  const attributes = [...Object.values(geometry.attributes), geometry.index!] as (BufferAttribute | InterleavedBufferAttribute)[];
+  const buffers = new Set<BufferAttribute | InterleavedBuffer>(attributes.map((a) => (a instanceof InterleavedBufferAttribute ? a.data : a)));
+  for (const buffer of buffers) {
+    buffer.onUpload(() => {
+      buffer.array = buffer.array.slice(0, 0);
     });
   }
   geometry.addEventListener('dispose', () => {
@@ -46,56 +36,38 @@ function releaseOnUpload(geometry: BufferGeometry | null): BufferGeometry | null
   return geometry;
 }
 
-function buildSector(s: number): SectorGeometry {
-  const chunks = SECTOR_CHUNKS[s];
-  return {
-    blocks: releaseOnUpload(sectorGeometry(chunkMeshes, chunks, 0, WATER_GROUP, true)),
-    water: releaseOnUpload(sectorGeometry(chunkMeshes, chunks, WATER_GROUP, WATER_GROUP + 1, false)),
+export function setSector(s: number, buffers: SectorBuffers) {
+  const blocks = buffers.blocks && releaseOnUpload(sectorGeometry(buffers.blocks));
+  sectors[s] = {
+    blocks,
+    cutout: blocks && cutoutGeometry(blocks),
+    water: buffers.water && releaseOnUpload(sectorGeometry(buffers.water)),
   };
 }
 
-function* rebuildSteps(): Generator<void, void> {
-  const built: SectorGeometry[] = [];
-  for (const [s, chunks] of SECTOR_CHUNKS.entries()) {
-    for (const chunk of chunks) {
-      chunkMeshes[chunk] = meshChunk(chunk);
-      yield;
-    }
-    built.push(buildSector(s));
-    for (const chunk of chunks) chunkMeshes[chunk] = null;
-    yield;
-  }
-  sectors = built;
-}
-
-export function rebuildSectors(): Generator<void, void> | null {
-  if (!released) return null;
+export function takeReleased(): boolean {
+  const was = released;
   released = false;
-  return rebuildSteps();
+  return was;
 }
 
 export function* buildMeshes(order: readonly number[], onChunk: (chunk: number) => void): Generator<void, void> {
   takeChanges();
-  lightWorld();
-  yield;
-  for (const chunk of order) {
-    chunkMeshes[chunk] = meshChunk(chunk);
-    onChunk(chunk);
-    yield;
-  }
-  const built: SectorGeometry[] = [];
-  for (let s = 0; s < SECTOR_CHUNKS.length; s++) {
-    built.push(buildSector(s));
-    yield;
-  }
-  sectors = built;
-  if (PRODUCTION) chunkMeshes.fill(null);
+  sectors = sectors.slice();
+  yield* meshWorld(order, onChunk, setSector);
+  meshedHere = true;
 }
+
+const rebuild = () => drain(buildMeshes(FRONTIER, () => {}));
 
 export function updateMeshes(): Set<number> {
   const dirty = new Set<number>();
   const cells = takeChanges().map(voxelCoords);
   if (!cells.length) return dirty;
+  if (!meshedHere) {
+    rebuild();
+    return new Set(FRONTIER);
+  }
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (const cell of cells) {
@@ -108,13 +80,12 @@ export function updateMeshes(): Set<number> {
   relight(min[0], max[0], min[1], max[1], min[2], max[2], dirty);
   for (const chunk of dirty) chunkMeshes[chunk] = meshChunk(chunk);
   sectors = sectors.slice();
-  for (const s of new Set([...dirty].map(sectorOf))) sectors[s] = buildSector(s);
+  for (const s of new Set([...dirty].map(sectorOf))) setSector(s, packSector(s));
   return dirty;
 }
 
 export function sectorGeometries(edits: number): SectorGeometry[] {
-  const rebuild = rebuildSectors();
-  while (rebuild && !rebuild.next().done);
+  if (takeReleased()) rebuild();
   if (edits !== seen) {
     seen = edits;
     updateMeshes();

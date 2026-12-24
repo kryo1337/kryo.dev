@@ -7,8 +7,8 @@ COPY . .
 RUN npm run build \
   && find out -type f -name '*.png' -exec oxipng -q -o 4 --strip safe {} + \
   && chmod -R a+rX out \
-  && find out -type f \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.svg' -o -name '*.txt' \) -exec gzip -9 -k {} + \
-  && find out -type f \( -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.svg' -o -name '*.txt' \) -exec brotli -q 11 -k {} +
+  && find out -type f \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.svg' -o -name '*.txt' -o -name '*.bin' \) -exec gzip -9 -k {} + \
+  && find out -type f \( -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.svg' -o -name '*.txt' -o -name '*.bin' \) -exec brotli -q 11 -k {} +
 
 FROM alpine:3.24
 RUN apk add --no-cache nginx nginx-mod-http-brotli && ln -sf /dev/stderr /var/log/nginx/error.log

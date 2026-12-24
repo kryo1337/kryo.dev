@@ -1,5 +1,7 @@
-import { ShaderMaterial, Texture } from 'three';
+import { DataArrayTexture, ShaderMaterial } from 'three';
 import { SKY_GLSL } from '../scene/sky';
+import { layerOf } from './layers';
+import { FLOW_UNITS } from './packing';
 import { TIME } from './shading';
 
 const LAVA_VERTEX = `
@@ -11,20 +13,24 @@ void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vLavaPos = wp.xyz;
   vLavaNormal = normal;
-  vLavaFlow = color.rg * 2.0 - 1.0;
+  vLavaFlow = color.rg / ${FLOW_UNITS.toFixed(1)};
   vFogRay = wp.xyz - cameraPosition;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
 
 const LAVA_FRAGMENT = `
-uniform sampler2D uMap;
+uniform sampler2DArray uMap;
 uniform float uTime;
 varying vec3 vLavaPos;
 varying vec3 vLavaNormal;
 varying vec2 vLavaFlow;
 varying vec3 vFogRay;
 ${SKY_GLSL}
+
+vec3 lavaTexel(vec2 uv) {
+  return textureGrad(uMap, vec3(fract(uv), ${layerOf('/textures/lava.png').toFixed(1)}), dFdx(uv), dFdy(uv)).rgb;
+}
 
 float lavaNoise(vec2 p) {
   vec2 i = floor(p);
@@ -47,8 +53,8 @@ void main() {
   float p0 = fract(t);
   float p1 = fract(t + 0.5);
   vec2 swirl = vec2(sin(uv.y * 1.7 + uTime * 0.23), cos(uv.x * 1.3 - uTime * 0.19)) * 0.09;
-  vec3 a = texture2D(uMap, uv + swirl - flow * p0).rgb;
-  vec3 b = texture2D(uMap, uv - swirl * 0.7 - flow * p1 + vec2(0.37, 0.61)).rgb;
+  vec3 a = lavaTexel(uv + swirl - flow * p0);
+  vec3 b = lavaTexel(uv - swirl * 0.7 - flow * p1 + vec2(0.37, 0.61));
   vec3 c = mix(mix(a, b, abs(p0 * 2.0 - 1.0)), vec3(0.5, 0.1, 0.012), smoothstep(24.0, 90.0, length(vFogRay)) * 0.6);
   float heat = dot(c, vec3(0.6, 0.35, 0.05));
   vec2 drift = uv * 0.33 - (top ? flow : vec2(0.0, -0.6)) * uTime * 0.035;
@@ -61,11 +67,11 @@ void main() {
 }
 `;
 
-export function createLavaMaterial(texture: Texture): ShaderMaterial {
+export function createLavaMaterial(map: DataArrayTexture): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: LAVA_VERTEX,
     fragmentShader: LAVA_FRAGMENT,
-    uniforms: { uMap: { value: texture }, uTime: TIME },
+    uniforms: { uMap: { value: map }, uTime: TIME },
     vertexColors: true,
   });
 }

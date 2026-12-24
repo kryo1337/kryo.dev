@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useProgress } from '@react-three/drei';
 import { BoxGeometry, EdgesGeometry, Mesh, Object3D } from 'three';
@@ -10,24 +10,26 @@ import VoxelMap from './VoxelMap';
 import Decorations from './Decorations';
 import Lanterns from './Lanterns';
 import Player from './Player';
-import ArcadeMachine, { Cabinets } from './ArcadeMachine';
+import ArcadeMachine, { Cabinets, preloadScreen } from './ArcadeMachine';
 import NameTag from './NameTag';
 import ProjectPanel from './ProjectPanel';
 import WorldLoader from './WorldLoader';
 import { BUILD_ENABLED } from './input';
+import { loadWorld } from './load';
 import { LOW_END } from './quality';
 import { editExport, PALETTE } from './build';
 import { usePointerLock } from './usePointerLock';
 import { installControls, isBound } from './controls';
 import { installMouseLook } from './camera';
 import Atmosphere from './scene/Atmosphere';
-import Effects from './scene/Effects';
+import Effects, { Composer } from './scene/Effects';
+import Particles from './scene/Particles';
 import Hud from './ui/Hud';
 import PauseMenu from './ui/PauseMenu';
 import ResumeHint from './ui/ResumeHint';
-import { FRAMES_NEEDED, resetFrames, useFramesRendered, Warmup } from './ui/loading';
+import { FRAMES_NEEDED, resetWarmup, useFramesRendered, useLinked, Warmup } from './ui/loading';
 import ChunkMap from './ui/ChunkMap';
-import { advanceFrontier, DONE, loadPercent, lowestState, QUEUED, resetChunks, subscribeChunks } from './ui/chunks';
+import { advanceFrontier, DONE, loadPercent, lowestState, MESHED, QUEUED, resetChunks, subscribeChunks } from './ui/chunks';
 
 const HIGHLIGHT_GEOMETRY = (() => {
   const box = new BoxGeometry(1.02, 1.02, 1.02);
@@ -36,7 +38,7 @@ const HIGHLIGHT_GEOMETRY = (() => {
   return edges;
 })();
 
-const STAGES = ['Generating terrain', 'Generating terrain', 'Building terrain', 'Compiling shaders', 'Preparing spawn area', 'Preparing spawn area'];
+const STAGES = ['Generating terrain', 'Generating terrain', 'Building terrain', 'Preparing spawn area', 'Preparing spawn area', 'Preparing spawn area'];
 const SETTLE_MS = 240;
 const FADE_MS = 500;
 
@@ -52,7 +54,8 @@ function LoadingOverlay() {
   const [worldReady, setWorldReady] = useState(false);
   if (lowest === DONE && !worldReady) setWorldReady(true);
   const [faded, setFaded] = useState(false);
-  const loadStage = !assetsReady ? 'Loading textures' : STAGES[lowest];
+  const linked = useLinked();
+  const loadStage = !assetsReady ? 'Loading textures' : lowest === MESHED && !linked ? 'Compiling shaders' : STAGES[lowest];
 
   useEffect(() => advanceFrontier(assetsReady ? 1 : progress / 100, QUEUED), [assetsReady, progress]);
 
@@ -92,11 +95,38 @@ function LoadingOverlay() {
   );
 }
 
+function Machines({ near }: { near: number | null }) {
+  use(loadWorld());
+  return (
+    <>
+      {WORLD.machines.map((m, i) => (
+        <ArcadeMachine key={i} machine={m} project={personalProjects[m.projectIndex]} highlighted={near === i} />
+      ))}
+      {WORLD.machines.map((m, i) => (
+        <NameTag
+          key={`tag${i}`}
+          text={personalProjects[m.projectIndex].title}
+          position={[m.x + 0.5, 4.45, m.z + 0.5]}
+        />
+      ))}
+    </>
+  );
+}
+
+function Mounted({ onChange }: { onChange: (mounted: boolean) => void }) {
+  useLayoutEffect(() => {
+    onChange(true);
+    return () => onChange(false);
+  }, [onChange]);
+  return null;
+}
+
 export default function World() {
   const [versions, setVersions] = useState(() => {
     resetWorld();
-    resetFrames();
+    resetWarmup();
     resetChunks();
+    personalProjects.forEach(preloadScreen);
     return mapVersions();
   });
   const [near, setNear] = useState<number | null>(null);
@@ -106,6 +136,8 @@ export default function World() {
   const [respawns, setRespawns] = useState(0);
   if (locked && !started) setStarted(true);
   const [sun, setSun] = useState<Mesh | null>(null);
+  const [composer, setComposer] = useState<Composer | null>(null);
+  const [mounted, setMounted] = useState(false);
   const [buildMode, setBuildMode] = useState(false);
   const [selected, setSelected] = useState(0);
   const onMapChange = useCallback(() => setVersions(mapVersions()), []);
@@ -160,32 +192,26 @@ export default function World() {
         gl={{ antialias: false, stencil: false, powerPreference: 'high-performance' }}
         camera={{ fov: 75, near: 0.1, far: 1000 }}
       >
-        <Suspense fallback={null}>
-          <Atmosphere versions={versions} onSun={setSunRef} />
+        <Atmosphere versions={versions} onSun={setSunRef} />
+        <lineSegments
+          ref={(o: Object3D | null) => {
+            highlightRef.current = o;
+          }}
+          geometry={HIGHLIGHT_GEOMETRY}
+          visible={false}
+        >
+          <lineBasicMaterial color="#ffffff" />
+        </lineSegments>
+        {sun && <Effects sun={sun} onComposer={setComposer} />}
+        <Warmup composer={composer} mounted={mounted} />
 
+        <Suspense fallback={null}>
           <VoxelMap versions={versions} />
           <Decorations version={versions.decor} />
           <Lanterns version={versions.lanterns} />
-          <lineSegments
-            ref={(o: Object3D | null) => {
-              highlightRef.current = o;
-            }}
-            geometry={HIGHLIGHT_GEOMETRY}
-            visible={false}
-          >
-            <lineBasicMaterial color="#ffffff" />
-          </lineSegments>
+          {!LOW_END && <Particles />}
           <Cabinets />
-          {WORLD.machines.map((m, i) => (
-            <ArcadeMachine key={i} machine={m} project={personalProjects[m.projectIndex]} highlighted={near === i} />
-          ))}
-          {WORLD.machines.map((m, i) => (
-            <NameTag
-              key={`tag${i}`}
-              text={personalProjects[m.projectIndex].title}
-              position={[m.x + 0.5, 4.45, m.z + 0.5]}
-            />
-          ))}
+          <Machines near={near} />
 
           <Player
             active={locked && activeProject === null}
@@ -197,8 +223,7 @@ export default function World() {
             onNearMachine={setNear}
             onPickBlock={onPickBlock}
           />
-          {sun && <Effects sun={sun} />}
-          <Warmup composing={sun !== null} />
+          <Mounted onChange={setMounted} />
         </Suspense>
       </Canvas>
 

@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { surfaceOf } from './render/surfaces';
 
 const UNIT = 16;
 const AO_REACH = 7;
@@ -19,7 +20,7 @@ const PLANKS = t('planks_dark');
 const BARS = t('iron_bars');
 const GLOW = t('glowstone');
 
-export const MACHINE_TEXTURES = [DARK, SMOOTH, WHITE, CLAY, TILE, PILLAR, CHISELED, PLANKS, BARS, GLOW];
+const MACHINE_TEXTURES = [DARK, SMOOTH, WHITE, CLAY, TILE, PILLAR, CHISELED, PLANKS, BARS, GLOW];
 
 const FITTED = new Set([TILE, CHISELED]);
 
@@ -175,9 +176,9 @@ const cornerOf = (b: readonly (number | string)[], c: Vec): Vec => [0, 1, 2].map
 
 export function cabinetGeometry(): BufferGeometry {
   const out = writer();
-  const groups: [number, number, number][] = [];
-  MACHINE_TEXTURES.forEach((tex, m) => {
-    const start = out.index.length;
+  const surfaces: number[] = [];
+  for (const tex of MACHINE_TEXTURES) {
+    const surface = surfaceOf(tex);
     for (const b of PARTS) {
       if (b[6] !== tex) continue;
       for (const { axis, sign, corners } of FACES) {
@@ -197,12 +198,12 @@ export function cabinetGeometry(): BufferGeometry {
           probes.map((p) => [openness(p, axis, sign), 1, 1]),
           probes.map((p) => lightAt(p, axis, sign))
         );
+        surfaces.push(surface, surface, surface, surface);
       }
     }
-    groups.push([start, out.index.length - start, m]);
-  });
+  }
   const geometry = out.build();
-  for (const g of groups) geometry.addGroup(...g);
+  geometry.setAttribute('surface', new BufferAttribute(new Float32Array(surfaces), 1));
   return geometry;
 }
 

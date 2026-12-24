@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 
@@ -8,10 +8,11 @@ export default function ImageLightbox({
   image,
   onClose,
 }: {
-  image: { src: string; alt: string } | null;
+  image: { src: string; alt: string; placeholder?: string } | null;
   onClose: () => void;
 }) {
   const prefersReducedMotion = useReducedMotion();
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
 
   useEffect(() => {
     if (!image) return;
@@ -50,12 +51,16 @@ export default function ImageLightbox({
             transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}
             className="mc-map-frame relative box-content aspect-[16/9] w-[calc(min(95vw,90vh*16/9)-40px)] cursor-zoom-out bg-black md:w-[calc(min(90vw,90vh*16/9)-80px)]"
           >
+            {image.placeholder && (
+              <Image src={image.placeholder} alt="" fill sizes="90vw" className="object-contain [image-rendering:auto]" />
+            )}
             <Image
               src={image.src}
               alt={image.alt}
               fill
               sizes="90vw"
-              className="object-contain [image-rendering:auto]"
+              onLoad={image.placeholder ? () => setLoadedSrc(image.src) : undefined}
+              className={`object-contain [image-rendering:auto]${image.placeholder && loadedSrc !== image.src ? ' opacity-0' : ''}`}
             />
           </motion.div>
         </motion.div>

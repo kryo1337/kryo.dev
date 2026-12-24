@@ -1,24 +1,9 @@
 import { BlockId } from './blocks';
 import { hash2, valueNoise } from './noise';
 import { buildFountain } from './fountain';
+import { DecorSpot, decorSupportY, MACHINE_FORWARD, MachineBox, MachineSpot, PlantKind, WorldContent } from './layout';
 import { columnIndex, createVoxels, setVoxel, SIZE_X, SIZE_Z, voxelAt, voxelIndex, X0, Z0 } from './voxels';
 import { WORLD_EDITS } from './world-edits';
-
-export interface MachineSpot {
-  x: number;
-  z: number;
-  rotationY: number;
-  projectIndex: number;
-}
-
-export interface DecorSpot {
-  x: number;
-  z: number;
-  v: number;
-  y?: number;
-}
-
-export const decorSupportY = (spot: DecorSpot) => Math.ceil(spot.y ?? 1) - 1;
 
 export const MIN = -37;
 export const MAX = 37;
@@ -26,17 +11,7 @@ const PLAZA = 12;
 const MOUNTAIN_EDGE = 16;
 const RING_FOOT = 4;
 
-export interface MachineBox {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-  minZ: number;
-  maxZ: number;
-}
-
 const MACHINE_HALF_WIDTH = 0.95;
-export const MACHINE_FORWARD = 0.15;
 const MACHINE_BACK = -0.55 + MACHINE_FORWARD;
 const MACHINE_FRONT = 0.61 + MACHINE_FORWARD;
 const MACHINE_BASE_Y = 1;
@@ -123,8 +98,6 @@ export function terrainHeight(x: number, z: number): number {
   const n = valueNoise(x, z, 7);
   return Math.max(hillHeight(x, z), Math.min(16, Math.round(base * (0.6 + 0.8 * n))));
 }
-
-export type PlantKind = 'tufts' | 'flowers' | 'mushrooms' | 'rocks';
 
 export function plantAt(x: number, z: number, shade: boolean): [PlantKind, number] | null {
   const r = hash2(x * 3 + 7, z * 5 + 11);
@@ -317,7 +290,7 @@ export function growTree(tx: number, tz: number, base: number, lift: number, set
   }
 }
 
-export function buildWorld() {
+export function buildWorld(): WorldContent {
   const voxels = createVoxels();
 
   const set = (x: number, y: number, z: number, id: BlockId) => setVoxel(voxels, x, y, z, id);

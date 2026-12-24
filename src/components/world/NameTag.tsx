@@ -7,7 +7,7 @@ import { usePixelFont } from './pixelFont';
 const SCALE = 24;
 const PAD_X = 10;
 const PAD_Y = 6;
-const TEXT_BOOST = new Color(1.8, 1.8, 1.8);
+export const TAG_MATERIAL = { color: new Color(1.8, 1.8, 1.8), transparent: true, depthWrite: false, toneMapped: false };
 
 function makeTexture(text: string, family: string): { texture: CanvasTexture; aspect: number } {
   const canvas = document.createElement('canvas');
@@ -43,7 +43,7 @@ export default function NameTag({ text, position }: { text: string; position: [n
   const h = 0.32;
   return (
     <sprite position={position} scale={[h * tag.aspect, h, 1]}>
-      <spriteMaterial map={tag.texture} color={TEXT_BOOST} transparent depthWrite={false} toneMapped={false} />
+      <spriteMaterial map={tag.texture} {...TAG_MATERIAL} />
     </sprite>
   );
 }

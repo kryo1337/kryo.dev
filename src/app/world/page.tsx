@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { WORLD_URL } from "@/components/world/bake";
+import { LAYERS_URL } from "@/components/world/render/layers";
 import WorldClient from "@/components/world/WorldClient";
 
 export const metadata: Metadata = {
@@ -15,6 +17,8 @@ export const metadata: Metadata = {
   },
 };
 
+const PRELOADS = process.env.NODE_ENV === "production" ? [WORLD_URL, LAYERS_URL] : [];
+
 export default function WorldPage() {
-  return <WorldClient />;
+  return <WorldClient preloads={PRELOADS} />;
 }

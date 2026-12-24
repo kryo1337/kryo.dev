@@ -49,7 +49,7 @@ export default function Hero({ onContact }: { onContact: () => void }) {
           <Link
             href="/world"
             aria-describedby="enter-world-tip"
-            className="group relative hidden aspect-video border-2 border-black shadow-[0_0_0_2px_#3b3b4a] outline-none hover:shadow-[0_0_0_2px_#fff] focus-visible:shadow-[0_0_0_2px_#fff] max-lg:mt-8 max-lg:max-w-md md:block lg:col-span-4 lg:aspect-auto lg:self-stretch"
+            className="group relative hidden aspect-video border-2 border-black shadow-[0_0_0_2px_#3b3b4a] outline-none hover:shadow-[0_0_0_2px_#fff] focus-visible:shadow-[0_0_0_2px_#fff] max-lg:mx-auto max-lg:mt-8 max-lg:w-full max-lg:max-w-md md:block lg:col-span-4 lg:aspect-auto lg:self-stretch"
           >
             <Image
               src="/images/world-sunset.webp"

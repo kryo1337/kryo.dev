@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { ComponentRef, memo } from 'react';
 import {
   EffectComposer,
   Bloom,
@@ -8,16 +8,25 @@ import {
   ToneMapping,
   Vignette,
 } from '@react-three/postprocessing';
-import { Mesh } from 'three';
+import { Mesh, WebGLRenderer } from 'three';
 import { LOW_END } from '../quality';
 
 const ADD = 0;
 const ACES_FILMIC = 6;
 
-const Effects = memo(function Effects({ sun }: { sun: Mesh }) {
+export type Composer = ComponentRef<typeof EffectComposer>;
+
+export function drawFrame(gl: WebGLRenderer, composer: Composer, delta: number) {
+  const { autoClear } = gl;
+  gl.autoClear = LOW_END;
+  composer.render(delta);
+  gl.autoClear = autoClear;
+}
+
+const Effects = memo(function Effects({ sun, onComposer }: { sun: Mesh; onComposer: (composer: Composer | null) => void }) {
   if (LOW_END) {
     return (
-      <EffectComposer multisampling={0}>
+      <EffectComposer ref={onComposer} enabled={false} multisampling={0}>
         <Bloom mipmapBlur luminanceThreshold={2} luminanceSmoothing={0.5} intensity={0.4} radius={0.62} />
         <ToneMapping mode={ACES_FILMIC} />
         <Vignette offset={0.3} darkness={0.45} />
@@ -25,7 +34,7 @@ const Effects = memo(function Effects({ sun }: { sun: Mesh }) {
     );
   }
   return (
-    <EffectComposer multisampling={4} autoClear={false}>
+    <EffectComposer ref={onComposer} enabled={false} multisampling={4}>
       <GodRays
         sun={sun}
         blendFunction={ADD}

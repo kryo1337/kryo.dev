@@ -2,29 +2,16 @@
 
 import { use, useEffect, useLayoutEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useTexture } from '@react-three/drei';
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Material,
-  NearestFilter,
-  NearestMipmapLinearFilter,
-  RepeatWrapping,
-  SRGBColorSpace,
-  Texture,
-} from 'three';
-import { BLOCK_DEFS, MapVersions } from './map';
-import { sectorGeometries } from './render/sectors';
-import { createBlockMaterials } from './render/materials';
-import { createWaterMaterial, SEA_EDGE } from './render/water';
+import { BufferAttribute, BufferGeometry, Material } from 'three';
+import { MapVersions, SEA_LEVEL } from './map';
+import { SectorGeometry, sectorGeometries } from './render/sectors';
+import { createBlockMaterials, createCutoutDepthMaterial, createCutoutMaterials, createSolidDepthMaterial } from './render/materials';
+import { POSITION_UNITS, UV_UNITS } from './render/packing';
+import { SURFACE_TABLE, useLayers } from './render/textures';
+import { createWaterMaterial, SEA_EDGE, WATER_OFFSET } from './render/water';
 import { WATER_TOP } from './render/mesher';
-import { SEA_LEVEL } from './worldgen-terrain';
 import { advanceFrontier, MESHED } from './ui/chunks';
 import { loadWorld } from './load';
-
-const TEXTURE_PATHS = Array.from(
-  new Set(Object.values(BLOCK_DEFS).flatMap((def) => [def.top, def.side, def.bottom]))
-);
 
 const SEA_OUTER = 1100;
 
@@ -44,7 +31,7 @@ function seaGeometry(): BufferGeometry {
   rects.forEach(([x0, z0, x1, z1], i) => {
     for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]) {
       positions.push(x, y, z);
-      uvs.push(x, 1 - z);
+      uvs.push(x * UV_UNITS, (1 - z) * UV_UNITS);
     }
     indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
   });
@@ -62,73 +49,83 @@ function Sea({ material }: { material: Material }) {
   return <mesh geometry={geometry} material={material} frustumCulled={false} receiveShadow />;
 }
 
-function WaterFlow({ advance }: { advance: (delta: number) => void }) {
-  useFrame((_, delta) => advance(delta));
+function WaterFlow() {
+  useFrame((_, delta) => {
+    const offset = WATER_OFFSET.value;
+    offset.set((offset.x + delta * 0.035) % 1, (offset.y + delta * 0.02) % 1);
+  });
   return null;
 }
 
-function SectorMesh({ index, edits, material, blocks }: { index: number; edits: number; material: Material | Material[]; blocks: boolean }) {
-  const sector = sectorGeometries(edits)[index];
-  const geometry = (blocks ? sector.blocks : sector.water)!;
+function SectorMesh({
+  index,
+  edits,
+  part,
+  material,
+  depthMaterial,
+}: {
+  index: number;
+  edits: number;
+  part: keyof SectorGeometry;
+  material: Material | Material[];
+  depthMaterial?: Material;
+}) {
+  const geometry = sectorGeometries(edits)[index][part]!;
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry} material={material} castShadow={blocks} receiveShadow />;
+  return (
+    <mesh
+      geometry={geometry}
+      scale={1 / POSITION_UNITS}
+      material={material}
+      customDepthMaterial={depthMaterial}
+      castShadow={part !== 'water'}
+      receiveShadow
+    />
+  );
 }
 
 export default function VoxelMap({ versions }: { versions: MapVersions }) {
   const world = loadWorld();
-  const loaded = useTexture(TEXTURE_PATHS);
+  const layers = useLayers();
   use(world);
   useLayoutEffect(() => advanceFrontier(1, MESHED), []);
 
-  const { textures, advanceWater } = useMemo(() => {
-    const map: Record<string, Texture> = {};
-    TEXTURE_PATHS.forEach((path, i) => {
-      const tex = loaded[i].clone();
-      tex.magFilter = NearestFilter;
-      tex.minFilter = NearestMipmapLinearFilter;
-      tex.anisotropy = 4;
-      tex.colorSpace = SRGBColorSpace;
-      tex.generateMipmaps = true;
-      tex.needsUpdate = true;
-      if (path === '/textures/water.png' || path === '/textures/lava.png') {
-        tex.wrapS = RepeatWrapping;
-        tex.wrapT = RepeatWrapping;
-      }
-      map[path] = tex;
-    });
-    const water = map['/textures/water.png'];
-    return {
-      textures: map,
-      advanceWater: (delta: number) => {
-        water.offset.x = (water.offset.x + delta * 0.035) % 1;
-        water.offset.y = (water.offset.y + delta * 0.02) % 1;
-      },
-    };
-  }, [loaded]);
-
-  useEffect(() => () => Object.values(textures).forEach((texture) => texture.dispose()), [textures]);
-
-  const materials = useMemo(
-    () => ({ blocks: createBlockMaterials(textures), water: createWaterMaterial(textures['/textures/water.png']) }),
-    [textures]
-  );
-
   useEffect(
     () => () => {
-      materials.blocks.forEach((material) => material.dispose());
-      materials.water.dispose();
+      layers.dispose();
+      SURFACE_TABLE.dispose();
     },
-    [materials]
+    [layers]
   );
+
+  const materials = useMemo(
+    () => ({
+      blocks: createBlockMaterials(layers),
+      cutout: createCutoutMaterials(layers),
+      solidDepth: createSolidDepthMaterial(),
+      cutoutDepth: createCutoutDepthMaterial(),
+      water: createWaterMaterial(layers),
+    }),
+    [layers]
+  );
+
+  useEffect(() => () => Object.values(materials).flat().forEach((material) => material.dispose()), [materials]);
 
   const sectors = useMemo(() => sectorGeometries(versions.edits), [versions.edits]);
 
   return (
     <group>
-      {sectors.map((sector, i) => sector.blocks && <SectorMesh key={i} index={i} edits={versions.edits} material={materials.blocks} blocks />)}
-      {sectors.map((sector, i) => sector.water && <SectorMesh key={i} index={i} edits={versions.edits} material={materials.water} blocks={false} />)}
+      {sectors.map(
+        (sector, i) =>
+          sector.blocks && <SectorMesh key={i} index={i} edits={versions.edits} part="blocks" material={materials.blocks} depthMaterial={materials.solidDepth} />
+      )}
+      {sectors.map(
+        (sector, i) =>
+          sector.cutout && <SectorMesh key={i} index={i} edits={versions.edits} part="cutout" material={materials.cutout} depthMaterial={materials.cutoutDepth} />
+      )}
+      {sectors.map((sector, i) => sector.water && <SectorMesh key={i} index={i} edits={versions.edits} part="water" material={materials.water} />)}
       <Sea material={materials.water} />
-      <WaterFlow advance={advanceWater} />
+      <WaterFlow />
     </group>
   );
 }

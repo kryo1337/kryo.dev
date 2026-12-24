@@ -5,14 +5,16 @@ const map = await jiti.import(W + '/map.ts');
 const core = await jiti.import(W + '/physics/mc189.ts');
 const { PHYSICS_WORLD, blockBoxes } = await jiti.import(W + '/physics/world.ts');
 const mesher = await jiti.import(W + '/render/mesher.ts');
+const packing = await jiti.import(W + '/render/packing.ts');
 const { editExport } = await jiti.import(W + '/build.ts');
 const terrain = await jiti.import(W + '/worldgen-terrain.ts');
-const { WORLD, EDITS, SPAWN, WORLD_EDGE, blockAt, isSolid, isMachineCell, forEachVoxel, placeBlock, removeBlock, generateWorld } = map;
+const { WORLD, EDITS, SPAWN, WORLD_EDGE, blockAt, isSolid, isMachineCell, forEachVoxel, placeBlock, removeBlock } = map;
+const { applyWorldEdits, generateWorld } = await jiti.import(W + '/generate.ts');
 for (const steps = generateWorld(); !steps.next().done; );
 const PATCH = { x0: -11, x1: 11, z0: -8, z1: -5 };
 const paving = [];
 for (let x = PATCH.x0; x <= PATCH.x1; x++) for (let z = PATCH.z0; z <= PATCH.z1; z++) paving.push([x, 0, z, 'smoothStone']);
-map.applyWorldEdits(WORLD.voxels, paving);
+applyWorldEdits(WORLD.voxels, paving);
 const { SURFACE, LIQUID } = terrain;
 const column = (x, z) => (x + 200) * 400 + z + 200;
 
@@ -27,6 +29,16 @@ const liquid = (id) => id !== undefined && map.LIQUID_KIND[map.CODES[id]] > 0;
 const shaped = (id) => id !== undefined && !liquid(id) && (map.SHAPED_IDS.includes(id) || ['hedge', 'lantern', 'stairBrick'].includes(id));
 const fullAt = (x, y, z) => { const id = blockAt(x, y, z); return id !== undefined && !liquid(id) && !shaped(id); };
 const empty = (x, y, z) => blockAt(x, y, z) === undefined && !isMachineCell(x, y, z);
+const unpack = (m, v) => {
+  const blocks = m.groups[mesher.WATER_GROUP] * 4;
+  const water = v >= blocks;
+  const i = water ? (v - blocks) * 8 : v * 4;
+  const at = water ? m.water : m.shorts;
+  const position = Array.from(at.subarray(i, i + 3), (n) => n / packing.POSITION_UNITS);
+  if (water) return { position, normal: Array.from(at.subarray(i + 3, i + 6), (n) => n / packing.WATER_NORMAL_UNITS), uv: Array.from(at.subarray(i + 6, i + 8), (n) => n / packing.UV_UNITS) };
+  const rest = m.bytes.subarray(v * 8, v * 8 + 8);
+  return { position, normal: Array.from(rest.subarray(0, 3), (n) => n / packing.BLOCK_NORMAL_UNITS), uv: Array.from(rest.subarray(4, 6), (n) => n / packing.UV_UNITS), surface: rest[3], color: [...rest.subarray(6, 8)], light: at[i + 3] };
+};
 const cells = (pred) => { const out = []; forEachVoxel(WORLD.voxels, (x, y, z, id) => { if (Math.abs(x) <= 37 && Math.abs(z) <= 37 && pred(id)) out.push([x, y, z, id]); }); return out.sort((a, b) => a[0] - b[0] || a[2] - b[2] || a[1] - b[1]); };
 function approach(x, y, z, d) {
   const [dx, dz] = DIRS[d];
@@ -606,7 +618,7 @@ const yawOf = (d) => DIRS[d][2];
   const { CHUNKS, chunkAt, drain } = await jiti.import(W + '/ui/chunks.ts');
   const ARENA_CHUNKS = [...new Set(Array.from({ length: 77 * 77 }, (_, i) => chunkAt(Math.floor(i / 77) - 38, (i % 77) - 38)))];
   drain(sectors.buildMeshes(ARENA_CHUNKS, () => {}));
-  const KEYS = ['groups', 'positions', 'normals', 'uvs', 'colors', 'lights', 'flips'];
+  const KEYS = ['groups', 'shorts', 'bytes', 'water', 'flips'];
   const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
   const sameMesh = (a, b) => !a === !b && (!a || KEYS.every((k) => bytes(a[k]).equals(bytes(b[k]))));
   const initial = ARENA_CHUNKS.map((c) => sectors.chunkMeshes[c]);
@@ -635,8 +647,11 @@ const yawOf = (d) => DIRS[d][2];
       const m = sectors.chunkMeshes[c];
       const before = quads.length;
       for (let q = 0; m && q < m.flips.length; q++) {
-        const v = (k) => [m.positions[k * 3] - ox, m.positions[k * 3 + 1] - oy, m.positions[k * 3 + 2] - oz, ...m.normals.slice(k * 3, k * 3 + 3), ...m.uvs.slice(k * 2, k * 2 + 2), ...m.colors.slice(k * 3, k * 3 + 3), m.lights[k]].map(f).join(',');
-        if (m.positions[q * 12 + 1] >= oy - 1) quads.push(`${[0, 1, 2, 3].map((k) => v(q * 4 + k)).join('|')}#${m.flips[q]}`);
+        const v = (k) => {
+          const { position: [x, y, z], normal, uv, surface = 'water', color = [], light = 0 } = unpack(m, k);
+          return [...[x - ox, y - oy, z - oz, ...normal, ...uv, ...color, light].map(f), surface].join(',');
+        };
+        if (unpack(m, q * 4).position[1] >= oy - 1) quads.push(`${[0, 1, 2, 3].map((k) => v(q * 4 + k)).join('|')}#${m.flips[q]}`);
       }
       if (quads.length > before) chunks++;
     }
@@ -662,7 +677,7 @@ const yawOf = (d) => DIRS[d][2];
   const quads = sectors.chunkMeshes.reduce((n, m) => n + (m ? m.flips.length : 0), 0);
   const indices = geometries.reduce((n, g) => n + g.index.count, 0);
   const contiguous = geometries.every((g) => g.groups.every((grp, i) => grp.start === (i ? g.groups[i - 1].start + g.groups[i - 1].count : 0)) && g.groups.at(-1).start + g.groups.at(-1).count === g.index.count);
-  const bounded = geometries.every((g) => { const p = g.attributes.position.array; for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i] - g.boundingSphere.center.x, p[i + 1] - g.boundingSphere.center.y, p[i + 2] - g.boundingSphere.center.z) > g.boundingSphere.radius + 1e-4) return false; return true; });
+  const bounded = geometries.every((g) => { const p = g.attributes.position, { center, radius } = g.boundingSphere; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - center.x, p.getY(i) - center.y, p.getZ(i) - center.z) > radius + 1e-3) return false; return true; });
   check('sector geometries hold every chunk quad once in contiguous material groups, inside their bounding spheres', indices === quads * 6 && contiguous && bounded && CHUNKS === 25, `${geometries.length} geometries, ${indices / 6} quads in sectors vs ${quads} in chunks`);
 }
 
@@ -754,7 +769,7 @@ const yawOf = (d) => DIRS[d][2];
   const { settleFluids } = await jiti.import(W + '/fluids.ts');
   const { WATER_GROUP } = mesher;
   const { chunkAt } = await jiti.import(W + '/ui/chunks.ts');
-  const { resetWorld, applyWorldEdits, voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES, PLAYER_STATE } = map;
+  const { resetWorld, voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES, PLAYER_STATE } = map;
   const codes = WORLD.voxels.codes;
   const hash = (a = codes) => createHash('sha1').update(a).digest('hex');
   resetWorld();
@@ -831,12 +846,13 @@ const yawOf = (d) => DIRS[d][2];
   for (const c of new Set([chunkAt(7, 7), chunkAt(8, 7), chunkAt(7, 8), chunkAt(8, 8)])) {
     const m = mesher.meshChunk(c);
     for (let q = m.groups[WATER_GROUP]; q < m.groups[WATER_GROUP + 1]; q++) {
-      if (m.normals[q * 12 + 1] <= 0.5) continue;
-      if (m.normals[q * 12 + 1] < 1) sloped++;
-      for (let k = 0; k < 4; k++) { const [x, y, z] = m.positions.slice((q * 4 + k) * 3, (q * 4 + k) * 3 + 3); const key = `${x},${Math.ceil(y) - 1},${z}`; tops.set(key, [...(tops.get(key) ?? []), y]); }
+      const up = unpack(m, q * 4).normal[1];
+      if (up <= 0.5) continue;
+      if (up < 1) sloped++;
+      for (let k = 0; k < 4; k++) { const [x, y, z] = unpack(m, q * 4 + k).position; const key = `${x},${Math.ceil(y) - 1},${z}`; tops.set(key, [...(tops.get(key) ?? []), y]); }
     }
   }
-  const cracks = [...tops].filter(([, ys]) => ys.some((y) => Math.abs(y - ys[0]) > 1e-6));
+  const cracks = [...tops].filter(([, ys]) => ys.some((y) => y !== ys[0]));
   check('liquid mesh: a pool feeding a stream to a hole across a chunk corner gives every shared top corner one height (no cracks between sloped, flat and neighbouring-chunk cells)', sloped > 4 && cracks.length === 0 && oracle(), `${sloped} sloped tops, ${tops.size} corners, cracks ${cracks.map(([k, ys]) => `${k}:${ys.join('/')}`).join(' ')}`);
 
   resetWorld();
@@ -857,6 +873,97 @@ const yawOf = (d) => DIRS[d][2];
   check('liquid export: rows from a session with flows, then from a second session that changes and dries those baked flows, rebuild the store exactly', hash(baked.codes) === hash() && /water\d/.test(first) && /lava\d/.test(first) && dried > 0 && changed > 0, `${rows(first).length} + ${rows(second).length} rows, ${dried} baked flow cells dried to null, ${changed} rewritten, store ${hash(baked.codes) === hash() ? 'equal' : 'differs'}`);
   resetWorld();
   codes.set(generated);
+}
+
+{
+  const { CHUNKS } = await jiti.import(W + '/ui/chunks.ts');
+  const { SURFACES, LAVA_GROUP } = await jiti.import(W + '/render/surfaces.ts');
+  const grid = await jiti.import(W + '/render/grid.ts');
+  const { WATER_GROUP, WATER_TOP } = mesher;
+  const { POSITION_UNITS, UV_UNITS, SHADE_UNITS, LIGHT_UNITS } = packing;
+  const whole = (n) => Math.abs(n - Math.round(n)) < 1e-9;
+  const fits = (n, units, limit) => whole(n * units) && Math.abs(n * units) <= limit;
+  const inexact = new Set();
+  let boxes = 0, hedges = 0;
+  forEachVoxel(WORLD.voxels, (x, y, z, id) => {
+    if (id === 'hedge') { hedges++; return; }
+    for (const b of liquid(id) ? [[0, 0, 0, 1, WATER_TOP, 1]] : mesher.drawBoxes(id, x, y, z)) {
+      boxes++;
+      if (!b.every((c, i) => fits([x, y, z][i % 3] + c, POSITION_UNITS, 32767) && fits(c, UV_UNITS, 127) && fits(1 - c, UV_UNITS, 127))) inexact.add(id);
+    }
+  });
+  check('packed vertices: every box corner of the world is a whole number of position and uv units, inside their integer ranges', inexact.size === 0 && boxes > 1e6, `${boxes} boxes, inexact: ${[...inexact].join(' ') || 'none'}, ${hedges} hedges of random height left out`);
+
+  grid.lightWorld();
+  const same = (a, b) => Math.abs(a - b) < 1e-9;
+  const mod = (n) => n - Math.floor(n + 1e-9);
+  const AO = new Set([0.18, 0.33, 0.58, 1].map((n) => Math.fround(n)));
+  const bad = { position: new Set(), uv: new Set(), normal: new Set(), shade: new Set(), slope: new Set() };
+  let vertices = 0, sloped = 0;
+  for (let c = 0; c < CHUNKS * CHUNKS; c++) {
+    const m = mesher.meshChunk(c);
+    if (!m) continue;
+    for (let q = 0; q < m.flips.length; q++) {
+      const corners = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
+      const { normal } = corners[0];
+      const axis = normal.findIndex((n) => Math.abs(n) === 1);
+      const flat = axis >= 0 && normal.every((n, a) => a === axis || n === 0);
+      if (!flat && q < m.groups[WATER_GROUP]) {
+        if (q < m.groups[LAVA_GROUP]) bad.normal.add(`quad ${q} of chunk ${c}`);
+        continue;
+      }
+      const centre = [0, 1, 2].map((a) => (corners[0].position[a] + corners[1].position[a] + corners[2].position[a]) / 3 - (flat ? normal[a] : 0) * 1e-3);
+      const cell = centre.map(Math.floor);
+      const id = blockAt(...cell);
+      if (id === 'hedge') continue;
+      const wet = liquid(id);
+      const shapes = wet ? [[0, 0, 0, 1, WATER_TOP, 1], [0, WATER_TOP, 0, 1, 1, 1]] : mesher.drawBoxes(id, ...cell);
+      for (const { position, uv, color, light } of corners) {
+        vertices++;
+        const p = position.map((n, a) => n - cell[a]);
+        if (wet && !shapes.some((b) => p.every((n, a) => same(mod(n), mod(b[a])) || same(mod(n), mod(b[a + 3]))))) {
+          sloped++;
+          if (p[1] < 0 || p[1] > 1 || ![p[0], p[2]].every((n) => whole(n))) bad.slope.add(id);
+        } else if (!wet && !shapes.some((b) => p.every((n, a) => same(n, b[a]) || same(n, b[a + 3])))) bad.position.add(id);
+        if (flat) {
+          const want = axis === 0 ? [normal[0] > 0 ? 1 - p[2] : p[2], p[1]] : axis === 1 ? [p[0], normal[1] > 0 ? 1 - p[2] : p[2]] : [normal[2] > 0 ? p[0] : 1 - p[0], p[1]];
+          if (!want.every((n, i) => (wet ? Math.abs(mod(n - uv[i] + 0.5) - 0.5) <= 0.5 / UV_UNITS + 1e-9 : same(n, uv[i])))) bad.uv.add(id);
+        }
+        if (!wet && !(AO.has(Math.fround(color[0] / SHADE_UNITS)) && [0, SHADE_UNITS].includes(color[1]) && light >= 0 && light <= LIGHT_UNITS)) bad.shade.add(id);
+      }
+    }
+  }
+  const failures = Object.entries(bad).filter(([, ids]) => ids.size).map(([kind, ids]) => `${kind}: ${[...ids].slice(0, 5).join(' ')}`);
+  check('packed vertices: the meshed world decodes to exact box corners, uvs, axis normals and the four AO values', failures.length === 0 && vertices > 2e6 && SURFACES.length <= 128, `${vertices} vertices, ${sloped} on liquid slopes, ${SURFACES.length} surfaces ${failures.join('; ')}`);
+
+  const tops = [], corners = new Set();
+  let area = 0, backwards = 0;
+  for (let c = 0; c < CHUNKS * CHUNKS; c++) {
+    const m = mesher.meshChunk(c);
+    for (let q = m?.groups[WATER_GROUP] ?? 0; q < (m?.groups[WATER_GROUP + 1] ?? 0); q++) {
+      const quad = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
+      if (quad.some(({ position, normal }) => normal[1] !== 1 || position[1] !== quad[0].position[1])) continue;
+      quad.forEach(({ position }) => corners.add(position.join()));
+      for (const triangle of [[0, 1, 2], [0, 2, 3]]) {
+        const [a, b, d] = triangle.map((k) => quad[k].position);
+        const doubled = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]);
+        if (doubled < 0) backwards++;
+        if (doubled === 0) continue;
+        area += doubled / 2;
+        tops.push([a, b, d]);
+      }
+    }
+  }
+  let cells = 0, junctions = 0;
+  forEachVoxel(WORLD.voxels, (x, y, z, id) => { if (id === 'water' && !blockAt(x, y + 1, z)?.startsWith('water')) cells++; });
+  for (const triangle of tops) {
+    triangle.forEach(([x0, y, z0], k) => {
+      const [x1, , z1] = triangle[(k + 1) % 3];
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0));
+      for (let i = 1; i < n; i++) if (corners.has([x0 + ((x1 - x0) * i) / n, y, z0 + ((z1 - z0) * i) / n].join())) junctions++;
+    });
+  }
+  check('merged water tops: they cover the still water once, face up, and no corner lies inside an edge of another triangle (no T-junctions)', backwards === 0 && junctions === 0 && area >= cells * 0.99 && tops.length < cells / 2, `${cells} open water cells, area ${area}, ${tops.length} triangles, ${junctions} T-junctions, ${backwards} backwards`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

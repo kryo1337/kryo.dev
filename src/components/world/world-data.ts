@@ -1,13 +1,19 @@
 import { BLOCK_IDS, BlockId, CODES, LIQUID_KIND, LIQUID_LEVEL, OPAQUE, SOLID } from './blocks';
 import { FLUID_CAP, settleFluids } from './fluids';
-import { setVoxel, SIZE_Y, SIZE_Z, voxelAt, voxelCode, voxelIndex, Voxels, X0, Y0, Z0 } from './voxels';
-import { buildWorld, decorSupportY, DecorSpot, meadowAt, plantAt, PlantKind, ROWS_BEFORE_MEADOW, ROWS_PLANTED } from './worldgen';
-import { PLANTS, terrainSteps, TerrainStep } from './worldgen-terrain';
-import { WORLD_EDITS, WorldEditRow } from './world-edits';
+import { DecorSpot, decorSupportY, PlantKind, WorldContent } from './layout';
+import { createVoxels, setVoxel, SIZE_Y, SIZE_Z, voxelAt, voxelCode, voxelIndex, X0, Y0, Z0 } from './voxels';
 
 const DEV = process.env.NODE_ENV === 'development';
 
-const createWorld = () => ({ ...buildWorld(), generated: false });
+const createWorld = (): WorldContent & { generated: boolean } => ({
+  voxels: createVoxels(),
+  machines: [],
+  machineCells: new Set(),
+  machineBoxes: [],
+  decor: { tufts: [], flowers: [], mushrooms: [], rocks: [] },
+  decorCells: new Set(),
+  generated: false,
+});
 
 const globalStore = globalThis as unknown as {
   __kryoVoxelWorld?: ReturnType<typeof createWorld>;
@@ -53,7 +59,7 @@ function decorVisible(spot: DecorSpot): boolean {
   return blockAt(spot.x, support, spot.z) !== undefined && blockAt(spot.x, support + 1, spot.z) === undefined;
 }
 
-type DecorGroups = Record<keyof typeof WORLD.decor, DecorSpot[]>;
+type DecorGroups = Record<PlantKind, DecorSpot[]>;
 
 let decorCache: { version: number; spots: DecorGroups } | null = null;
 
@@ -107,7 +113,7 @@ const tracked = new Map<number, Set<number>>(TRACKED.map((id) => [CODES[id], new
 
 export const trackedCells = (id: TrackedId): ReadonlySet<number> => tracked.get(CODES[id])!;
 
-function* indexSteps(): Generator<undefined, void> {
+export function* indexWorld(): Generator<undefined, void> {
   const codes = WORLD.voxels.codes;
   for (const [code, cells] of tracked) {
     cells.clear();
@@ -116,11 +122,7 @@ function* indexSteps(): Generator<undefined, void> {
   }
 }
 
-export function indexWorld() {
-  for (const steps = indexSteps(); !steps.next().done; );
-}
-
-indexWorld();
+if (WORLD.generated) for (const steps = indexWorld(); !steps.next().done; );
 
 export function voxelCoords(i: number): [number, number, number] {
   const y = i % SIZE_Y;
@@ -251,63 +253,9 @@ export function resetWorld() {
   EDITS.length = 0;
 }
 
-export function applyWorldEdits(voxels: Voxels, rows: readonly WorldEditRow[]) {
-  for (const [x, y, z, id] of rows) setVoxel(voxels, x, y, z, id ?? undefined);
-}
+export const fillWorld = (content: WorldContent) => Object.assign(WORLD, content);
 
-const TREE: BlockId[] = ['log', 'logBirch', 'leaves', 'leavesOrange', 'leavesPine', 'leavesPink'];
-const TREE_CODES = new Set(TREE.map((id) => CODES[id]));
-const LEAF_CODES = new Set(TREE.slice(2).map((id) => CODES[id]));
-const TOP = Y0 + SIZE_Y - 1;
-
-function replantEdited() {
-  const ground = new Map<number, number | null>();
-  for (const [x, , z] of WORLD_EDITS) {
-    const key = voxelIndex(x, Y0, z);
-    if (ground.has(key)) continue;
-    const code = (y: number) => voxelCode(WORLD.voxels, x, y, z);
-    let top = TOP;
-    while (top > Y0 && (!code(top) || TREE_CODES.has(code(top)))) top--;
-    const plantable = code(top) === CODES.grass && !code(top + 1) && !WORLD.machineCells.has(voxelIndex(x, top + 1, z));
-    ground.set(key, plantable ? top : null);
-  }
-  const decor = WORLD.decor as Record<PlantKind, DecorSpot[]>;
-  for (const kind of Object.keys(decor) as PlantKind[]) {
-    decor[kind] = decor[kind].flatMap((spot) => {
-      const top = ground.get(voxelIndex(spot.x, Y0, spot.z));
-      if (top === undefined) return [spot];
-      if (top === null) return [];
-      return [decorSupportY(spot) === top ? spot : { ...spot, y: top + 1 }];
-    });
-  }
-  const planted = new Set(Object.values(decor).flat().map((s) => voxelIndex(s.x, Y0, s.z)));
-  const columns = (from: number, to: number) => new Set(WORLD_EDITS.slice(from, to).map(([x, , z]) => voxelIndex(x, Y0, z)));
-  const sown = columns(0, ROWS_PLANTED);
-  const meadow = columns(ROWS_BEFORE_MEADOW, ROWS_PLANTED);
-  for (const [key, top] of ground) {
-    if (top === null || planted.has(key) || !sown.has(key)) continue;
-    const [x, , z] = voxelCoords(key);
-    let shade = false;
-    for (let y = top + 2; y <= Math.min(TOP, top + 14) && !shade; y++) shade = LEAF_CODES.has(voxelCode(WORLD.voxels, x, y, z));
-    const plant = plantAt(x, z, shade) ?? (meadow.has(key) ? meadowAt(x, z) : null);
-    if (plant) decor[plant[0]].push({ x, z, v: plant[1], y: top + 1 });
-  }
-  WORLD.decorCells.clear();
-  for (const spot of Object.values(decor).flat()) {
-    const support = decorSupportY(spot);
-    WORLD.decorCells.add(voxelIndex(spot.x, support, spot.z));
-    WORLD.decorCells.add(voxelIndex(spot.x, support + 1, spot.z));
-  }
-}
-
-export function* generateWorld(order?: readonly number[]): Generator<TerrainStep | undefined, void> {
-  if (WORLD.generated) return;
-  yield* terrainSteps(WORLD.voxels, order);
-  applyWorldEdits(WORLD.voxels, WORLD_EDITS);
-  for (const [kind, spots] of Object.entries(PLANTS) as [PlantKind, DecorSpot[]][]) WORLD.decor[kind].push(...spots);
-  replantEdited();
-  yield;
-  yield* indexSteps();
+export function finishWorld() {
   decorCache = null;
   positionCache.clear();
   WORLD.generated = true;

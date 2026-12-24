@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import WorldLoader from './WorldLoader';
 import Panel from './ui/Panel';
@@ -15,6 +15,7 @@ const World = dynamic(() => import('./World'), {
 });
 
 const BACKGROUND = tiledBackground('dirt', 0.74);
+const DESKTOP = '(min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none)';
 
 let mediaQuery: MediaQueryList | null = null;
 const getMediaQuery = () => (mediaQuery ??= window.matchMedia('(pointer: coarse), (max-width: 767px)'));
@@ -25,7 +26,7 @@ const subscribe = (onChange: () => void) => {
   return () => query.removeEventListener('change', onChange);
 };
 
-export default function WorldClient() {
+function View() {
   const isMobile = useSyncExternalStore<boolean | null>(
     subscribe,
     () => getMediaQuery().matches,
@@ -57,4 +58,22 @@ export default function WorldClient() {
   }
 
   return <World />;
+}
+
+let visited = false;
+
+export default function WorldClient({ preloads }: { preloads: string[] }) {
+  const [urls] = useState(() => (visited ? [] : preloads));
+  useEffect(() => {
+    visited = true;
+  }, []);
+
+  return (
+    <>
+      {urls.map((url) => (
+        <link key={url} rel="preload" as="fetch" crossOrigin="anonymous" href={url} media={DESKTOP} />
+      ))}
+      <View />
+    </>
+  );
 }

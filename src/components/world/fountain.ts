@@ -94,8 +94,6 @@ const SIDE: [number, number, number, BlockId][] = [
   [4, 1, 4, 'hedge'],
 ];
 
-export const FOUNTAIN_FALLS: [number, number][] = [[0, -3], [3, 0], [0, 3], [-3, 0]];
-
 export function buildFountain(put: Put) {
   for (const [y, id] of CORE) put(0, y, 0, id);
   for (const [u, y, v, id] of SIDE) {

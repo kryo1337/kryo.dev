@@ -61,6 +61,7 @@ export default function SunLight({ versions }: { versions: MapVersions }) {
   }, [versions]);
 
   useFrame(({ camera }) => {
+    if (!WORLD.generated) return;
     const c = cell.current;
     const { x, z } = camera.position;
     if (Math.abs(x - c.x) <= NEAR_STEP * 0.75 && Math.abs(z - c.z) <= NEAR_STEP * 0.75) return;

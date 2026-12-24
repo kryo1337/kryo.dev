@@ -3,14 +3,12 @@
 import { use, useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, NormalBlending, Points, ShaderMaterial } from 'three';
-import { BlockId, blockAt, blocksNear, CODES, hash2, LIQUID_KIND, voxelCoords, WORLD } from '../map';
-import { FOUNTAIN_FALLS } from '../fountain';
+import { hash2 } from '../map';
+import { Particle, PARTICLES } from '../particles';
 import { TIME } from '../render/shading';
 import { loadWorld } from '../load';
 import { SKY_GLSL } from './sky';
 
-const MOTES = 260;
-const SPRAY = 260;
 const VIEWPORT = { value: 900 };
 
 const VERTEX = `
@@ -93,48 +91,19 @@ void main() {
 }
 `;
 
-interface Particle {
-  base: [number, number, number];
-  kind: number;
-}
+const createMaterial = (fragmentShader: string, additive: boolean) =>
+  new ShaderMaterial({
+    uniforms: { uTime: TIME, uViewport: VIEWPORT },
+    vertexShader: VERTEX,
+    fragmentShader,
+    transparent: additive,
+    depthWrite: !additive,
+    blending: additive ? AdditiveBlending : NormalBlending,
+  });
 
-function collect(): { glow: Particle[]; leaves: Particle[] } {
-  const glow: Particle[] = [];
-  const leaves: Particle[] = [];
-  for (let i = 0; i < MOTES; i++) {
-    glow.push({ base: [hash2(i, 1) * 34, hash2(i, 2) * 12, hash2(i, 3) * 34], kind: 0 });
-  }
-  for (let i = 0; i < SPRAY; i++) {
-    const [x, z] = FOUNTAIN_FALLS[i % FOUNTAIN_FALLS.length];
-    glow.push({ base: [x + 0.5, 1.9, z + 0.5], kind: 2 });
-  }
-  const blocks = (id: BlockId) => blocksNear(id, 40);
-  for (const [x, , z] of blocks('water')) {
-    if (Math.abs(x) > 4 && hash2(x * 5, z * 7) < 0.35) glow.push({ base: [x + 0.5, 1.3, z + 0.5], kind: 1 });
-  }
-  const canopy = [...blocks('leaves'), ...blocks('leavesOrange')].filter(
-    ([x, y, z]) => y >= 4 && blockAt(x, y - 1, z) === undefined
-  );
-  for (const [x, y, z] of canopy) {
-    const h = hash2(x * 13 + y, z * 17);
-    if (h < 0.06) glow.push({ base: [x + 0.5, 1.4 + hash2(x, z) * 1.5, z + 0.5], kind: 1 });
-    if (h > 0.9) leaves.push({ base: [x + 0.5, y, z + 0.5], kind: 3 });
-  }
-  const codes = WORLD.voxels.codes;
-  const lava = LIQUID_KIND[CODES.lava];
-  for (let i = 0; i < codes.length; i++) {
-    if (codes[i] === CODES.leavesPink && !codes[i - 1]) {
-      const [x, y, z] = voxelCoords(i);
-      if (hash2(x * 13 + y, z * 17) > 0.75) leaves.push({ base: [x + 0.5, y, z + 0.5], kind: 5 });
-    }
-    if (LIQUID_KIND[codes[i]] !== lava || codes[i + 1]) continue;
-    const [x, y, z] = voxelCoords(i);
-    if (hash2(x * 7 + y, z * 3) < 0.35) glow.push({ base: [x + 0.5, y + 0.8, z + 0.5], kind: 4 });
-  }
-  return { glow, leaves };
-}
+export const createParticleMaterials = () => [createMaterial(FRAGMENT_GLOW, true), createMaterial(FRAGMENT_LEAF, false)];
 
-function buildPoints(particles: Particle[], fragmentShader: string, additive: boolean): Points {
+function buildPoints(particles: Particle[], material: ShaderMaterial): Points {
   const base = new Float32Array(particles.length * 3);
   const seed = new Float32Array(particles.length * 2);
   const kind = new Float32Array(particles.length);
@@ -149,14 +118,6 @@ function buildPoints(particles: Particle[], fragmentShader: string, additive: bo
   geometry.setAttribute('aBase', new BufferAttribute(base, 3));
   geometry.setAttribute('aSeed', new BufferAttribute(seed, 2));
   geometry.setAttribute('aKind', new BufferAttribute(kind, 1));
-  const material = new ShaderMaterial({
-    uniforms: { uTime: TIME, uViewport: VIEWPORT },
-    vertexShader: VERTEX,
-    fragmentShader,
-    transparent: additive,
-    depthWrite: !additive,
-    blending: additive ? AdditiveBlending : NormalBlending,
-  });
   const points = new Points(geometry, material);
   points.frustumCulled = false;
   return points;
@@ -165,8 +126,9 @@ function buildPoints(particles: Particle[], fragmentShader: string, additive: bo
 export default function Particles() {
   use(loadWorld());
   const points = useMemo(() => {
-    const { glow, leaves } = collect();
-    return [buildPoints(glow, FRAGMENT_GLOW, true), buildPoints(leaves, FRAGMENT_LEAF, false)];
+    const { glow, leaves } = PARTICLES;
+    const [glowMaterial, leafMaterial] = createParticleMaterials();
+    return [buildPoints(glow, glowMaterial), buildPoints(leaves, leafMaterial)];
   }, []);
 
   useEffect(

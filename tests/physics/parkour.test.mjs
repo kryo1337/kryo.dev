@@ -5,6 +5,8 @@ const map = await jiti.import(W + '/map.ts');
 const core = await jiti.import(W + '/physics/mc189.ts');
 const { PHYSICS_WORLD } = await jiti.import(W + '/physics/world.ts');
 const parkour = await jiti.import(W + '/parkour.ts');
+const { buildWorld } = await jiti.import(W + '/worldgen.ts');
+map.fillWorld(buildWorld());
 const { SPAWN, blockAt, placeBlock, removeBlock, isMachineCell } = map;
 
 let pass = 0, fail = 0;

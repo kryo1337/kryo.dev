@@ -1,5 +1,9 @@
-import { Color, ShaderChunk, WebGLProgramParametersWithUniforms } from 'three';
+import { ShaderChunk, WebGLProgramParametersWithUniforms } from 'three';
 import { SKY_GLSL } from '../scene/sky';
+import { LAMP_BRDF_GLSL, LAMP_DIFFUSE_GLSL } from './lamps';
+import { layerOf } from './layers';
+import { SHADE_UNITS, UV_UNITS } from './packing';
+import { SURFACE_TABLE } from './textures';
 
 export type Shader = WebGLProgramParametersWithUniforms;
 
@@ -46,7 +50,39 @@ float sunShadow() {
 #endif
 `;
 
-export function withFog(shader: Shader, edgeFade = '0.0') {
+const lampsDirect = (strength: string) =>
+  `lampsDirect(${strength}, cameraPosition + vFogRay, geometryNormal, geometryViewDir, material, reflectedLight);`;
+
+function withLampBrdf(shader: Shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <lights_physical_pars_fragment>',
+    `#include <lights_physical_pars_fragment>\n${LAMP_BRDF_GLSL}`
+  );
+}
+
+function withVertexLamps(shader: Shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <fog_pars_vertex>', `#include <fog_pars_vertex>\nvarying vec3 vLampLight;\n${LAMP_DIFFUSE_GLSL}`)
+    .replace('#include <fog_vertex>', '#include <fog_vertex>\nvLampLight = lampLight(cameraPosition + vFogRay, normalize(transformedNormal * mat3(viewMatrix)));');
+  withLampBrdf(shader);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\nvarying vec3 vLampLight;')
+    .replace(
+      '#include <lights_fragment_begin>',
+      `#include <lights_fragment_begin>
+float lampNear = smoothstep(1.0, 2.0, vLampLight.r);
+reflectedLight.directDiffuse += vLampLight * (1.0 - lampNear) * BRDF_Lambert(material.diffuseContribution);
+if (lampNear > 0.0) ${lampsDirect('lampNear')}`
+    );
+}
+
+function withFragmentLamps(shader: Shader) {
+  withLampBrdf(shader);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${lampsDirect('1.0')}`);
+}
+
+export function withFog(shader: Shader, lampsPer: 'vertex' | 'fragment' = 'vertex', edgeFade = '0.0') {
+  (lampsPer === 'vertex' ? withVertexLamps : withFragmentLamps)(shader);
   shader.vertexShader = shader.vertexShader
     .replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nvarying vec3 vFogRay;')
     .replace('#include <fog_vertex>', '#include <fog_vertex>\nvFogRay = mvPosition.xyz * mat3(viewMatrix);');
@@ -72,7 +108,7 @@ transformed += windOffset(swayWorld) * (${amplitude.toFixed(4)} * clamp((swayWor
   );
 }
 
-export function withPlantSway(shader: Shader, amplitude: number) {
+export function withPlantSway(shader: Shader) {
   withWind(shader);
   shader.vertexShader = shader.vertexShader.replace(
     '#include <project_vertex>',
@@ -82,7 +118,7 @@ vec4 plantRoot = vec4(0.0, 0.0, 0.0, 1.0);
 plantRoot = instanceMatrix * plantRoot;
 #endif
 plantRoot = modelMatrix * plantRoot;
-float plantBend = uv.y * uv.y * ${amplitude.toFixed(4)};
+float plantBend = uv.y * uv.y * surfaceGlow.a;
 mvPosition.xyz += mat3(viewMatrix) * (windOffset(plantRoot.xyz) * plantBend);
 gl_Position = projectionMatrix * mvPosition;`
   );
@@ -95,20 +131,54 @@ export function withUpNormal(shader: Shader) {
   );
 }
 
-export function gradeTint(hex: string, gain = 1): Color {
-  const c = new Color(hex);
-  return c.multiplyScalar(gain / (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722));
+const sampleLayer = (uv: string, layer: string, repeat: boolean) =>
+  repeat ? `textureGrad(map, vec3(fract(${uv}), ${layer}), dFdx(${uv}), dFdy(${uv}))` : `texture(map, vec3(${uv}, ${layer}))`;
+
+function withLayerMap(shader: Shader, layer: string, repeat: boolean) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <map_pars_fragment>', 'uniform sampler2DArray map;')
+    .replace('#include <map_fragment>', `vec4 sampledDiffuseColor = ${sampleLayer('vMapUv', layer, repeat)};\ndiffuseColor *= sampledDiffuseColor;`);
 }
 
-export function withGrade(shader: Shader, saturation: number, tint: Color) {
-  const t = `vec3(${tint.r.toFixed(4)}, ${tint.g.toFixed(4)}, ${tint.b.toFixed(4)})`;
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <map_fragment>',
-    `#include <map_fragment>
-diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, ${saturation.toFixed(3)}) * ${t};`
-  );
+export const withLayer = (shader: Shader, path: string) => withLayerMap(shader, layerOf(path).toFixed(1), true);
+
+export function withPackedUv(shader: Shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv /= ${UV_UNITS.toFixed(1)};`);
 }
 
-export function gradeKey(saturation: number, tint: Color) {
-  return `${saturation.toFixed(3)}-${tint.toArray().map((v) => v.toFixed(3)).join('-')}`;
+export function withPackedColor(shader: Shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\nvColor /= ${SHADE_UNITS.toFixed(1)};`);
+}
+
+export function withSurface(shader: Shader, repeat = false) {
+  withLayerMap(shader, 'vTint.w', repeat);
+  shader.uniforms.surfaceTable = { value: SURFACE_TABLE };
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+attribute float surface;
+uniform sampler2D surfaceTable;
+flat varying vec4 vTint;
+flat varying vec4 vGrade;
+flat varying vec3 vGlow;`
+    )
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+int surfaceIndex = int(surface + 0.5);
+vTint = texelFetch(surfaceTable, ivec2(surfaceIndex, 0), 0);
+vGrade = texelFetch(surfaceTable, ivec2(surfaceIndex, 1), 0);
+vec4 surfaceGlow = texelFetch(surfaceTable, ivec2(surfaceIndex, 2), 0);
+vGlow = surfaceGlow.rgb;`
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nflat varying vec4 vTint;\nflat varying vec4 vGrade;\nflat varying vec3 vGlow;')
+    .replace(
+      'diffuseColor *= sampledDiffuseColor;',
+      `diffuseColor *= sampledDiffuseColor;
+diffuseColor.rgb *= vTint.rgb;
+diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, vGrade.a) * vGrade.rgb;`
+    )
+    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow * sampledDiffuseColor.rgb;');
 }
