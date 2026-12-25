@@ -51,7 +51,7 @@ const FETCH = [
   ["name", "Jakub Ostrowski"],
   ["degree", "MSc + BEng, computer science"],
   ["main", ".net, blazor"],
-  ["backend", "rust, go, zig, c++, postgres"],
+  ["backend", "rust, go, c, c++, postgres"],
   ["frontend", "ts, react, three.js, webgpu"],
   ["infra", "docker, github actions, azure"],
   ["uptime", uptime(new Date())],
