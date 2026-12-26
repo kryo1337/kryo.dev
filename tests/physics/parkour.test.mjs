@@ -1,9 +1,9 @@
-const W = new URL('../../src/components/world', import.meta.url).pathname;
-const map = await import(W + '/map.ts');
+const W = new URL('../../src/world', import.meta.url).pathname;
+const map = await import(W + '/map/index.ts');
 const core = await import(W + '/physics/mc189.ts');
 const { PHYSICS_WORLD } = await import(W + '/physics/world.ts');
-const parkour = await import(W + '/parkour.ts');
-const { buildWorld } = await import(W + '/worldgen.ts');
+const parkour = await import(W + '/player/parkour.ts');
+const { buildWorld } = await import(W + '/worldgen/arena.ts');
 map.fillWorld(buildWorld());
 const { SPAWN, blockAt, placeBlock, removeBlock, isMachineCell } = map;
 

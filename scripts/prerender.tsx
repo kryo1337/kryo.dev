@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { Plugin } from 'vite';
-import HomeContent from '../src/components/HomeContent';
-import { WORLD_URL } from '../src/components/world/bake';
-import { LAYERS_URL } from '../src/components/world/render/layers';
-import WorldClient from '../src/components/world/WorldClient';
+import HomePage from '../src/home/HomePage';
+import { WORLD_URL } from '../src/world/worldgen/bake';
+import { LAYERS_URL } from '../src/world/render/layers';
+import WorldClient from '../src/world/WorldClient';
 
 const DESKTOP = '(min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none)';
 const IMAGE_PRELOADS = /^(?:<link rel="preload"[^>]*>)+/;
@@ -15,7 +15,7 @@ const worldData = [WORLD_URL, LAYERS_URL]
   .join('');
 
 const PAGES: Record<string, { page: ReactNode; preloads: string }> = {
-  '/index.html': { page: <HomeContent />, preloads: '' },
+  '/index.html': { page: <HomePage />, preloads: '' },
   '/world.html': { page: <WorldClient />, preloads: worldData },
 };
 
