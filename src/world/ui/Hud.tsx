@@ -15,7 +15,6 @@ const BUILD_KEYS: [string, string][] = [
   ['RMB', 'place'],
   ['MMB', 'pick'],
   ['Space x2', 'fly'],
-  ['G', 'export'],
   ['B', 'exit'],
 ];
 

@@ -581,9 +581,9 @@ const yawOf = (d) => DIRS[d][2];
     { op: 'remove', x: 5, y: 0, z: 1 },
     { op: 'place', x: 5, y: 0, z: 1, id: 'ladderE' },
   ];
-  const { json, pos } = editExport(edits, { x: 1, y: 2, z: 3, yaw: 0 });
-  const want = ["    [1, 1, 1, 'ice'],", "    [2, 1, 1, 'trapdoorNO'],", '    [4, 0, 1, null],', "    [5, 0, 1, 'ladderE'],"].join('\n');
-  check('export: tuple lines, last edit per cell wins, place-then-remove of an empty cell drops out', json === want && pos.startsWith('PLAYER'), '\n' + json);
+  const rows = JSON.stringify(editExport(edits));
+  const want = JSON.stringify([[1, 1, 1, 'ice'], [2, 1, 1, 'trapdoorNO'], [4, 0, 1, null], [5, 0, 1, 'ladderE']]);
+  check('export: tuple lines, last edit per cell wins, place-then-remove of an empty cell drops out', rows === want, rows);
 }
 
 {
@@ -767,7 +767,7 @@ const yawOf = (d) => DIRS[d][2];
   const { settleFluids } = await import(W + '/map/fluids.ts');
   const { WATER_GROUP } = mesher;
   const { chunkAt } = await import(W + '/map/chunks.ts');
-  const { resetWorld, voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES, PLAYER_STATE } = map;
+  const { resetWorld, voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES } = map;
   const codes = WORLD.voxels.codes;
   const hash = (a = codes) => createHash('sha1').update(a).digest('hex');
   resetWorld();
@@ -856,19 +856,18 @@ const yawOf = (d) => DIRS[d][2];
   resetWorld();
   check('liquid: reset restores the generated world after flows', hash() === hash(generated) && EDITS.length === 0);
   platform(); corridor(); set(-6, Y, 0, 'water'); set(0, Y, 0, 'lava');
-  const first = editExport(EDITS, PLAYER_STATE).json;
-  const rows = (json) => JSON.parse(`[${json.replace(/'/g, '"').replace(/,\s*$/, '')}]`);
+  const first = editExport(EDITS);
   resetWorld();
-  applyWorldEdits(WORLD.voxels, rows(first));
+  applyWorldEdits(WORLD.voxels, first);
   set(-6, Y, 0, null); set(0, Y, 0, null); hole(); set(-6, Y, 1, 'water'); set(-1, Y, 0, 'stone');
-  const second = editExport(EDITS, PLAYER_STATE).json;
+  const second = editExport(EDITS);
   const baked = { codes: generated.slice() };
-  applyWorldEdits(baked, rows(first));
-  applyWorldEdits(baked, rows(second));
-  const wasFlow = new Set(rows(first).filter(([, , , id]) => id && LIQUID_LEVEL[CODES[id]]).map(([x, y, z]) => `${x},${y},${z}`));
-  const dried = rows(second).filter(([x, y, z, id]) => id === null && wasFlow.has(`${x},${y},${z}`)).length;
-  const changed = rows(second).filter(([x, y, z, id]) => id && wasFlow.has(`${x},${y},${z}`)).length;
-  check('liquid export: rows from a session with flows, then from a second session that changes and dries those baked flows, rebuild the store exactly', hash(baked.codes) === hash() && /water\d/.test(first) && /lava\d/.test(first) && dried > 0 && changed > 0, `${rows(first).length} + ${rows(second).length} rows, ${dried} baked flow cells dried to null, ${changed} rewritten, store ${hash(baked.codes) === hash() ? 'equal' : 'differs'}`);
+  applyWorldEdits(baked, first);
+  applyWorldEdits(baked, second);
+  const wasFlow = new Set(first.filter(([, , , id]) => id && LIQUID_LEVEL[CODES[id]]).map(([x, y, z]) => `${x},${y},${z}`));
+  const dried = second.filter(([x, y, z, id]) => id === null && wasFlow.has(`${x},${y},${z}`)).length;
+  const changed = second.filter(([x, y, z, id]) => id && wasFlow.has(`${x},${y},${z}`)).length;
+  check('liquid export: rows from a session with flows, then from a second session that changes and dries those baked flows, rebuild the store exactly', hash(baked.codes) === hash() && /water\d/.test(first.join()) && /lava\d/.test(first.join()) && dried > 0 && changed > 0, `${first.length} + ${second.length} rows, ${dried} baked flow cells dried to null, ${changed} rewritten, store ${hash(baked.codes) === hash() ? 'equal' : 'differs'}`);
   resetWorld();
   codes.set(generated);
 }

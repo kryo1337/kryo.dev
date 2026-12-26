@@ -1,6 +1,9 @@
-import { type PLAYER_STATE, voxelIndex, type WorldEdit } from '../map';
+import { voxelIndex, type WorldEdit } from '../map';
+import type { WorldEditRow } from '../worldgen/edits';
 
-export function editExport(edits: WorldEdit[], player: typeof PLAYER_STATE) {
+export const SAVE_URL = '/__world-edits';
+
+export function editExport(edits: WorldEdit[]): WorldEditRow[] {
   const first = new Map<number, WorldEdit['op']>();
   const last = new Map<number, WorldEdit>();
   for (const e of edits) {
@@ -8,15 +11,16 @@ export function editExport(edits: WorldEdit[], player: typeof PLAYER_STATE) {
     if (!first.has(k)) first.set(k, e.op);
     last.set(k, e);
   }
-  const json = Array.from(last)
+  return Array.from(last)
     .filter(([k, e]) => e.op === 'place' || first.get(k) === 'remove')
-    .map(([, e]) => `    [${e.x}, ${e.y}, ${e.z}, ${e.op === 'place' ? `'${e.id}'` : 'null'}],`)
-    .join('\n');
-  const pos = `PLAYER ${JSON.stringify({
-    x: +player.x.toFixed(2),
-    y: +player.y.toFixed(2),
-    z: +player.z.toFixed(2),
-    yaw: +player.yaw.toFixed(2),
-  })}`;
-  return { json, pos };
+    .map(([, { x, y, z, op, id }]) => [x, y, z, op === 'place' ? id! : null]);
+}
+
+export async function saveRows(rows: WorldEditRow[]) {
+  const response = await fetch(SAVE_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(rows),
+  });
+  if (!response.ok) throw new Error((await response.text()) || `The dev server answered ${response.status}`);
 }

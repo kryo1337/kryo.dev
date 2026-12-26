@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { type Camera, MathUtils, type Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { useBlockEditing } from '../build/useBlockEditing';
-import { type BlockId, PLAYER_STATE, SPAWN, WORLD } from '../map';
+import { type BlockId, SPAWN, WORLD } from '../map';
 import { createPlayerState, eyePosition, fovMultiplier, TICK_SECONDS, viewBob } from '../physics/mc189';
 import { PHYSICS_WORLD } from '../physics/world';
 import { applyCamera, CAMERA, devPose, resetCamera, stepZoom } from './camera';
@@ -17,13 +17,6 @@ const BASE_FOV = 75;
 const UNDERWATER_FOV = 60 / 70;
 
 type PlayerState = Simulation['player'];
-
-function publishPosition({ x, y, z }: PlayerState, look: Vector3) {
-  PLAYER_STATE.x = x;
-  PLAYER_STATE.y = y;
-  PLAYER_STATE.z = z;
-  PLAYER_STATE.yaw = Math.atan2(look.x, look.z);
-}
 
 function nearestMachine({ x, y, z }: PlayerState): number | null {
   if (Math.abs(y - MACHINE_Y) >= INTERACT_RANGE) return null;
@@ -104,7 +97,6 @@ export default function Player({
     camera.position.set(eye.x, eye.y, eye.z);
     applyCamera(camera);
     camera.getWorldDirection(lookDir.current);
-    publishPosition(player, lookDir.current);
 
     updateEditing(camera, active);
 
