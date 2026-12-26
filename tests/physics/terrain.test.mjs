@@ -4,7 +4,7 @@ const modules = ['map/index', 'worldgen/arena/index', 'worldgen/edits', 'worldge
 const map = Object.assign({}, ...(await Promise.all(modules.map((name) => import(`${W}/${name}.ts`)))));
 const terrain = await import(W + '/worldgen/terrain.ts');
 const { WORLD_EDITS } = await import(W + '/worldgen/edits.ts');
-const { editExport } = await import(W + '/build/palette.ts');
+const { editExport } = await import(W + '/build/saving.ts');
 const { FRONTIER } = await import(W + '/map/chunks.ts');
 const { settleFluids } = await import(W + '/map/fluids.ts');
 const { WORLD, EDITS, CODES, SIZE_Y, Y0, X0, Z0, buildWorld, generateWorld, applyWorldEdits, placeBlock, removeBlock, resetWorld, visibleDecor, mapVersions, decorSupportY, PLAYER_STATE, SEA_LEVEL } = map;
