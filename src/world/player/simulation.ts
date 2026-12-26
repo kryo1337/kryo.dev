@@ -3,7 +3,7 @@ import { createPlayerState, tick, TICK_SECONDS } from '../physics/mc189';
 import type { TickInput } from '../physics/types';
 import { PHYSICS_WORLD } from '../physics/world';
 import { CAMERA } from './camera';
-import { INPUT, setFlying } from './controls';
+import { INPUT, setFlying, settleJump } from './controls';
 import { flyAllowed, type Pose, publishRun, resetRun, restartRun, RUN, stepRun } from './parkour';
 
 const MAX_TICKS = 10;
@@ -23,7 +23,7 @@ function readInput(active: boolean) {
   TICK_INPUT.jump = active && INPUT.jump;
   TICK_INPUT.sneak = active && INPUT.sneak;
   TICK_INPUT.sprintKey = active && INPUT.sprint;
-  TICK_INPUT.yaw = CAMERA.yaw;
+  TICK_INPUT.yaw = CAMERA.yaw + (active ? INPUT.heading : 0);
 }
 
 function teleport(sim: Simulation, to: Pose) {
@@ -50,6 +50,7 @@ export function advanceSimulation(sim: Simulation, delta: number, active: boolea
   const entry = restart && restartRun(RUN);
   if (entry) teleport(sim, entry);
   for (let i = Math.min(due, MAX_TICKS); i > 0; i--) runTick(sim);
+  if (due > 0) settleJump();
   publishRun(RUN);
   setFlying(sim.player.flying);
 }

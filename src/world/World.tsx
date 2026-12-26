@@ -16,9 +16,11 @@ import { installMouseLook } from './player/camera';
 import { installControls, isBound } from './player/controls';
 import { BUILD_ENABLED } from './player/input';
 import Player from './player/Player';
+import { TOUCH } from './player/touch';
 import { usePointerLock } from './player/usePointerLock';
-import { LOW_END } from './quality';
+import { canvasDpr, LOW_END } from './quality';
 import VoxelMap from './render/VoxelMap';
+import AdaptiveResolution from './scene/AdaptiveResolution';
 import Atmosphere from './scene/Atmosphere';
 import Decorations from './scene/Decorations';
 import Effects, { type Composer } from './scene/Effects';
@@ -28,6 +30,7 @@ import { resetWarmup, Warmup } from './scene/warmup';
 import Hud from './ui/Hud';
 import PauseMenu from './ui/PauseMenu';
 import ResumeHint from './ui/ResumeHint';
+import TouchControls from './ui/TouchControls';
 
 function Mounted({ onChange }: { onChange: (mounted: boolean) => void }) {
   useLayoutEffect(() => {
@@ -47,14 +50,15 @@ export default function World() {
   });
   const [near, setNear] = useState<number | null>(null);
   const [activeProject, setActiveProject] = useState<number | null>(null);
-  const { canvasRef, locked, resumeHint, requestLock } = usePointerLock(activeProject, setActiveProject);
+  const { canvasRef, locked, resumeHint, requestLock, releaseLock } = usePointerLock(activeProject, setActiveProject);
   const [started, setStarted] = useState(false);
   const [respawns, setRespawns] = useState(0);
   if (locked && !started) setStarted(true);
   const [sun, setSun] = useState<Mesh | null>(null);
   const [composer, setComposer] = useState<Composer | null>(null);
+  const [scale, setScale] = useState(1);
   const [mounted, setMounted] = useState(false);
-  const { building, leaving, selected, pickBlock, leave } = useBuildMode(locked);
+  const { building, leaving, selected, pickBlock, leave } = useBuildMode(locked && !TOUCH);
   const onMapChange = useCallback(() => setVersions(mapVersions()), []);
   const highlightRef = useRef<LineSegments>(null);
   const setSunRef = useCallback((m: Mesh | null) => setSun(m), []);
@@ -62,11 +66,14 @@ export default function World() {
   useEffect(() => installControls(), []);
   useEffect(() => installMouseLook(), []);
 
+  const inspect = () => {
+    if (!locked || near === null || activeProject !== null) return;
+    setActiveProject(WORLD.machines[near].projectIndex);
+    releaseLock();
+  };
+
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    if (isBound('interact', e.code) && locked && near !== null && activeProject === null) {
-      setActiveProject(WORLD.machines[near].projectIndex);
-      document.exitPointerLock();
-    }
+    if (isBound('interact', e.code)) inspect();
   });
 
   useEffect(() => {
@@ -80,13 +87,14 @@ export default function World() {
       <Canvas
         ref={canvasRef}
         shadows="percentage"
-        dpr={LOW_END ? 1 : [1, 1.5]}
+        dpr={canvasDpr(scale)}
         gl={{ antialias: false, stencil: false, powerPreference: 'high-performance' }}
         camera={{ fov: 75, near: 0.1, far: 1000 }}
       >
         <Atmosphere versions={versions} onSun={setSunRef} />
         <BlockHighlight ref={highlightRef} />
         {sun && <Effects sun={sun} onComposer={setComposer} />}
+        {TOUCH && <AdaptiveResolution active={locked && activeProject === null} onScale={setScale} />}
         <Warmup composer={composer} mounted={mounted} />
 
         <Suspense fallback={null}>
@@ -106,6 +114,7 @@ export default function World() {
             onMapChange={onMapChange}
             onNearMachine={setNear}
             onPickBlock={pickBlock}
+            onInspect={inspect}
           />
           <Mounted onChange={setMounted} />
         </Suspense>
@@ -113,11 +122,14 @@ export default function World() {
 
       <LoadingOverlay />
 
+      {locked && TOUCH && <TouchControls onPause={releaseLock} />}
+
       {locked && (
         <Hud
           prompt={near !== null && activeProject === null ? personalProjects[WORLD.machines[near].projectIndex].title : null}
           buildMode={building}
           selected={selected}
+          onInspect={inspect}
         />
       )}
 

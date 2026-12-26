@@ -66,6 +66,32 @@ async function checkWorld(browser: Browser) {
   assert.deepEqual(problems, []);
 }
 
+async function checkTouch(browser: Browser) {
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${origin}world`);
+  await page.getByRole('progressbar').waitFor({ state: 'detached', timeout: LOAD_MS });
+  await page.getByRole('button', { name: 'Play' }).tap();
+
+  const touch = await context.newCDPSession(page);
+  const stick = page.getByTestId('stick');
+  await stick.waitFor();
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 90, y: 310 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 90, y: 200 }] });
+  await page.getByRole('button', { name: /^Inspect/ }).waitFor({ timeout: LOAD_MS });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+  await page.getByRole('button', { name: /^Inspect/ }).tap();
+  await page.getByRole('button', { name: 'Close' }).tap();
+  await page.getByRole('button', { name: 'Pause' }).tap();
+  await page.getByRole('button', { name: 'Resume' }).waitFor();
+
+  assert.deepEqual(errors, []);
+  await context.close();
+}
+
 async function checkCrash(browser: Browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.route('**/assets/World-*.js', (route) => route.abort());
@@ -81,7 +107,7 @@ const browser = await chromium.launch({
 });
 
 const results = await Promise.all(
-  [checkHome, checkWorld, checkCrash].map(async (check) => {
+  [checkHome, checkWorld, checkTouch, checkCrash].map(async (check) => {
     try {
       await check(browser);
       console.log(`PASS ${check.name}`);

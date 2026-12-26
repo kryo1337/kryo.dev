@@ -6,12 +6,11 @@ import { WORLD_URL } from '../src/world/worldgen/bake';
 import { LAYERS_URL } from '../src/world/render/layers';
 import WorldClient from '../src/world/WorldClient';
 
-const DESKTOP = '(min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none)';
 const IMAGE_PRELOADS = /^(?:<link rel="preload"[^>]*>)+/;
 const ROOT = '<div id="root"></div>';
 
 const worldData = [WORLD_URL, LAYERS_URL]
-  .map((url) => `<link rel="preload" as="fetch" crossorigin="anonymous" href="${url}" media="${DESKTOP}"/>`)
+  .map((url) => `<link rel="preload" as="fetch" crossorigin="anonymous" href="${url}"/>`)
   .join('');
 
 const PAGES: Record<string, { page: ReactNode; preloads: string }> = {

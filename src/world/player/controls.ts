@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { MathUtils } from 'three';
 import { Action, ACTIONS, getSettings } from './settings';
 
 export type InputState = {
@@ -9,6 +10,7 @@ export type InputState = {
   jump: boolean;
   sneak: boolean;
   sprint: boolean;
+  heading: number;
 };
 
 export const INPUT: InputState = {
@@ -19,38 +21,106 @@ export const INPUT: InputState = {
   jump: false,
   sneak: false,
   sprint: false,
+  heading: 0,
 };
 
 const held = new Set<Action>();
-const latchListeners = new Set<() => void>();
+const inputListeners = new Set<() => void>();
 let sprintLatch = false;
 let flying = false;
 let restartPressed = false;
+let jumpPressed = false;
+let tap: Tap | null = null;
+
+export type Tap = { x: number; y: number };
+
+type Stick = Pick<InputState, 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'heading'>;
+
+const IDLE_STICK: Stick = { forward: false, back: false, left: false, right: false, sprint: false, heading: 0 };
+const OCTANT = 45;
+
+let stick = IDLE_STICK;
 
 function setSprintLatch(value: boolean) {
   sprintLatch = value;
-  latchListeners.forEach((listener) => listener());
+  inputListeners.forEach((listener) => listener());
 }
 
 export function setFlying(value: boolean) {
   if (value === flying) return;
   flying = value;
-  latchListeners.forEach((listener) => listener());
+  inputListeners.forEach((listener) => listener());
 }
 
-function subscribeLatches(listener: () => void) {
-  latchListeners.add(listener);
+function subscribeInput(listener: () => void) {
+  inputListeners.add(listener);
   return () => {
-    latchListeners.delete(listener);
+    inputListeners.delete(listener);
   };
 }
 
 export function useSprintLatch() {
-  return useSyncExternalStore(subscribeLatches, () => sprintLatch, () => false);
+  return useSyncExternalStore(subscribeInput, () => sprintLatch, () => false);
 }
 
 export function useFlying() {
-  return useSyncExternalStore(subscribeLatches, () => flying, () => false);
+  return useSyncExternalStore(subscribeInput, () => flying, () => false);
+}
+
+export function useHeld(action: Action) {
+  return useSyncExternalStore(subscribeInput, () => held.has(action), () => false);
+}
+
+export function setHeld(action: Action, down: boolean) {
+  if (held.has(action) === down) return;
+  if (down) held.add(action);
+  else held.delete(action);
+  sync();
+}
+
+export function pressJump() {
+  jumpPressed = true;
+  setHeld('jump', true);
+}
+
+export function settleJump() {
+  if (!jumpPressed) return;
+  jumpPressed = false;
+  sync();
+}
+
+export function moveStick(x: number, y: number, sprint: boolean) {
+  const angle = MathUtils.radToDeg(Math.atan2(x, -y));
+  const octant = Math.round(angle / OCTANT);
+  const side = Math.abs(octant);
+  stick = {
+    forward: side < 2,
+    back: side > 2,
+    left: octant < 0 && side < 4,
+    right: octant > 0 && side < 4,
+    sprint: sprint && side < 2,
+    heading: angle - octant * OCTANT,
+  };
+  sync();
+}
+
+export function releaseStick() {
+  stick = IDLE_STICK;
+  sync();
+}
+
+export function pressRestart() {
+  restartPressed = true;
+}
+
+export function pressTap(at: Tap) {
+  tap = at;
+}
+
+export function takeTap() {
+  const at = tap;
+  tap = null;
+  return at;
 }
 
 export function takeRestart() {
@@ -73,17 +143,22 @@ function boundActions(code: string) {
 }
 
 function sync() {
-  INPUT.forward = held.has('forward');
-  INPUT.back = held.has('back');
-  INPUT.left = held.has('left');
-  INPUT.right = held.has('right');
-  INPUT.jump = held.has('jump');
+  INPUT.forward = held.has('forward') || stick.forward;
+  INPUT.back = held.has('back') || stick.back;
+  INPUT.left = held.has('left') || stick.left;
+  INPUT.right = held.has('right') || stick.right;
+  INPUT.jump = jumpPressed || held.has('jump');
   INPUT.sneak = held.has('sneak');
-  INPUT.sprint = getSettings().toggleSprint ? sprintLatch : held.has('sprint');
+  INPUT.sprint = stick.sprint || (getSettings().toggleSprint ? sprintLatch : held.has('sprint'));
+  INPUT.heading = stick.heading;
+  inputListeners.forEach((listener) => listener());
 }
 
-function clearInput() {
+export function clearInput() {
   held.clear();
+  stick = IDLE_STICK;
+  tap = null;
+  jumpPressed = false;
   sync();
 }
 

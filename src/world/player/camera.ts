@@ -40,6 +40,12 @@ export function applyCamera(camera: Camera) {
   camera.rotation.set(-MathUtils.degToRad(CAMERA.pitch), Math.PI - MathUtils.degToRad(CAMERA.yaw), 0);
 }
 
+export function turnCamera(x: number, y: number) {
+  const k = degPerCount(getSettings().sensitivity) / zoom;
+  CAMERA.yaw += x * k;
+  CAMERA.pitch = MathUtils.clamp(CAMERA.pitch + y * k, -90, 90);
+}
+
 function chromium() {
   const data = (navigator as Navigator & { userAgentData?: { brands: { brand: string }[] } }).userAgentData;
   return !!data?.brands.some(({ brand }) => brand.includes('Chromium'));
@@ -62,9 +68,7 @@ export function installMouseLook() {
     }
     const recent = performance.now() - lockChangeAt < 300;
     if (recent && (Math.abs(movementX) > 250 || Math.abs(movementY) > 250)) return;
-    const k = degPerCount(getSettings().sensitivity) / zoom;
-    CAMERA.yaw += movementX * k;
-    CAMERA.pitch = Math.min(90, Math.max(-90, CAMERA.pitch + movementY * k));
+    turnCamera(movementX, movementY);
   };
   const name = chromium() && 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'mousemove';
   document.addEventListener('pointerlockchange', onLockChange);
