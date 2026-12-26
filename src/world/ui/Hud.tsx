@@ -114,6 +114,10 @@ export default function Hud({
           <button
             type="button"
             onClick={onInspect}
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              onInspect();
+            }}
             className={`${TOOLTIP} pointer-events-auto touch-none px-4 py-3 font-tui text-[22px] leading-none text-white active:border-white`}
           >
             Inspect <span className="text-mauve">{prompt}</span>

@@ -66,14 +66,14 @@ export default function World() {
   useEffect(() => installControls(), []);
   useEffect(() => installMouseLook(), []);
 
-  const inspect = () => {
-    if (!locked || near === null || activeProject !== null) return;
-    setActiveProject(WORLD.machines[near].projectIndex);
+  const inspect = (machine: number | null) => {
+    if (!locked || machine === null || activeProject !== null) return;
+    setActiveProject(WORLD.machines[machine].projectIndex);
     releaseLock();
   };
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    if (isBound('interact', e.code)) inspect();
+    if (isBound('interact', e.code)) inspect(near);
   });
 
   useEffect(() => {
@@ -129,7 +129,7 @@ export default function World() {
           prompt={near !== null && activeProject === null ? personalProjects[WORLD.machines[near].projectIndex].title : null}
           buildMode={building}
           selected={selected}
-          onInspect={inspect}
+          onInspect={() => inspect(near)}
         />
       )}
 

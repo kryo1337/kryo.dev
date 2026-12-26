@@ -78,12 +78,16 @@ async function checkTouch(browser: Browser) {
   const touch = await context.newCDPSession(page);
   const stick = page.getByTestId('stick');
   await stick.waitFor();
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 90, y: 310 }] });
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 90, y: 200 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 90, y: 310, id: 0 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 90, y: 200, id: 0 }] });
   await page.getByRole('button', { name: /^Inspect/ }).waitFor({ timeout: LOAD_MS });
+  const inspect = (await page.getByRole('button', { name: /^Inspect/ }).boundingBox())!;
+  const held = { x: 90, y: 200, id: 0 };
+  const tapped = { x: inspect.x + 10, y: inspect.y + 10, id: 1 };
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [held, tapped] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [tapped] });
+  await page.getByRole('dialog').waitFor();
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-
-  await page.getByRole('button', { name: /^Inspect/ }).tap();
   await page.getByRole('button', { name: 'Close' }).tap();
   await page.getByRole('button', { name: 'Pause' }).tap();
   await page.getByRole('button', { name: 'Resume' }).waitFor();
