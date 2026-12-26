@@ -66,6 +66,14 @@ async function checkWorld(browser: Browser) {
   assert.deepEqual(problems, []);
 }
 
+async function checkCrash(browser: Browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.route('**/assets/World-*.js', (route) => route.abort());
+  await page.goto(`${origin}world`);
+  await page.getByRole('button', { name: 'Reload' }).waitFor();
+  await page.close();
+}
+
 const executablePath = process.env.CHROME_PATH;
 const browser = await chromium.launch({
   ...(executablePath ? { executablePath } : { channel: 'chrome' }),
@@ -73,7 +81,7 @@ const browser = await chromium.launch({
 });
 
 const results = await Promise.all(
-  [checkHome, checkWorld].map(async (check) => {
+  [checkHome, checkWorld, checkCrash].map(async (check) => {
     try {
       await check(browser);
       console.log(`PASS ${check.name}`);
