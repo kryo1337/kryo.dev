@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useMemo } from 'react';
 import { BoxGeometry, InstancedMesh, Matrix4, ShaderMaterial } from 'three';
 import { hash2, valueNoise } from '../map';

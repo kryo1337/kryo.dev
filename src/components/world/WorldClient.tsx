@@ -1,21 +1,13 @@
-'use client';
-
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import dynamic from 'next/dynamic';
+import { lazy, Suspense, useSyncExternalStore } from 'react';
 import WorldLoader from './WorldLoader';
 import Panel from './ui/Panel';
 import { LinkButton } from './ui/Button';
 import { tiledBackground } from './ui/styles';
 
-const BOOT_STAGE = 'Loading game files';
-
-const World = dynamic(() => import('./World'), {
-  ssr: false,
-  loading: () => <WorldLoader stage={BOOT_STAGE} progress={0} />,
-});
+const World = lazy(() => import('./World'));
+const BOOT_SCREEN = <WorldLoader stage="Loading game files" progress={0} />;
 
 const BACKGROUND = tiledBackground('dirt', 0.74);
-const DESKTOP = '(min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none)';
 
 let mediaQuery: MediaQueryList | null = null;
 const getMediaQuery = () => (mediaQuery ??= window.matchMedia('(pointer: coarse), (max-width: 767px)'));
@@ -26,7 +18,7 @@ const subscribe = (onChange: () => void) => {
   return () => query.removeEventListener('change', onChange);
 };
 
-function View() {
+export default function WorldClient() {
   const isMobile = useSyncExternalStore<boolean | null>(
     subscribe,
     () => getMediaQuery().matches,
@@ -34,7 +26,7 @@ function View() {
   );
 
   if (isMobile === null) {
-    return <WorldLoader stage={BOOT_STAGE} progress={0} />;
+    return BOOT_SCREEN;
   }
 
   if (isMobile) {
@@ -57,23 +49,9 @@ function View() {
     );
   }
 
-  return <World />;
-}
-
-let visited = false;
-
-export default function WorldClient({ preloads }: { preloads: string[] }) {
-  const [urls] = useState(() => (visited ? [] : preloads));
-  useEffect(() => {
-    visited = true;
-  }, []);
-
   return (
-    <>
-      {urls.map((url) => (
-        <link key={url} rel="preload" as="fetch" crossOrigin="anonymous" href={url} media={DESKTOP} />
-      ))}
-      <View />
-    </>
+    <Suspense fallback={BOOT_SCREEN}>
+      <World />
+    </Suspense>
   );
 }

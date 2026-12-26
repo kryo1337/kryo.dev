@@ -1,5 +1,3 @@
-'use client';
-
 import { use, useEffect, useMemo } from 'react';
 import {
   BufferGeometry,

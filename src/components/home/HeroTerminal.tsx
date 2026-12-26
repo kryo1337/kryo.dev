@@ -1,6 +1,3 @@
-"use client";
-
-import Image from "next/image";
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 const KEY_MS = [30, 52, 25, 42, 65, 28, 38, 22, 55, 32];
@@ -179,7 +176,7 @@ function Fastfetch() {
         line={0}
         className="shrink-0 border-2 border-black shadow-[0_0_0_2px_#3b3b4a] max-md:float-left max-md:mt-0.5 max-md:mr-4 max-md:ml-0.5"
       >
-        <Image src="/images/kryo.webp" alt="" width={256} height={256} loading="eager" className="block max-md:size-20" />
+        <img src="/images/kryo.webp" alt="" width={256} height={256} decoding="async" className="block max-md:size-20" />
       </Line>
       <div>
         <Line command="fastfetch" line={0} className="text-foreground">

@@ -1,5 +1,3 @@
-'use client';
-
 import { use, useEffect, useMemo } from 'react';
 import { BoxGeometry, DataArrayTexture, Float32BufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { loadWorld } from './load';

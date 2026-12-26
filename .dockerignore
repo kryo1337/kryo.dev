@@ -1,6 +1,5 @@
 .git
-.next
-out
+dist
 node_modules
 .env
 .env*

@@ -1,12 +1,32 @@
+@import "@fontsource/press-start-2p/latin-400.css";
+@import "@fontsource/vt323/latin-400.css";
 @import "tailwindcss";
-@plugin "@tailwindcss/typography";
-@plugin "tailwindcss-animate";
+
+@font-face {
+  font-family: "Press Start 2P Fallback";
+  src: local(Arial);
+  ascent-override: 44.58%;
+  descent-override: 0%;
+  line-gap-override: 0%;
+  size-adjust: 224.32%;
+}
+
+@font-face {
+  font-family: "VT323 Fallback";
+  src: local(Arial);
+  ascent-override: 89.16%;
+  descent-override: 22.29%;
+  line-gap-override: 0%;
+  size-adjust: 89.73%;
+}
 
 html {
   scrollbar-gutter: stable;
 }
 
  :root {
+   --font-minecraft: "Press Start 2P", "Press Start 2P Fallback";
+   --font-tui: "VT323", "VT323 Fallback";
    --background: #111214;
    --bg-elevated: #181a1d;
    --bg-elevated-2: #1f2226;

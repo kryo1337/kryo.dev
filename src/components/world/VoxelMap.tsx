@@ -1,5 +1,3 @@
-'use client';
-
 import { use, useEffect, useLayoutEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BufferAttribute, BufferGeometry, Material } from 'three';

@@ -1,15 +1,11 @@
-'use client';
-
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
-import Image from 'next/image';
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Project } from '@/lib/data';
 import Panel from './ui/Panel';
 import { Button, LinkButton } from './ui/Button';
 import { statusLabels } from './ui/status';
 import { screenImage } from './screens';
 
-const ImageLightbox = dynamic(() => import('@/components/ImageLightbox'), { ssr: false });
+const ImageLightbox = lazy(() => import('@/components/ImageLightbox'));
 
 export default function ProjectPanel({
   project,
@@ -92,13 +88,7 @@ export default function ProjectPanel({
               aria-label={`Enlarge ${project.title} screenshot`}
               className="relative block aspect-[16/9] w-full cursor-zoom-in self-start border-2 border-black bg-black shadow-[0_0_0_2px_#4a4a56] transition hover:brightness-110 focus-visible:border-white focus-visible:outline-2 focus-visible:outline-white"
             >
-              <Image
-                src={screen}
-                alt=""
-                fill
-                sizes="(max-width: 1024px) 90vw, 800px"
-                className="object-contain"
-              />
+              <img decoding="async" src={screen} alt="" className="absolute inset-0 h-full w-full object-contain" />
             </button>
             <div className="flex min-w-0 flex-col gap-4">
               <p className="font-tui text-[22px] leading-none text-muted">{project.tagline}</p>
@@ -117,10 +107,12 @@ export default function ProjectPanel({
           </Panel>
         </div>
       </div>
-      <ImageLightbox
-        image={zoomed ? { src: project.image, alt: project.title, placeholder: screen } : null}
-        onClose={() => setZoomed(false)}
-      />
+      <Suspense>
+        <ImageLightbox
+          image={zoomed ? { src: project.image, alt: project.title, placeholder: screen } : null}
+          onClose={() => setZoomed(false)}
+        />
+      </Suspense>
     </>
   );
 }

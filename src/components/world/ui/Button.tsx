@@ -1,5 +1,4 @@
 import { ButtonHTMLAttributes, ReactNode } from 'react';
-import Link from 'next/link';
 
 type Size = 'lg' | 'md';
 
@@ -84,8 +83,8 @@ export function LinkButton({
     );
   }
   return (
-    <Link href={href} className={cls}>
+    <a href={href} className={cls}>
       {children}
-    </Link>
+    </a>
   );
 }
