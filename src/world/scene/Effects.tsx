@@ -34,7 +34,7 @@ const Effects = memo(function Effects({ sun, onComposer }: { sun: Mesh; onCompos
     );
   }
   return (
-    <EffectComposer ref={onComposer} enabled={false} multisampling={4}>
+    <EffectComposer ref={onComposer} enabled={false} autoClear={false} multisampling={4}>
       <GodRays
         sun={sun}
         blendFunction={ADD}
