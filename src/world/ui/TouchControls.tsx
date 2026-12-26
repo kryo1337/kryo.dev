@@ -29,6 +29,7 @@ function useLookDrag() {
   const looks = useRef(new Map<number, Look>());
 
   const start = (e: PointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
     looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp, dragged: false });
   };
 
@@ -136,6 +137,7 @@ function Joystick() {
       onPointerDown={(e) => {
         if (pointer.current !== null) return;
         pointer.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
         const rest = base.current!.getBoundingClientRect();
         center.current = { x: e.clientX, y: e.clientY };
         base.current!.style.translate = `${e.clientX - rest.left - rest.width / 2}px ${e.clientY - rest.top - rest.height / 2}px`;

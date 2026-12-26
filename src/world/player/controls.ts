@@ -91,14 +91,14 @@ export function settleJump() {
 
 export function moveStick(x: number, y: number, sprint: boolean) {
   const angle = MathUtils.radToDeg(Math.atan2(x, -y));
-  const octant = Math.round(angle / OCTANT);
+  const octant = sprint ? 0 : Math.round(angle / OCTANT);
   const side = Math.abs(octant);
   stick = {
     forward: side < 2,
     back: side > 2,
     left: octant < 0 && side < 4,
     right: octant > 0 && side < 4,
-    sprint: sprint && side < 2,
+    sprint,
     heading: angle - octant * OCTANT,
   };
   sync();

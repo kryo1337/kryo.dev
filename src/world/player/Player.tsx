@@ -20,10 +20,9 @@ const UNDERWATER_FOV = 60 / 70;
 
 type PlayerState = Simulation['player'];
 
-function nearestMachine({ x, y, z }: PlayerState): number | null {
-  if (Math.abs(y - MACHINE_Y) >= INTERACT_RANGE) return null;
+function nearestMachine(x: number, z: number, range: number): number | null {
   let closest: number | null = null;
-  let closestDist = INTERACT_RANGE;
+  let closestDist = range;
   WORLD.machines.forEach((m, i) => {
     const dx = m.x + 0.5 - x;
     const dz = m.z + 0.5 - z;
@@ -34,6 +33,10 @@ function nearestMachine({ x, y, z }: PlayerState): number | null {
     }
   });
   return closest;
+}
+
+function machineInReach({ x, y, z }: PlayerState): number | null {
+  return Math.abs(y - MACHINE_Y) < INTERACT_RANGE ? nearestMachine(x, z, INTERACT_RANGE) : null;
 }
 
 function bobCamera(camera: Camera, player: PlayerState, alpha: number) {
@@ -71,7 +74,7 @@ export default function Player({
   onMapChange: () => void;
   onNearMachine: (index: number | null) => void;
   onPickBlock: (id: BlockId) => void;
-  onInspect: () => void;
+  onInspect: (machine: number) => void;
 }) {
   const simulation = useRef(createSimulation());
   const nearIndex = useRef<number | null>(null);
@@ -105,7 +108,7 @@ export default function Player({
 
     updateEditing(camera, active);
 
-    const near = nearestMachine(player);
+    const near = machineInReach(player);
     if (near !== nearIndex.current) {
       nearIndex.current = near;
       onNearMachine(near);
@@ -115,7 +118,9 @@ export default function Player({
     if (tap && active) {
       camera.updateMatrixWorld();
       tapDir.current.set(tap.x, tap.y, 0.5).unproject(camera).sub(camera.position).normalize();
-      if (raycastVoxel(camera.position, tapDir.current, TAP_REACH)?.machine) onInspect();
+      const target = raycastVoxel(camera.position, tapDir.current, TAP_REACH);
+      const machine = target?.machine ? nearestMachine(target.hit[0] + 0.5, target.hit[2] + 0.5, INTERACT_RANGE) : null;
+      if (machine !== null) onInspect(machine);
     }
 
     if (getSettings().viewBobbing) bobCamera(camera, player, alpha);
