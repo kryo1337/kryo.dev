@@ -28,7 +28,7 @@ function Notice({ title, text, children }: { title: string; text: string; childr
         <div className="space-y-5">
           <p className="font-tui text-[22px] leading-snug text-[#d8d8e0]">{text}</p>
           {children}
-          <LinkButton href="/" className="w-full">
+          <LinkButton href="/" className="w-full max-[380px]:text-[12px]">
             Back to kryo.dev
           </LinkButton>
         </div>
