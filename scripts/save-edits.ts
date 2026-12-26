@@ -3,22 +3,24 @@ import type { IncomingMessage } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { normalizePath, type Plugin } from 'vite';
 import { SAVE_URL } from '../src/world/build/saving';
-import { CODES, voxelIndex } from '../src/world/map';
 import type { WorldEditRow } from '../src/world/worldgen/edits';
 
 const FILE = normalizePath(fileURLToPath(new URL('../src/world/worldgen/world-edits.json', import.meta.url)));
+const BLOCKS = '/src/world/map/index.ts';
 const FILE_END = '\n]\n';
 
-function isRow(row: unknown): row is WorldEditRow {
+type Blocks = typeof import('../src/world/map');
+
+function isRow(row: unknown, { CODES, voxelIndex }: Blocks): row is WorldEditRow {
   if (!Array.isArray(row) || row.length !== 4) return false;
   const [x, y, z, id] = row;
-  return [x, y, z].every(Number.isInteger) && voxelIndex(x, y, z) >= 0 && (id === null || Object.hasOwn(CODES, id));
+  return [x, y, z].every(Number.isInteger) && voxelIndex(x, y, z) >= 0 && (id === null || (typeof id === 'string' && Object.hasOwn(CODES, id)));
 }
 
-function parseRows(body: string): WorldEditRow[] {
+function parseRows(body: string, blocks: Blocks): WorldEditRow[] {
   const rows: unknown = JSON.parse(body);
   if (!Array.isArray(rows) || rows.length === 0) throw new Error('Expected a list of rows');
-  const bad = rows.find((row) => !isRow(row));
+  const bad = rows.find((row) => !isRow(row, blocks));
   if (bad !== undefined) throw new Error(`Not a valid row: ${JSON.stringify(bad)}`);
   return rows;
 }
@@ -47,7 +49,9 @@ export function saveEdits(): Plugin {
           return;
         }
         try {
-          appendRows(parseRows(await readBody(request)));
+          const body = await readBody(request);
+          const blocks = (await server.ssrLoadModule(BLOCKS)) as Blocks;
+          appendRows(parseRows(body, blocks));
           response.writeHead(204).end();
         } catch (error) {
           response.writeHead(400).end((error as Error).message);
