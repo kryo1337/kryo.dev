@@ -3,7 +3,7 @@ const map = await import(W + '/map/index.ts');
 const core = await import(W + '/physics/mc189.ts');
 const { PHYSICS_WORLD } = await import(W + '/physics/world.ts');
 const parkour = await import(W + '/player/parkour.ts');
-const { buildWorld } = await import(W + '/worldgen/arena.ts');
+const { buildWorld } = await import(W + '/worldgen/arena/index.ts');
 map.fillWorld(buildWorld());
 const { SPAWN, blockAt, placeBlock, removeBlock, isMachineCell } = map;
 

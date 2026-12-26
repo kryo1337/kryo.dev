@@ -2,8 +2,9 @@ import { BlockId, CODES } from '../map/blocks';
 import { DecorSpot, decorSupportY, PlantKind } from '../map/layout';
 import { setVoxel, SIZE_Y, voxelCode, voxelIndex, Voxels, Y0 } from '../map/voxels';
 import { fillWorld, finishWorld, indexWorld, voxelCoords, WORLD } from '../map/world-data';
-import { WORLD_EDITS, WorldEditRow } from './world-edits';
-import { buildWorld, meadowAt, plantAt, ROWS_BEFORE_MEADOW, ROWS_PLANTED } from './arena';
+import { buildWorld } from './arena';
+import { ROWS_BEFORE_MEADOW, ROWS_PLANTED, WORLD_EDITS, type WorldEditRow } from './edits';
+import { meadowAt, plantAt } from './plants';
 import { PLANTS, terrainSteps, TerrainStep } from './terrain';
 
 export function applyWorldEdits(voxels: Voxels, rows: readonly WorldEditRow[]) {
