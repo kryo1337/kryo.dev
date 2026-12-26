@@ -2,6 +2,7 @@ import { Dispatch, SetStateAction, useCallback, useEffect, useEffectEvent, useRe
 import { EDITS } from '../map';
 import { BUILD_ENABLED } from './input';
 import { getSettings } from './settings';
+import { TOUCH } from './touch';
 
 type KeyboardLock = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
 
@@ -14,6 +15,14 @@ function enterFullscreen() {
   keyboard()?.lock?.([...codes]).catch(() => {});
 }
 
+function enterLandscape() {
+  const orientation = screen.orientation as ScreenOrientation & { lock?: (type: string) => Promise<void> };
+  document.documentElement
+    .requestFullscreen?.()
+    .then(() => orientation.lock?.('landscape'))
+    .catch(() => {});
+}
+
 export function usePointerLock(activeProject: number | null, setActiveProject: Dispatch<SetStateAction<number | null>>) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [locked, setLocked] = useState(false);
@@ -22,6 +31,12 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
   const plainLock = useRef(false);
 
   const requestLock = useCallback(() => {
+    if (TOUCH) {
+      setLocked(true);
+      setActiveProject(null);
+      if (getSettings().fullscreenOnPlay && !document.fullscreenElement) enterLandscape();
+      return;
+    }
     const el = canvasRef.current;
     if (!el || document.pointerLockElement === el) return;
     const fullscreen = () => {
@@ -62,6 +77,27 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
       }
       setResumeHint(true);
     });
+  }, [setActiveProject]);
+
+  const releaseLock = useCallback(() => {
+    if (TOUCH) setLocked(false);
+    else document.exitPointerLock();
+  }, []);
+
+  useEffect(() => {
+    if (!TOUCH) return;
+    const onHide = () => {
+      if (document.hidden) setLocked(false);
+    };
+    const onFullscreen = () => {
+      if (!document.fullscreenElement) setLocked(false);
+    };
+    document.addEventListener('visibilitychange', onHide);
+    document.addEventListener('fullscreenchange', onFullscreen);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      document.removeEventListener('fullscreenchange', onFullscreen);
+    };
   }, []);
 
   const onLockChange = useEffectEvent(() => {
@@ -142,5 +178,5 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
     };
   }, []);
 
-  return { canvasRef, locked, resumeHint, requestLock };
+  return { canvasRef, locked, resumeHint, requestLock, releaseLock };
 }

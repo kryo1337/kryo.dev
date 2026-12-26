@@ -2,6 +2,7 @@ import { CSSProperties } from 'react';
 import { BLOCK_DEFS, BlockId, isSlab, isStair, WALL_POST_IDS } from '../map';
 import { PALETTE } from '../build/palette';
 import { useFlying, useSprintLatch } from '../player/controls';
+import { TOUCH } from '../player/touch';
 import { keyLabel, useSettings } from '../player/settings';
 import KeyCap from './KeyCap';
 import ParkourTimer from './ParkourTimer';
@@ -88,25 +89,38 @@ export default function Hud({
   prompt,
   buildMode,
   selected,
+  onInspect,
 }: {
   prompt: string | null;
   buildMode: boolean;
   selected: number;
+  onInspect: () => void;
 }) {
   const { binds, toggleSprint } = useSettings();
   const sprintLatched = useSprintLatch();
   const flying = useFlying();
   return (
     <>
-      <Crosshair />
+      {!TOUCH && <Crosshair />}
       <ParkourTimer />
-      <div className="absolute left-3 top-3 z-20 flex flex-col items-start gap-1 pointer-events-none">
+      <div className="absolute left-[calc(0.75rem+env(safe-area-inset-left))] top-3 z-20 flex flex-col items-start gap-1 pointer-events-none">
         {toggleSprint && sprintLatched && (
           <div className={`${TOOLTIP} px-2 pb-1 pt-0.5 font-tui text-[20px] leading-none text-white/90`}>[toggled sprint]</div>
         )}
         {flying && <div className={`${TOOLTIP} px-2 pb-1 pt-0.5 font-tui text-[20px] leading-none text-white/90`}>[fly]</div>}
       </div>
-      {prompt !== null && (
+      {prompt !== null && TOUCH && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-6 z-20 flex justify-center portrait:bottom-52">
+          <button
+            type="button"
+            onClick={onInspect}
+            className={`${TOOLTIP} pointer-events-auto touch-none px-4 py-3 font-tui text-[22px] leading-none text-white active:border-white`}
+          >
+            Inspect <span className="text-mauve">{prompt}</span>
+          </button>
+        </div>
+      )}
+      {prompt !== null && !TOUCH && (
         <div
           className={`absolute inset-x-0 z-20 flex justify-center pointer-events-none ${buildMode ? 'bottom-44' : 'bottom-24'}`}
         >

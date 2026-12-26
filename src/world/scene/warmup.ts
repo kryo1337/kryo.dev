@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { RootState, useFrame } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { RootState, useFrame, useThree } from '@react-three/fiber';
 import { Camera, DirectionalLight, Material, Mesh, Object3D, Scene, Texture, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { Composer, drawFrame } from './Effects';
 import { createStandIns, StandIns } from './standIns';
@@ -49,6 +49,7 @@ const SLICE_MS = 8;
 const PROGRAMS_PER_BATCH = 3;
 const LINK_SHARE = 0.5;
 const UPLOAD_SHARE = 0.2;
+const PRODUCTION = process.env.NODE_ENV === 'production';
 
 interface Program {
   isReady(): boolean;
@@ -209,7 +210,20 @@ function advanceWarmup(steps: Steps, draw: () => void): boolean {
   }
 }
 
+function useContextLoss() {
+  const canvas = useThree((state) => state.gl.domElement);
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    if (!PRODUCTION) return;
+    const onLost = () => setLost(true);
+    canvas.addEventListener('webglcontextlost', onLost);
+    return () => canvas.removeEventListener('webglcontextlost', onLost);
+  }, [canvas]);
+  if (lost) throw new Error('The WebGL context was lost');
+}
+
 export function Warmup({ composer, mounted }: Inputs) {
+  useContextLoss();
   const inputs = useRef<Inputs>({ composer, mounted });
   const steps = useRef<Steps | null>(null);
   const standIns = useRef<StandIns | null>(null);
