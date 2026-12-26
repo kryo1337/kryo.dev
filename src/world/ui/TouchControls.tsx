@@ -164,7 +164,7 @@ function Joystick() {
 
 function Corner({ className, children }: { className: string; children: ReactNode }) {
   return (
-    <div className={`absolute right-[calc(1rem+env(safe-area-inset-right))] flex ${className}`}>
+    <div className={`absolute right-[max(1.5rem,calc(1rem+env(safe-area-inset-right)))] flex ${className}`}>
       {children}
     </div>
   );
@@ -204,7 +204,7 @@ export default function TouchControls({ onPause }: { onPause: () => void }) {
         onPointerCancel={look.end}
       />
       <Joystick />
-      <Corner className="top-[calc(0.75rem+env(safe-area-inset-top))] gap-2 portrait:flex-col-reverse">
+      <Corner className="top-[max(1.5rem,calc(0.75rem+env(safe-area-inset-top)))] gap-2 portrait:flex-col-reverse">
         {running && <TouchButton label="Restart parkour" icon="restart" className="size-11" onDown={pressRestart} />}
         <TouchButton
           label="Zoom"

@@ -9,6 +9,9 @@ import ParkourTimer from './ParkourTimer';
 import { TOOLTIP } from '@/ui/styles';
 
 const HOTBAR_RADIUS = 4;
+const STATUS_CORNER = TOUCH
+  ? 'left-[max(1.5rem,calc(0.75rem+env(safe-area-inset-left)))] top-[max(1.5rem,calc(0.75rem+env(safe-area-inset-top)))]'
+  : 'left-3 top-3';
 
 const BUILD_KEYS: [string, string][] = [
   ['Scroll', 'block'],
@@ -103,7 +106,7 @@ export default function Hud({
     <>
       {!TOUCH && <Crosshair />}
       <ParkourTimer />
-      <div className="absolute left-[calc(0.75rem+env(safe-area-inset-left))] top-3 z-20 flex flex-col items-start gap-1 pointer-events-none">
+      <div className={`${STATUS_CORNER} absolute z-20 flex flex-col items-start gap-1 pointer-events-none`}>
         {toggleSprint && sprintLatched && (
           <div className={`${TOOLTIP} px-2 pb-1 pt-0.5 font-tui text-[20px] leading-none text-white/90`}>[toggled sprint]</div>
         )}
