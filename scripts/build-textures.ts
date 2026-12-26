@@ -1,11 +1,9 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createJiti } from 'jiti';
 import sharp from 'sharp';
+import { LAYER_SIZE, LAYERS, LAYERS_FILE } from '../src/components/world/render/layers';
 
-const jiti = createJiti(import.meta.url, { interopDefault: false });
-const { LAYERS, LAYERS_FILE, LAYER_SIZE } = await jiti.import('../src/components/world/render/layers.ts');
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
 
 const layers = await Promise.all(

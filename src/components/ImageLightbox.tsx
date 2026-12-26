@@ -1,7 +1,4 @@
-'use client';
-
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 
 export default function ImageLightbox({
@@ -52,15 +49,14 @@ export default function ImageLightbox({
             className="mc-map-frame relative box-content aspect-[16/9] w-[calc(min(95vw,90vh*16/9)-40px)] cursor-zoom-out bg-black md:w-[calc(min(90vw,90vh*16/9)-80px)]"
           >
             {image.placeholder && (
-              <Image src={image.placeholder} alt="" fill sizes="90vw" className="object-contain [image-rendering:auto]" />
+              <img decoding="async" src={image.placeholder} alt="" className="absolute inset-0 h-full w-full object-contain [image-rendering:auto]" />
             )}
-            <Image
+            <img
+              decoding="async"
               src={image.src}
               alt={image.alt}
-              fill
-              sizes="90vw"
               onLoad={image.placeholder ? () => setLoadedSrc(image.src) : undefined}
-              className={`object-contain [image-rendering:auto]${image.placeholder && loadedSrc !== image.src ? ' opacity-0' : ''}`}
+              className={`absolute inset-0 h-full w-full object-contain text-transparent [image-rendering:auto]${image.placeholder && loadedSrc !== image.src ? ' opacity-0' : ''}`}
             />
           </motion.div>
         </motion.div>

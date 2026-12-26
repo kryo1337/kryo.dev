@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import ImageLightbox from "@/components/ImageLightbox";
 import Hero from "@/components/home/Hero";

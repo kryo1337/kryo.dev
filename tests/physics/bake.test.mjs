@@ -1,11 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
-import { createJiti } from 'jiti';
-const jiti = createJiti(import.meta.url, { interopDefault: false });
 const W = new URL('../../src/components/world', import.meta.url).pathname;
-const { WORLD } = await jiti.import(W + '/map.ts');
-const { generateWorld } = await jiti.import(W + '/generate.ts');
-const { decodeWorld, encodeWorld } = await jiti.import(W + '/bake.ts');
+const { WORLD } = await import(W + '/map.ts');
+const { generateWorld } = await import(W + '/generate.ts');
+const { decodeWorld, encodeWorld } = await import(W + '/bake.ts');
 
 let pass = 0, fail = 0;
 const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };

@@ -1,7 +1,4 @@
-"use client";
-
 import { KeyboardEvent, useRef, useState } from "react";
-import Image from "next/image";
 import { Button, LinkButton } from "@/components/world/ui/Button";
 import { statusLabels } from "@/components/world/ui/status";
 import { Project } from "@/lib/data";
@@ -149,7 +146,7 @@ export default function ProjectBrowser({
                   <span
                     className={`relative block h-[41px] w-18 self-start overflow-hidden border bg-black min-[380px]:h-[45px] min-[380px]:w-20 md:h-[72px] md:w-32 md:self-center ${on ? "border-mauve" : "border-border-subtle"}`}
                   >
-                    <Image src={thumb(project.image)} alt="" fill sizes="128px" className="object-cover" />
+                    <img loading="lazy" decoding="async" src={thumb(project.image)} alt="" className="absolute inset-0 h-full w-full object-cover" />
                   </span>
                   <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2 md:contents">
                     <span className="contents min-w-0 md:flex md:flex-col md:gap-1">
@@ -195,14 +192,12 @@ export default function ProjectBrowser({
           style={{ backgroundImage: `url(${thumb(current.image)})` }}
           className="relative block aspect-video w-full cursor-zoom-in border-b border-border-subtle bg-black bg-contain bg-center bg-no-repeat transition hover:brightness-110 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-foreground"
         >
-          <Image
+          <img
             key={current.image}
             src={current.image}
             alt={`${current.title} screenshot`}
-            fill
-            sizes="(max-width: 1023px) 100vw, 500px"
-            loading="eager"
-            className="object-contain"
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-contain text-transparent"
           />
         </button>
         <div className="flex flex-col gap-4 p-4 md:p-6">

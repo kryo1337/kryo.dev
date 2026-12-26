@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BackSide, Color, Mesh, Quaternion, ShaderMaterial, SphereGeometry, Vector3 } from 'three';

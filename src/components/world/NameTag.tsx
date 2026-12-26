@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useMemo } from 'react';
 import { CanvasTexture, Color, NearestFilter, SRGBColorSpace } from 'three';
 import { usePixelFont } from './pixelFont';

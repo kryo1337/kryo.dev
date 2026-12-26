@@ -1,12 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import { createJiti } from 'jiti';
-const jiti = createJiti(import.meta.url, { interopDefault: false });
-const W = fileURLToPath(new URL('../src/components/world', import.meta.url));
+import { encodeWorld } from '../src/components/world/bake';
+import { generateWorld } from '../src/components/world/generate';
+import { WORLD } from '../src/components/world/map';
+
 const OUT = new URL('../public/world/', import.meta.url);
-const { WORLD } = await jiti.import(W + '/map.ts');
-const { generateWorld } = await jiti.import(W + '/generate.ts');
-const { encodeWorld } = await jiti.import(W + '/bake.ts');
 
 const start = performance.now();
 for (const steps = generateWorld(); !steps.next().done; );

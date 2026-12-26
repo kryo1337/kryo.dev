@@ -1,13 +1,11 @@
 import { createHash } from 'node:crypto';
-import { createJiti } from 'jiti';
-const jiti = createJiti(import.meta.url, { interopDefault: false });
 const W = new URL('../../src/components/world', import.meta.url).pathname;
-const map = { ...(await jiti.import(W + '/map.ts')), ...(await jiti.import(W + '/worldgen.ts')), ...(await jiti.import(W + '/generate.ts')) };
-const terrain = await jiti.import(W + '/worldgen-terrain.ts');
-const { WORLD_EDITS } = await jiti.import(W + '/world-edits.ts');
-const { editExport } = await jiti.import(W + '/build.ts');
-const { FRONTIER } = await jiti.import(W + '/ui/chunks.ts');
-const { settleFluids } = await jiti.import(W + '/fluids.ts');
+const map = { ...(await import(W + '/map.ts')), ...(await import(W + '/worldgen.ts')), ...(await import(W + '/generate.ts')) };
+const terrain = await import(W + '/worldgen-terrain.ts');
+const { WORLD_EDITS } = await import(W + '/world-edits.ts');
+const { editExport } = await import(W + '/build.ts');
+const { FRONTIER } = await import(W + '/ui/chunks.ts');
+const { settleFluids } = await import(W + '/fluids.ts');
 const { WORLD, EDITS, CODES, SIZE_Y, Y0, X0, Z0, buildWorld, generateWorld, applyWorldEdits, placeBlock, removeBlock, resetWorld, visibleDecor, mapVersions, decorSupportY, PLAYER_STATE, SEA_LEVEL } = map;
 const { SURFACE, LIQUID, PLANTS, OPEN_SEA, ROW_ORDER, LAVA_SOURCE, terrainSteps } = terrain;
 

@@ -1,5 +1,3 @@
-import Image from "next/image";
-import Link from "next/link";
 import { buttonClass } from "@/components/world/ui/Button";
 import { TOOLTIP } from "@/components/world/ui/styles";
 import { TerminalCommand, TerminalOutput, useTerminal } from "@/components/home/HeroTerminal";
@@ -9,14 +7,12 @@ export default function Hero({ onContact }: { onContact: () => void }) {
 
   return (
     <header className="relative isolate overflow-hidden border-b border-border-subtle">
-      <Image
+      <img
         src="/images/background.jpg"
         alt=""
-        fill
-        sizes="100vw"
-        className="-z-20 -scale-x-100 object-cover object-[50%_40%]"
-        priority
-        quality={75}
+        fetchPriority="high"
+        decoding="async"
+        className="absolute inset-0 -z-20 h-full w-full -scale-x-100 object-cover object-[50%_40%]"
       />
       <div aria-hidden="true" className="hero-overlay absolute inset-0 -z-10" />
       <div className="mx-auto max-w-[1600px] px-4 md:px-8">
@@ -46,12 +42,14 @@ export default function Hero({ onContact }: { onContact: () => void }) {
           <div className="lg:col-span-8">
             <TerminalOutput {...terminal} />
           </div>
-          <Link
+          <a
             href="/world"
             aria-describedby="enter-world-tip"
             className="group relative hidden aspect-video border-2 border-black shadow-[0_0_0_2px_#3b3b4a] outline-none hover:shadow-[0_0_0_2px_#fff] focus-visible:shadow-[0_0_0_2px_#fff] max-lg:mx-auto max-lg:mt-8 max-lg:w-full max-lg:max-w-md md:block lg:col-span-4 lg:aspect-auto lg:self-stretch"
           >
-            <Image
+            <img
+              loading="lazy"
+              decoding="async"
               src="/images/world-sunset.webp"
               alt="The plaza in kryo's world: project machines, a fountain and a waterfall under a sunset sky"
               width={1280}
@@ -70,7 +68,7 @@ export default function Hero({ onContact }: { onContact: () => void }) {
               <span aria-hidden="true" className="glint glint-strong" />
               Enter world
             </span>
-          </Link>
+          </a>
         </div>
       </div>
     </header>

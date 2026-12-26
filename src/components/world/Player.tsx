@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MathUtils, Object3D, PerspectiveCamera, Vector3 } from 'three';
