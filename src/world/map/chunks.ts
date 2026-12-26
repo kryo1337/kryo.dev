@@ -1,7 +1,7 @@
 import { BLOCK_IDS, BlockId, columnIndex, hash2, LIQUID_IDS, LIQUID_KIND, SIZE_X, SIZE_Y, valueNoise, WORLD, X0, Y0 } from './index';
 
 export const CHUNK = 16;
-export const ORIGIN = X0;
+const ORIGIN = X0;
 export const CHUNKS = SIZE_X / CHUNK;
 export const PIXELS = 10;
 export const MAP_SIZE = CHUNKS * PIXELS;

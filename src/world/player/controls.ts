@@ -82,7 +82,7 @@ function sync() {
   INPUT.sprint = getSettings().toggleSprint ? sprintLatch : held.has('sprint');
 }
 
-export function clearInput() {
+function clearInput() {
   held.clear();
   sync();
 }
