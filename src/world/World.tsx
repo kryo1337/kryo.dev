@@ -1,115 +1,31 @@
-import { Suspense, use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { useProgress } from '@react-three/drei';
-import { BoxGeometry, EdgesGeometry, Mesh, Object3D } from 'three';
+import type { LineSegments, Mesh } from 'three';
 import { personalProjects } from '@/projects';
-import { BlockId, EDITS, mapVersions, PLAYER_STATE, resetWorld, WORLD } from './map';
-import VoxelMap from './render/VoxelMap';
-import Decorations from './scene/Decorations';
-import Lanterns from './scene/Lanterns';
-import Player from './player/Player';
-import ArcadeMachine, { Cabinets, preloadScreen } from './machines/ArcadeMachine';
-import NameTag from './machines/NameTag';
+import BlockHighlight from './build/BlockHighlight';
+import { PALETTE } from './build/palette';
+import { useBuildMode } from './build/useBuildMode';
+import LoadingOverlay from './LoadingOverlay';
+import { Cabinets, preloadScreen } from './machines/ArcadeMachine';
+import Machines from './machines/Machines';
 import ProjectPanel from './machines/ProjectPanel';
-import WorldLoader from './WorldLoader';
-import { BUILD_ENABLED } from './player/input';
-import { loadWorld } from './load';
-import { LOW_END } from './quality';
-import { editExport, PALETTE } from './build/palette';
-import { usePointerLock } from './player/usePointerLock';
-import { installControls, isBound } from './player/controls';
+import { mapVersions, resetWorld, WORLD } from './map';
+import { resetChunks } from './map/chunks';
 import { installMouseLook } from './player/camera';
+import { installControls, isBound } from './player/controls';
+import Player from './player/Player';
+import { usePointerLock } from './player/usePointerLock';
+import { LOW_END } from './quality';
+import VoxelMap from './render/VoxelMap';
 import Atmosphere from './scene/Atmosphere';
-import Effects, { Composer } from './scene/Effects';
+import Decorations from './scene/Decorations';
+import Effects, { type Composer } from './scene/Effects';
+import Lanterns from './scene/Lanterns';
 import Particles from './scene/Particles';
+import { resetWarmup, Warmup } from './scene/warmup';
 import Hud from './ui/Hud';
 import PauseMenu from './ui/PauseMenu';
 import ResumeHint from './ui/ResumeHint';
-import { FRAMES_NEEDED, resetWarmup, useFramesRendered, useLinked, Warmup } from './scene/warmup';
-import ChunkMap from './ui/ChunkMap';
-import { advanceFrontier, DONE, loadPercent, lowestState, MESHED, QUEUED, resetChunks, subscribeChunks } from './map/chunks';
-
-const HIGHLIGHT_GEOMETRY = (() => {
-  const box = new BoxGeometry(1.02, 1.02, 1.02);
-  const edges = new EdgesGeometry(box);
-  box.dispose();
-  return edges;
-})();
-
-const STAGES = ['Generating terrain', 'Generating terrain', 'Building terrain', 'Preparing spawn area', 'Preparing spawn area', 'Preparing spawn area'];
-const SETTLE_MS = 240;
-const FADE_MS = 500;
-
-function LoadingOverlay() {
-  const { progress, active, loaded, total } = useProgress();
-  const [loadStarted, setLoadStarted] = useState(false);
-  const [assetsReady, setAssetsReady] = useState(false);
-  if (active && !loadStarted) setLoadStarted(true);
-  if (!active && !assetsReady && (loadStarted || progress === 100)) setAssetsReady(true);
-  const framesRendered = useFramesRendered();
-  const percent = useSyncExternalStore(subscribeChunks, loadPercent, () => 0);
-  const lowest = useSyncExternalStore(subscribeChunks, lowestState, () => 0);
-  const [worldReady, setWorldReady] = useState(false);
-  if (lowest === DONE && !worldReady) setWorldReady(true);
-  const [faded, setFaded] = useState(false);
-  const linked = useLinked();
-  const loadStage = !assetsReady ? 'Loading textures' : lowest === MESHED && !linked ? 'Compiling shaders' : STAGES[lowest];
-
-  useEffect(() => advanceFrontier(assetsReady ? 1 : progress / 100, QUEUED), [assetsReady, progress]);
-
-  useEffect(() => {
-    if (framesRendered < FRAMES_NEEDED) return;
-    const start = performance.now();
-    let frame = 0;
-    const settle = () => {
-      const elapsed = performance.now() - start;
-      advanceFrontier(elapsed / SETTLE_MS, DONE);
-      if (elapsed < SETTLE_MS) frame = requestAnimationFrame(settle);
-    };
-    settle();
-    return () => cancelAnimationFrame(frame);
-  }, [framesRendered]);
-
-  useEffect(() => {
-    if (!worldReady) return;
-    const timer = setTimeout(() => setFaded(true), FADE_MS);
-    return () => clearTimeout(timer);
-  }, [worldReady]);
-
-  if (faded) return null;
-
-  return (
-    <div
-      aria-hidden={worldReady}
-      className={`absolute inset-0 z-40 transition-opacity duration-500 ${worldReady ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
-    >
-      <WorldLoader
-        stage={loadStage}
-        detail={!assetsReady && total > 0 ? `${loaded} / ${total} files` : undefined}
-        progress={percent}
-        map={<ChunkMap />}
-      />
-    </div>
-  );
-}
-
-function Machines({ near }: { near: number | null }) {
-  use(loadWorld());
-  return (
-    <>
-      {WORLD.machines.map((m, i) => (
-        <ArcadeMachine key={i} machine={m} project={personalProjects[m.projectIndex]} highlighted={near === i} />
-      ))}
-      {WORLD.machines.map((m, i) => (
-        <NameTag
-          key={`tag${i}`}
-          text={personalProjects[m.projectIndex].title}
-          position={[m.x + 0.5, 4.45, m.z + 0.5]}
-        />
-      ))}
-    </>
-  );
-}
 
 function Mounted({ onChange }: { onChange: (mounted: boolean) => void }) {
   useLayoutEffect(() => {
@@ -136,15 +52,10 @@ export default function World() {
   const [sun, setSun] = useState<Mesh | null>(null);
   const [composer, setComposer] = useState<Composer | null>(null);
   const [mounted, setMounted] = useState(false);
-  const [buildMode, setBuildMode] = useState(false);
-  const [selected, setSelected] = useState(0);
+  const { building, selected, pickBlock } = useBuildMode(locked);
   const onMapChange = useCallback(() => setVersions(mapVersions()), []);
-  const highlightRef = useRef<Object3D | null>(null);
+  const highlightRef = useRef<LineSegments>(null);
   const setSunRef = useCallback((m: Mesh | null) => setSun(m), []);
-  const onPickBlock = useCallback((id: BlockId) => {
-    const i = PALETTE.indexOf(id);
-    if (i >= 0) setSelected(i);
-  }, []);
 
   useEffect(() => installControls(), []);
   useEffect(() => installMouseLook(), []);
@@ -154,16 +65,6 @@ export default function World() {
       setActiveProject(WORLD.machines[near].projectIndex);
       document.exitPointerLock();
     }
-
-    if (e.code === 'KeyB' && locked && BUILD_ENABLED) {
-      setBuildMode((b) => !b);
-    }
-    if (e.code === 'KeyG' && locked && BUILD_ENABLED) {
-      const { json, pos } = editExport(EDITS, PLAYER_STATE);
-      console.log(pos);
-      console.log('Append these rows to WORLD_EDITS in src/world/worldgen/world-edits.json:\n' + json);
-      navigator.clipboard?.writeText(json).catch(() => {});
-    }
   });
 
   useEffect(() => {
@@ -171,15 +72,6 @@ export default function World() {
     window.addEventListener('keydown', keyDown);
     return () => window.removeEventListener('keydown', keyDown);
   }, []);
-
-  useEffect(() => {
-    const onWheel = (e: WheelEvent) => {
-      if (!locked || !buildMode) return;
-      setSelected((s) => (s + (e.deltaY > 0 ? 1 : PALETTE.length - 1)) % PALETTE.length);
-    };
-    window.addEventListener('wheel', onWheel);
-    return () => window.removeEventListener('wheel', onWheel);
-  }, [locked, buildMode]);
 
   return (
     <div className="fixed inset-0 bg-[#0e0d12]">
@@ -191,15 +83,7 @@ export default function World() {
         camera={{ fov: 75, near: 0.1, far: 1000 }}
       >
         <Atmosphere versions={versions} onSun={setSunRef} />
-        <lineSegments
-          ref={(o: Object3D | null) => {
-            highlightRef.current = o;
-          }}
-          geometry={HIGHLIGHT_GEOMETRY}
-          visible={false}
-        >
-          <lineBasicMaterial color="#ffffff" />
-        </lineSegments>
+        <BlockHighlight ref={highlightRef} />
         {sun && <Effects sun={sun} onComposer={setComposer} />}
         <Warmup composer={composer} mounted={mounted} />
 
@@ -214,12 +98,12 @@ export default function World() {
           <Player
             active={locked && activeProject === null}
             respawns={respawns}
-            buildMode={buildMode}
+            buildMode={building}
             selectedBlock={PALETTE[selected]}
             highlightRef={highlightRef}
             onMapChange={onMapChange}
             onNearMachine={setNear}
-            onPickBlock={onPickBlock}
+            onPickBlock={pickBlock}
           />
           <Mounted onChange={setMounted} />
         </Suspense>
@@ -230,7 +114,7 @@ export default function World() {
       {locked && (
         <Hud
           prompt={near !== null && activeProject === null ? personalProjects[WORLD.machines[near].projectIndex].title : null}
-          buildMode={buildMode}
+          buildMode={building}
           selected={selected}
         />
       )}
