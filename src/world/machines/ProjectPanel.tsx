@@ -3,9 +3,11 @@ import { Project } from '@/projects';
 import Panel from '@/ui/Panel';
 import { Button, LinkButton } from '@/ui/Button';
 import { statusLabels } from '@/ui/status';
+import { SCREEN_PADDING } from '../ui/Menu';
 import { screenImage } from './screens';
 
 const ImageLightbox = lazy(() => import('@/ui/ImageLightbox'));
+const BUTTON = 'max-sm:flex-1 max-sm:px-1 max-[380px]:text-[12px]';
 
 export default function ProjectPanel({
   project,
@@ -40,7 +42,7 @@ export default function ProjectPanel({
     <>
       <div
         inert={zoomed}
-        className="absolute inset-0 z-30 flex items-center justify-center bg-[#08080c]/60 p-6 backdrop-blur-[2px]"
+        className={`${SCREEN_PADDING} absolute inset-0 z-30 flex items-center justify-center bg-[#08080c]/60 pointer-fine:backdrop-blur-[2px]`}
         onClick={onClose}
       >
         <div role="dialog" aria-modal="true" aria-labelledby="project-title" className="flex max-h-full w-full max-w-[1280px]">
@@ -61,25 +63,25 @@ export default function ProjectPanel({
             footer={
               <>
                 {project.link ? (
-                  <LinkButton href={project.link} external accent>
+                  <LinkButton href={project.link} external accent className={BUTTON}>
                     Visit
                   </LinkButton>
                 ) : (
-                  <Button disabled>Visit</Button>
+                  <Button disabled className={BUTTON}>Visit</Button>
                 )}
                 {project.repo ? (
-                  <LinkButton href={project.repo} external>
+                  <LinkButton href={project.repo} external className={BUTTON}>
                     GitHub
                   </LinkButton>
                 ) : (
-                  <Button disabled>GitHub</Button>
+                  <Button disabled className={BUTTON}>GitHub</Button>
                 )}
-                <Button onClick={onClose} autoFocus className="ml-auto">
+                <Button onClick={onClose} autoFocus className={`ml-auto ${BUTTON}`}>
                   Close
                 </Button>
               </>
             }
-            bodyClassName="grid gap-5 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]"
+            bodyClassName="grid gap-5 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] [@media(max-height:500px)]:grid-cols-2"
           >
             <button
               ref={zoomRef}

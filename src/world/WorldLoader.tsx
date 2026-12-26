@@ -1,5 +1,6 @@
 import { ReactNode, useSyncExternalStore } from 'react';
 import { keyLabel, Settings, useSettings } from './player/settings';
+import { useTouch } from './player/touch';
 import KeyCap from './ui/KeyCap';
 import { tiledBackground } from '@/ui/styles';
 
@@ -19,6 +20,13 @@ function hints({ binds, toggleSprint }: Settings): Hint[] {
   ];
 }
 
+const TOUCH_HINTS: Hint[] = [
+  ['Push the stick', 'far forward', 'to sprint'],
+  ['Tap', 'Sneak', 'to sneak and stay on ledges'],
+  ['Walk up to a machine and tap', 'Inspect', 'to look closer'],
+  ['Tap', 'Jump', 'twice to fly'],
+];
+
 function subscribeHint(onChange: () => void) {
   const id = setInterval(onChange, 500);
   return () => clearInterval(id);
@@ -37,18 +45,18 @@ export default function WorldLoader({
 }) {
   const settings = useSettings();
   const tick = useSyncExternalStore(subscribeHint, () => Math.floor(Date.now() / HINT_MS), () => 0);
-  const list = hints(settings);
+  const list = useTouch() ? TOUCH_HINTS : hints(settings);
   const [before, key, after] = list[tick % list.length];
   const percent = Math.floor(progress);
 
   return (
     <div style={BACKGROUND} className="fixed inset-0 flex flex-col items-center justify-center p-6">
-      <div className="flex flex-col items-center gap-8 [@media(min-height:820px)]:gap-10">
-        <h1 className="font-minecraft text-[32px] leading-none text-mauve [text-shadow:4px_4px_0_#420812]">
+      <div className="flex flex-col items-center gap-8 [@media(min-height:820px)]:gap-10 max-md:gap-6 [@media(max-height:600px)]:pb-16 [@media(max-height:500px)]:gap-4 [@media(max-height:500px)]:pb-8">
+        <h1 className="font-minecraft text-[32px] whitespace-nowrap max-[440px]:text-[24px] [@media(max-height:500px)]:text-[24px] leading-none text-mauve [text-shadow:4px_4px_0_#420812]">
           kryo&apos;s world
         </h1>
 
-        <div className="flex flex-col items-center gap-3">
+        <div className="flex flex-col items-center gap-3 [@media(max-height:500px)]:gap-2">
           <p className="font-minecraft text-[16px] leading-none text-white [text-shadow:2px_2px_0_#2a2a2a]">{percent}%</p>
           <div
             role="progressbar"
@@ -56,7 +64,7 @@ export default function WorldLoader({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
-            className="size-[270px] border-2 border-black bg-[#141418] p-2 shadow-[inset_2px_2px_0_#0c0c0e,inset_-2px_-2px_0_#34343a] [@media(min-height:820px)]:size-[395px]"
+            className="size-[270px] border-2 border-black bg-[#141418] p-2 shadow-[inset_2px_2px_0_#0c0c0e,inset_-2px_-2px_0_#34343a] [@media(min-height:820px)_and_(min-width:500px)]:size-[395px] [@media(max-height:600px)_and_(max-width:500px)]:size-[180px] [@media(max-height:500px)]:size-[180px]"
           >
             {map}
           </div>
@@ -67,7 +75,7 @@ export default function WorldLoader({
         </div>
       </div>
 
-      <p className="absolute inset-x-0 bottom-8 flex flex-wrap items-center justify-center gap-2 px-6 font-tui text-[22px] leading-none text-[#c8c8d0] [text-shadow:2px_2px_0_#111]">
+      <p className="absolute inset-x-0 bottom-8 [@media(max-height:500px)]:bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap items-center justify-center gap-2 px-6 font-tui text-[22px] leading-none text-[#c8c8d0] [text-shadow:2px_2px_0_#111]">
         <span className="text-[#8a8a94]">Tip:</span>
         <span>{before}</span>
         <KeyCap>{key}</KeyCap>

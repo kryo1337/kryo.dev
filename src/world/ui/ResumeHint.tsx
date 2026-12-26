@@ -1,3 +1,4 @@
+import { TOUCH } from '../player/touch';
 import { TOOLTIP } from '@/ui/styles';
 
 export default function ResumeHint({ onResume }: { onResume: () => void }) {
@@ -10,7 +11,7 @@ export default function ResumeHint({ onResume }: { onResume: () => void }) {
       <span
         className={`${TOOLTIP} px-4 py-3 font-minecraft text-[16px] leading-none text-white [text-shadow:2px_2px_0_#2a2a2a] group-hover:border-white group-focus-visible:border-white`}
       >
-        Click to resume
+        {TOUCH ? 'Tap' : 'Click'} to resume
       </span>
     </button>
   );
