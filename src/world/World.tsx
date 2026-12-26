@@ -4,6 +4,7 @@ import type { LineSegments, Mesh } from 'three';
 import { personalProjects } from '@/projects';
 import BlockHighlight from './build/BlockHighlight';
 import { PALETTE } from './build/palette';
+import SaveDialog from './build/SaveDialog';
 import { useBuildMode } from './build/useBuildMode';
 import LoadingOverlay from './LoadingOverlay';
 import { Cabinets, preloadScreen } from './machines/ArcadeMachine';
@@ -13,6 +14,7 @@ import { mapVersions, resetWorld, WORLD } from './map';
 import { resetChunks } from './map/chunks';
 import { installMouseLook } from './player/camera';
 import { installControls, isBound } from './player/controls';
+import { BUILD_ENABLED } from './player/input';
 import Player from './player/Player';
 import { usePointerLock } from './player/usePointerLock';
 import { LOW_END } from './quality';
@@ -52,7 +54,7 @@ export default function World() {
   const [sun, setSun] = useState<Mesh | null>(null);
   const [composer, setComposer] = useState<Composer | null>(null);
   const [mounted, setMounted] = useState(false);
-  const { building, selected, pickBlock } = useBuildMode(locked);
+  const { building, leaving, selected, pickBlock, leave } = useBuildMode(locked);
   const onMapChange = useCallback(() => setVersions(mapVersions()), []);
   const highlightRef = useRef<LineSegments>(null);
   const setSunRef = useCallback((m: Mesh | null) => setSun(m), []);
@@ -129,9 +131,20 @@ export default function World() {
         />
       )}
 
-      {!locked && activeProject === null && resumeHint && <ResumeHint onResume={requestLock} />}
+      {BUILD_ENABLED && leaving && (
+        <SaveDialog
+          onLeave={() => {
+            leave();
+            requestLock();
+          }}
+          onKeepBuilding={requestLock}
+          onMapChange={onMapChange}
+        />
+      )}
 
-      {!locked && activeProject === null && !resumeHint && (
+      {!locked && !leaving && activeProject === null && resumeHint && <ResumeHint onResume={requestLock} />}
+
+      {!locked && !leaving && activeProject === null && !resumeHint && (
         <PauseMenu
           onPlay={requestLock}
           onSpawn={() => {

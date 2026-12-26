@@ -229,6 +229,15 @@ export function resetWorld() {
   EDITS.length = 0;
 }
 
+export function checkpointWorld(): () => void {
+  const edits = EDITS.length;
+  const steps = history.length;
+  return () => {
+    EDITS.splice(0, edits);
+    history.splice(0, steps);
+  };
+}
+
 export const fillWorld = (content: WorldContent) => Object.assign(WORLD, content);
 
 export function finishWorld() {
@@ -238,5 +247,3 @@ export function finishWorld() {
 }
 
 export const WORLD_EDGE = 196;
-
-export const PLAYER_STATE = { x: SPAWN[0], y: SPAWN[1], z: SPAWN[2], yaw: 0 };

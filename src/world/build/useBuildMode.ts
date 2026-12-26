@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
-import { type BlockId, EDITS, PLAYER_STATE } from '../map';
+import { type BlockId, EDITS } from '../map';
 import { BUILD_ENABLED } from '../player/input';
 import { PALETTE } from './palette';
 import { editExport } from './saving';
 
-function exportEdits() {
-  const { json, pos } = editExport(EDITS, PLAYER_STATE);
-  console.log(pos);
-  console.log('Append these rows to src/world/worldgen/world-edits.json:\n' + json);
-  navigator.clipboard?.writeText(json).catch(() => {});
-}
-
 export function useBuildMode(locked: boolean) {
   const [building, setBuilding] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [selected, setSelected] = useState(0);
 
   const pickBlock = useCallback((id: BlockId) => {
@@ -20,10 +14,19 @@ export function useBuildMode(locked: boolean) {
     if (i >= 0) setSelected(i);
   }, []);
 
+  const leave = useCallback(() => {
+    setBuilding(false);
+    setLeaving(false);
+  }, []);
+
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    if (!locked) return;
-    if (e.code === 'KeyB') setBuilding((b) => !b);
-    if (e.code === 'KeyG') exportEdits();
+    if (!locked || e.code !== 'KeyB' || e.repeat) return;
+    if (building && editExport(EDITS).length > 0) {
+      setLeaving(true);
+      document.exitPointerLock();
+    } else {
+      setBuilding(!building);
+    }
   });
 
   const onWheel = useEffectEvent((e: WheelEvent) => {
@@ -35,13 +38,18 @@ export function useBuildMode(locked: boolean) {
     if (!BUILD_ENABLED) return;
     const keyDown = (e: KeyboardEvent) => onKeyDown(e);
     const wheel = (e: WheelEvent) => onWheel(e);
+    const lockChange = () => {
+      if (document.pointerLockElement) setLeaving(false);
+    };
     window.addEventListener('keydown', keyDown);
     window.addEventListener('wheel', wheel);
+    document.addEventListener('pointerlockchange', lockChange);
     return () => {
       window.removeEventListener('keydown', keyDown);
       window.removeEventListener('wheel', wheel);
+      document.removeEventListener('pointerlockchange', lockChange);
     };
   }, []);
 
-  return { building, selected, pickBlock };
+  return { building, leaving: leaving && !locked, selected, pickBlock, leave };
 }
