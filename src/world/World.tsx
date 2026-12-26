@@ -1,0 +1,171 @@
+import { Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
+import type { LineSegments, Mesh } from 'three';
+import { personalProjects } from '@/projects';
+import BlockHighlight from './build/BlockHighlight';
+import { PALETTE } from './build/palette';
+import SaveDialog from './build/SaveDialog';
+import { useBuildMode } from './build/useBuildMode';
+import LoadingOverlay from './LoadingOverlay';
+import { Cabinets, preloadScreen } from './machines/ArcadeMachine';
+import Machines from './machines/Machines';
+import ProjectPanel from './machines/ProjectPanel';
+import { mapVersions, resetWorld, WORLD } from './map';
+import { resetChunks } from './map/chunks';
+import { installMouseLook } from './player/camera';
+import { installControls, isBound } from './player/controls';
+import { BUILD_ENABLED } from './player/input';
+import Player from './player/Player';
+import { TOUCH } from './player/touch';
+import { usePointerLock } from './player/usePointerLock';
+import { canvasDpr, LOW_END } from './quality';
+import VoxelMap from './render/VoxelMap';
+import AdaptiveResolution from './scene/AdaptiveResolution';
+import Atmosphere from './scene/Atmosphere';
+import Decorations from './scene/Decorations';
+import Effects, { type Composer } from './scene/Effects';
+import Lanterns from './scene/Lanterns';
+import Particles from './scene/Particles';
+import { resetWarmup, Warmup } from './scene/warmup';
+import Hud from './ui/Hud';
+import PauseMenu from './ui/PauseMenu';
+import ResumeHint from './ui/ResumeHint';
+import TouchControls from './ui/TouchControls';
+
+function Mounted({ onChange }: { onChange: (mounted: boolean) => void }) {
+  useLayoutEffect(() => {
+    onChange(true);
+    return () => onChange(false);
+  }, [onChange]);
+  return null;
+}
+
+export default function World() {
+  const [versions, setVersions] = useState(() => {
+    resetWorld();
+    resetWarmup();
+    resetChunks();
+    personalProjects.forEach(preloadScreen);
+    return mapVersions();
+  });
+  const [near, setNear] = useState<number | null>(null);
+  const [activeProject, setActiveProject] = useState<number | null>(null);
+  const { canvasRef, locked, resumeHint, requestLock, releaseLock } = usePointerLock(activeProject, setActiveProject);
+  const [started, setStarted] = useState(false);
+  const [respawns, setRespawns] = useState(0);
+  if (locked && !started) setStarted(true);
+  const [sun, setSun] = useState<Mesh | null>(null);
+  const [composer, setComposer] = useState<Composer | null>(null);
+  const [scale, setScale] = useState(1);
+  const [mounted, setMounted] = useState(false);
+  const { building, leaving, selected, pickBlock, leave } = useBuildMode(locked && !TOUCH);
+  const onMapChange = useCallback(() => setVersions(mapVersions()), []);
+  const highlightRef = useRef<LineSegments>(null);
+  const setSunRef = useCallback((m: Mesh | null) => setSun(m), []);
+
+  useEffect(() => installControls(), []);
+  useEffect(() => installMouseLook(), []);
+
+  const inspect = (machine: number | null) => {
+    if (!locked || machine === null || activeProject !== null) return;
+    setActiveProject(WORLD.machines[machine].projectIndex);
+    releaseLock();
+  };
+
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (isBound('interact', e.code)) inspect(near);
+  });
+
+  useEffect(() => {
+    const keyDown = (e: KeyboardEvent) => onKeyDown(e);
+    window.addEventListener('keydown', keyDown);
+    return () => window.removeEventListener('keydown', keyDown);
+  }, []);
+
+  return (
+    <div className="fixed inset-0 bg-[#0e0d12]">
+      <Canvas
+        ref={canvasRef}
+        shadows="percentage"
+        dpr={canvasDpr(scale)}
+        gl={{ antialias: false, stencil: false, powerPreference: 'high-performance' }}
+        camera={{ fov: 75, near: 0.1, far: 1000 }}
+      >
+        <Atmosphere versions={versions} onSun={setSunRef} />
+        <BlockHighlight ref={highlightRef} />
+        {sun && <Effects sun={sun} onComposer={setComposer} />}
+        {TOUCH && <AdaptiveResolution active={locked && activeProject === null} onScale={setScale} />}
+        <Warmup composer={composer} mounted={mounted} />
+
+        <Suspense fallback={null}>
+          <VoxelMap versions={versions} />
+          <Decorations version={versions.decor} />
+          <Lanterns version={versions.lanterns} />
+          {!LOW_END && <Particles />}
+          <Cabinets />
+          <Machines near={near} />
+
+          <Player
+            active={locked && activeProject === null}
+            respawns={respawns}
+            buildMode={building}
+            selectedBlock={PALETTE[selected]}
+            highlightRef={highlightRef}
+            onMapChange={onMapChange}
+            onNearMachine={setNear}
+            onPickBlock={pickBlock}
+            onInspect={inspect}
+          />
+          <Mounted onChange={setMounted} />
+        </Suspense>
+      </Canvas>
+
+      <LoadingOverlay />
+
+      {locked && TOUCH && <TouchControls onPause={releaseLock} />}
+
+      {locked && (
+        <Hud
+          prompt={near !== null && activeProject === null ? personalProjects[WORLD.machines[near].projectIndex].title : null}
+          buildMode={building}
+          selected={selected}
+          onInspect={() => inspect(near)}
+        />
+      )}
+
+      {activeProject !== null && (
+        <ProjectPanel
+          project={personalProjects[activeProject]}
+          onClose={() => {
+            setActiveProject(null);
+            requestLock();
+          }}
+        />
+      )}
+
+      {BUILD_ENABLED && leaving && (
+        <SaveDialog
+          onLeave={() => {
+            leave();
+            requestLock();
+          }}
+          onKeepBuilding={requestLock}
+          onMapChange={onMapChange}
+        />
+      )}
+
+      {!locked && !leaving && activeProject === null && resumeHint && <ResumeHint onResume={requestLock} />}
+
+      {!locked && !leaving && activeProject === null && !resumeHint && (
+        <PauseMenu
+          onPlay={requestLock}
+          onSpawn={() => {
+            setRespawns((n) => n + 1);
+            requestLock();
+          }}
+          started={started}
+        />
+      )}
+    </div>
+  );
+}

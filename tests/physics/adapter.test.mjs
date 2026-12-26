@@ -1,15 +1,13 @@
-import { createJiti } from 'jiti';
-const jiti = createJiti(import.meta.url, { interopDefault: false });
-const W = new URL('../../src/components/world', import.meta.url).pathname;
-const map = await jiti.import(W + '/map.ts');
-const core = await jiti.import(W + '/physics/mc189.ts');
-const { PHYSICS_WORLD, blockBoxes } = await jiti.import(W + '/physics/world.ts');
-const mesher = await jiti.import(W + '/render/mesher.ts');
-const packing = await jiti.import(W + '/render/packing.ts');
-const { editExport } = await jiti.import(W + '/build.ts');
-const terrain = await jiti.import(W + '/worldgen-terrain.ts');
+const W = new URL('../../src/world', import.meta.url).pathname;
+const map = await import(W + '/map/index.ts');
+const core = await import(W + '/physics/mc189.ts');
+const { PHYSICS_WORLD, blockBoxes } = await import(W + '/physics/world.ts');
+const mesher = await import(W + '/render/mesher.ts');
+const packing = await import(W + '/render/packing.ts');
+const { editExport } = await import(W + '/build/saving.ts');
+const terrain = await import(W + '/worldgen/terrain.ts');
 const { WORLD, EDITS, SPAWN, WORLD_EDGE, blockAt, isSolid, isMachineCell, forEachVoxel, placeBlock, removeBlock } = map;
-const { applyWorldEdits, generateWorld } = await jiti.import(W + '/generate.ts');
+const { applyWorldEdits, generateWorld } = await import(W + '/worldgen/generate.ts');
 for (const steps = generateWorld(); !steps.next().done; );
 const PATCH = { x0: -11, x1: 11, z0: -8, z1: -5 };
 const paving = [];
@@ -460,7 +458,7 @@ const yawOf = (d) => DIRS[d][2];
   }
   check('glassClay: full collision and drawn full, not occluding', sameBoxes(rel('glassClay'), FULL_BOX) && sameBoxes(mesher.drawBoxes('glassClay', 0, 0, 0), FULL_BOX) && map.OPAQUE[map.CODES.glassClay] === 0 && isSolidCode('glassClay'));
   check('chain: thin collision box, drawn as two crossed planes inside it, not occluding', sameBoxes(rel('chain'), [[0.4375, 0, 0.4375, 0.5625, 1, 0.5625]]) && sameBoxes(mesher.drawBoxes('chain', 0, 0, 0), [[0.4375, 0, 0.5, 0.5625, 1, 0.5], [0.5, 0, 0.4375, 0.5, 1, 0.5625]]) && map.OPAQUE[map.CODES.chain] === 0);
-  const { PALETTE } = await jiti.import(W + '/build.ts');
+  const { PALETTE } = await import(W + '/build/palette.ts');
   const generic = [...new Set(map.BLOCK_IDS.slice(map.CODES.leavesPink).map(map.genericId))];
   check('palette: every new block is in it once, by its generic id', new Set(PALETTE).size === PALETTE.length && generic.every((id) => PALETTE.includes(id)) && PALETTE.every((id) => map.genericId(id) === id), generic.filter((id) => !PALETTE.includes(id)).join(' '));
 }
@@ -583,9 +581,9 @@ const yawOf = (d) => DIRS[d][2];
     { op: 'remove', x: 5, y: 0, z: 1 },
     { op: 'place', x: 5, y: 0, z: 1, id: 'ladderE' },
   ];
-  const { json, pos } = editExport(edits, { x: 1, y: 2, z: 3, yaw: 0 });
-  const want = ["    [1, 1, 1, 'ice'],", "    [2, 1, 1, 'trapdoorNO'],", '    [4, 0, 1, null],', "    [5, 0, 1, 'ladderE'],"].join('\n');
-  check('export: tuple lines, last edit per cell wins, place-then-remove of an empty cell drops out', json === want && pos.startsWith('PLAYER'), '\n' + json);
+  const rows = JSON.stringify(editExport(edits));
+  const want = JSON.stringify([[1, 1, 1, 'ice'], [2, 1, 1, 'trapdoorNO'], [4, 0, 1, null], [5, 0, 1, 'ladderE']]);
+  check('export: tuple lines, last edit per cell wins, place-then-remove of an empty cell drops out', rows === want, rows);
 }
 
 {
@@ -613,9 +611,9 @@ const yawOf = (d) => DIRS[d][2];
 }
 
 {
-  const grid = await jiti.import(W + '/render/grid.ts');
-  const sectors = await jiti.import(W + '/render/sectors.ts');
-  const { CHUNKS, chunkAt, drain } = await jiti.import(W + '/ui/chunks.ts');
+  const grid = await import(W + '/render/grid.ts');
+  const sectors = await import(W + '/render/sectors.ts');
+  const { CHUNKS, chunkAt, drain } = await import(W + '/map/chunks.ts');
   const ARENA_CHUNKS = [...new Set(Array.from({ length: 77 * 77 }, (_, i) => chunkAt(Math.floor(i / 77) - 38, (i % 77) - 38)))];
   drain(sectors.buildMeshes(ARENA_CHUNKS, () => {}));
   const KEYS = ['groups', 'shorts', 'bytes', 'water', 'flips'];
@@ -682,7 +680,7 @@ const yawOf = (d) => DIRS[d][2];
 }
 
 {
-  const { CEILING } = await jiti.import(W + '/physics/world.ts');
+  const { CEILING } = await import(W + '/physics/world.ts');
   const near = (a, b, tolerance = 1e-6) => Math.abs(a - b) < tolerance;
   const fly = (o = {}) => input({ mayFly: true, yaw: -90, ...o });
   const airborne = (x, y, z) => Object.assign(core.createPlayerState(x, y, z), { flying: true });
@@ -766,10 +764,10 @@ const yawOf = (d) => DIRS[d][2];
 
 {
   const { createHash } = await import('node:crypto');
-  const { settleFluids } = await jiti.import(W + '/fluids.ts');
+  const { settleFluids } = await import(W + '/map/fluids.ts');
   const { WATER_GROUP } = mesher;
-  const { chunkAt } = await jiti.import(W + '/ui/chunks.ts');
-  const { resetWorld, voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES, PLAYER_STATE } = map;
+  const { chunkAt } = await import(W + '/map/chunks.ts');
+  const { resetWorld, voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES } = map;
   const codes = WORLD.voxels.codes;
   const hash = (a = codes) => createHash('sha1').update(a).digest('hex');
   resetWorld();
@@ -858,27 +856,26 @@ const yawOf = (d) => DIRS[d][2];
   resetWorld();
   check('liquid: reset restores the generated world after flows', hash() === hash(generated) && EDITS.length === 0);
   platform(); corridor(); set(-6, Y, 0, 'water'); set(0, Y, 0, 'lava');
-  const first = editExport(EDITS, PLAYER_STATE).json;
-  const rows = (json) => JSON.parse(`[${json.replace(/'/g, '"').replace(/,\s*$/, '')}]`);
+  const first = editExport(EDITS);
   resetWorld();
-  applyWorldEdits(WORLD.voxels, rows(first));
+  applyWorldEdits(WORLD.voxels, first);
   set(-6, Y, 0, null); set(0, Y, 0, null); hole(); set(-6, Y, 1, 'water'); set(-1, Y, 0, 'stone');
-  const second = editExport(EDITS, PLAYER_STATE).json;
+  const second = editExport(EDITS);
   const baked = { codes: generated.slice() };
-  applyWorldEdits(baked, rows(first));
-  applyWorldEdits(baked, rows(second));
-  const wasFlow = new Set(rows(first).filter(([, , , id]) => id && LIQUID_LEVEL[CODES[id]]).map(([x, y, z]) => `${x},${y},${z}`));
-  const dried = rows(second).filter(([x, y, z, id]) => id === null && wasFlow.has(`${x},${y},${z}`)).length;
-  const changed = rows(second).filter(([x, y, z, id]) => id && wasFlow.has(`${x},${y},${z}`)).length;
-  check('liquid export: rows from a session with flows, then from a second session that changes and dries those baked flows, rebuild the store exactly', hash(baked.codes) === hash() && /water\d/.test(first) && /lava\d/.test(first) && dried > 0 && changed > 0, `${rows(first).length} + ${rows(second).length} rows, ${dried} baked flow cells dried to null, ${changed} rewritten, store ${hash(baked.codes) === hash() ? 'equal' : 'differs'}`);
+  applyWorldEdits(baked, first);
+  applyWorldEdits(baked, second);
+  const wasFlow = new Set(first.filter(([, , , id]) => id && LIQUID_LEVEL[CODES[id]]).map(([x, y, z]) => `${x},${y},${z}`));
+  const dried = second.filter(([x, y, z, id]) => id === null && wasFlow.has(`${x},${y},${z}`)).length;
+  const changed = second.filter(([x, y, z, id]) => id && wasFlow.has(`${x},${y},${z}`)).length;
+  check('liquid export: rows from a session with flows, then from a second session that changes and dries those baked flows, rebuild the store exactly', hash(baked.codes) === hash() && /water\d/.test(first.join()) && /lava\d/.test(first.join()) && dried > 0 && changed > 0, `${first.length} + ${second.length} rows, ${dried} baked flow cells dried to null, ${changed} rewritten, store ${hash(baked.codes) === hash() ? 'equal' : 'differs'}`);
   resetWorld();
   codes.set(generated);
 }
 
 {
-  const { CHUNKS } = await jiti.import(W + '/ui/chunks.ts');
-  const { SURFACES, LAVA_GROUP } = await jiti.import(W + '/render/surfaces.ts');
-  const grid = await jiti.import(W + '/render/grid.ts');
+  const { CHUNKS } = await import(W + '/map/chunks.ts');
+  const { SURFACES, LAVA_GROUP } = await import(W + '/render/surfaces.ts');
+  const grid = await import(W + '/render/grid.ts');
   const { WATER_GROUP, WATER_TOP } = mesher;
   const { POSITION_UNITS, UV_UNITS, SHADE_UNITS, LIGHT_UNITS } = packing;
   const whole = (n) => Math.abs(n - Math.round(n)) < 1e-9;

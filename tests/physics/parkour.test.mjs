@@ -1,11 +1,9 @@
-import { createJiti } from 'jiti';
-const jiti = createJiti(import.meta.url);
-const W = new URL('../../src/components/world', import.meta.url).pathname;
-const map = await jiti.import(W + '/map.ts');
-const core = await jiti.import(W + '/physics/mc189.ts');
-const { PHYSICS_WORLD } = await jiti.import(W + '/physics/world.ts');
-const parkour = await jiti.import(W + '/parkour.ts');
-const { buildWorld } = await jiti.import(W + '/worldgen.ts');
+const W = new URL('../../src/world', import.meta.url).pathname;
+const map = await import(W + '/map/index.ts');
+const core = await import(W + '/physics/mc189.ts');
+const { PHYSICS_WORLD } = await import(W + '/physics/world.ts');
+const parkour = await import(W + '/player/parkour.ts');
+const { buildWorld } = await import(W + '/worldgen/arena/index.ts');
 map.fillWorld(buildWorld());
 const { SPAWN, blockAt, placeBlock, removeBlock, isMachineCell } = map;
 

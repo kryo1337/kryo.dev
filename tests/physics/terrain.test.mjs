@@ -1,14 +1,13 @@
 import { createHash } from 'node:crypto';
-import { createJiti } from 'jiti';
-const jiti = createJiti(import.meta.url, { interopDefault: false });
-const W = new URL('../../src/components/world', import.meta.url).pathname;
-const map = { ...(await jiti.import(W + '/map.ts')), ...(await jiti.import(W + '/worldgen.ts')), ...(await jiti.import(W + '/generate.ts')) };
-const terrain = await jiti.import(W + '/worldgen-terrain.ts');
-const { WORLD_EDITS } = await jiti.import(W + '/world-edits.ts');
-const { editExport } = await jiti.import(W + '/build.ts');
-const { FRONTIER } = await jiti.import(W + '/ui/chunks.ts');
-const { settleFluids } = await jiti.import(W + '/fluids.ts');
-const { WORLD, EDITS, CODES, SIZE_Y, Y0, X0, Z0, buildWorld, generateWorld, applyWorldEdits, placeBlock, removeBlock, resetWorld, visibleDecor, mapVersions, decorSupportY, PLAYER_STATE, SEA_LEVEL } = map;
+const W = new URL('../../src/world', import.meta.url).pathname;
+const modules = ['map/index', 'worldgen/arena/index', 'worldgen/edits', 'worldgen/generate', 'worldgen/plants', 'worldgen/trees'];
+const map = Object.assign({}, ...(await Promise.all(modules.map((name) => import(`${W}/${name}.ts`)))));
+const terrain = await import(W + '/worldgen/terrain.ts');
+const { WORLD_EDITS } = await import(W + '/worldgen/edits.ts');
+const { editExport } = await import(W + '/build/saving.ts');
+const { FRONTIER } = await import(W + '/map/chunks.ts');
+const { settleFluids } = await import(W + '/map/fluids.ts');
+const { WORLD, EDITS, CODES, SIZE_Y, Y0, X0, Z0, buildWorld, generateWorld, applyWorldEdits, placeBlock, removeBlock, resetWorld, visibleDecor, mapVersions, decorSupportY, SEA_LEVEL } = map;
 const { SURFACE, LIQUID, PLANTS, OPEN_SEA, ROW_ORDER, LAVA_SOURCE, terrainSteps } = terrain;
 
 let pass = 0, fail = 0;
@@ -654,8 +653,7 @@ const fresh = (order) => {
   place(100, TOP, 100, 'stone');
   remove(100, Y0, 100);
   const edited = hash(codes);
-  const { json } = editExport(EDITS, PLAYER_STATE);
-  const rows = JSON.parse(`[${json.replace(/'/g, '"').replace(/,\s*$/, '')}]`);
+  const rows = editExport(EDITS);
   const baked = fresh(ROW_ORDER);
   applyWorldEdits(baked, rows);
   check('bake: exported rows applied after the terrain rebuild the edited store exactly (far, sea, peak, arena, top and bottom)', ops.every(Boolean) && edited !== generated && hash(baked.codes) === edited, `${ops.length} edits -> ${rows.length} rows, edited ${edited}, baked ${hash(baked.codes)}`);

@@ -1,7 +1,5 @@
 .git
-.next
-out
+.claude
 node_modules
-.env
+dist
 .env*
-deploy/data

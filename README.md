@@ -1,5 +1,7 @@
 # kryo.dev
 
-> Personal portfolio with a walkable minecraft world.
+My portfolio: a project list, and a Minecraft world where each project is an arcade machine.
 
-Portfolio featuring a project grid and `/world` - a Minecraft-style hub where you walk between arcade machines, each one showcasing a project (press `E` to inspect).
+**https://kryo.dev**
+
+![minecraft](public/images/world-sunset.webp)
