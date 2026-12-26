@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/ui/Button';
 import { checkpointWorld, EDITS, resetWorld } from '../map';
 import { MenuOverlay, MenuTitle } from '../ui/Menu';
@@ -16,6 +16,19 @@ export default function SaveDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const rows = editExport(EDITS);
+
+  useEffect(() => {
+    if (!saving) return;
+    const holdEscape = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') e.stopImmediatePropagation();
+    };
+    window.addEventListener('keydown', holdEscape, true);
+    window.addEventListener('keyup', holdEscape, true);
+    return () => {
+      window.removeEventListener('keydown', holdEscape, true);
+      window.removeEventListener('keyup', holdEscape, true);
+    };
+  }, [saving]);
 
   const save = async () => {
     setSaving(true);

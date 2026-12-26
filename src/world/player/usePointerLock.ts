@@ -1,4 +1,6 @@
 import { Dispatch, SetStateAction, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { EDITS } from '../map';
+import { BUILD_ENABLED } from './input';
 import { getSettings } from './settings';
 
 type KeyboardLock = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
@@ -125,7 +127,8 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
       if (document.pointerLockElement) e.preventDefault();
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!document.pointerLockElement) return;
+      const unsaved = BUILD_ENABLED && EDITS.length > 0;
+      if (!document.pointerLockElement && !unsaved) return;
       e.preventDefault();
       e.returnValue = '';
     };
