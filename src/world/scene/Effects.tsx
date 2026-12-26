@@ -8,7 +8,7 @@ import {
   ToneMapping,
   Vignette,
 } from '@react-three/postprocessing';
-import { Mesh, WebGLRenderer } from 'three';
+import { Mesh, Vector2, WebGLRenderer } from 'three';
 import { LOW_END } from '../quality';
 
 const ADD = 0;
@@ -16,7 +16,18 @@ const ACES_FILMIC = 6;
 
 export type Composer = ComponentRef<typeof EffectComposer>;
 
+const size = new Vector2();
+
+function fitComposer(gl: WebGLRenderer, composer: Composer) {
+  const { width, height } = composer.inputBuffer;
+  gl.getDrawingBufferSize(size);
+  if (size.x === width && size.y === height) return;
+  gl.getSize(size);
+  composer.setSize(size.x, size.y);
+}
+
 export function drawFrame(gl: WebGLRenderer, composer: Composer, delta: number) {
+  fitComposer(gl, composer);
   const { autoClear } = gl;
   gl.autoClear = LOW_END;
   composer.render(delta);
