@@ -3,21 +3,10 @@ import { settleFluids } from '../map/fluids';
 import { DecorSpot, PlantKind, SEA_LEVEL } from '../map/layout';
 import { hash2, valueNoise } from '../map/noise';
 import { columnIndex, SIZE_X, SIZE_Y, SIZE_Z, Voxels, X0, Y0, Z0 } from '../map/voxels';
-import {
-  growTree,
-  MAX,
-  MIN,
-  OAK_GAP,
-  plantAt,
-  shadesSun,
-  STREAM_GATE,
-  SUN_BEARING,
-  terrainHeight,
-  treeChance,
-  treeGap,
-  treePriority,
-  VEG_FREE,
-} from './arena';
+import { MAX, MIN, STREAM_GATE, terrainHeight } from './arena/shape';
+import { VEG_FREE } from './edits';
+import { plantAt } from './plants';
+import { growTree, OAK_GAP, shadesSun, SUN_BEARING, treeChance, treeGap, treePriority } from './trees';
 
 const WORLD_MAX = X0 + SIZE_X - 1;
 export const OPEN_SEA = 6;

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 const W = new URL('../../src/world', import.meta.url).pathname;
-const map = { ...(await import(W + '/map/index.ts')), ...(await import(W + '/worldgen/arena.ts')), ...(await import(W + '/worldgen/generate.ts')) };
+const modules = ['map/index', 'worldgen/arena/index', 'worldgen/edits', 'worldgen/generate', 'worldgen/plants', 'worldgen/trees'];
+const map = Object.assign({}, ...(await Promise.all(modules.map((name) => import(`${W}/${name}.ts`)))));
 const terrain = await import(W + '/worldgen/terrain.ts');
-const { WORLD_EDITS } = await import(W + '/worldgen/world-edits.ts');
+const { WORLD_EDITS } = await import(W + '/worldgen/edits.ts');
 const { editExport } = await import(W + '/build/palette.ts');
 const { FRONTIER } = await import(W + '/map/chunks.ts');
 const { settleFluids } = await import(W + '/map/fluids.ts');
