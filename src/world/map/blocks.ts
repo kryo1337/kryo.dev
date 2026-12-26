@@ -222,7 +222,6 @@ const GENERIC_IDS: Partial<Record<BlockId, BlockId>> = Object.fromEntries([
 
 export const genericId = (id: BlockId): BlockId => GENERIC_IDS[id] ?? id;
 
-export type ShapedBlockId = (typeof SHAPED_IDS)[number];
 
 export const NON_OCCLUDING = new Set<BlockId>([...LIQUID_IDS, ...FLOW_IDS, 'hedge', 'lamp', 'lantern', 'ice', 'slime', 'glassClay', ...SHAPED_IDS]);
 

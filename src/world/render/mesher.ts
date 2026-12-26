@@ -36,7 +36,7 @@ export interface ChunkMesh {
   flips: Uint8Array;
 }
 
-export interface MeshGroup {
+interface MeshGroup {
   start: number;
   count: number;
   material: number;
@@ -158,7 +158,7 @@ export function paneBoxes(x: number, y: number, z: number): Box[] {
 const minus = ([a0, a1]: Span, [b0, b1]: Span): Span[] =>
   ([[a0, Math.min(a1, b0)], [Math.max(a0, b1), a1]] as Span[]).filter(([lo, hi]) => lo < hi);
 
-export function paneDrawBoxes(x: number, y: number, z: number): Box[] {
+function paneDrawBoxes(x: number, y: number, z: number): Box[] {
   const [xs, zs] = paneArms(x, y, z);
   const out: Box[] = xs ? [xArm(xs)] : [];
   if (!zs) return out;
@@ -189,7 +189,7 @@ const FENCE_HEIGHT: Span = [0, 1.5];
 
 export const fenceBoxes = (x: number, y: number, z: number) => fenceShape(x, y, z, FENCE_HEIGHT, [FENCE_HEIGHT], FENCE_POST);
 
-export const fenceDrawBoxes = (x: number, y: number, z: number) => fenceShape(x, y, z, [0, 1], FENCE_RAILS, PANE_BAND);
+const fenceDrawBoxes = (x: number, y: number, z: number) => fenceShape(x, y, z, [0, 1], FENCE_RAILS, PANE_BAND);
 
 const CHAIN_PLANES: Box[] = [
   [0.4375, 0, 0.5, 0.5625, 1, 0.5],

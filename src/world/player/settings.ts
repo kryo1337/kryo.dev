@@ -40,7 +40,7 @@ export const DEFAULT_BINDS: Binds = {
   restart: 'KeyR',
 };
 
-export const DEFAULT_SETTINGS: Settings = {
+const DEFAULT_SETTINGS: Settings = {
   binds: DEFAULT_BINDS,
   toggleSprint: true,
   sensitivity: 30,
@@ -98,7 +98,7 @@ export function updateSettings(patch: Partial<Settings>) {
   listeners.forEach((listener) => listener());
 }
 
-export function subscribeSettings(listener: () => void) {
+function subscribeSettings(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

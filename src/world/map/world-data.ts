@@ -34,26 +34,6 @@ export function isMachineCell(x: number, y: number, z: number): boolean {
   return WORLD.machineCells.has(voxelIndex(x, y, z));
 }
 
-export function intersectsMachine(
-  minX: number,
-  maxX: number,
-  minY: number,
-  maxY: number,
-  minZ: number,
-  maxZ: number
-): boolean {
-  for (const b of WORLD.machineBoxes) {
-    if (
-      minX < b.maxX && maxX > b.minX &&
-      minY < b.maxY && maxY > b.minY &&
-      minZ < b.maxZ && maxZ > b.minZ
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function decorVisible(spot: DecorSpot): boolean {
   const support = decorSupportY(spot);
   return blockAt(spot.x, support, spot.z) !== undefined && blockAt(spot.x, support + 1, spot.z) === undefined;
@@ -162,10 +142,6 @@ function applyCell(x: number, y: number, z: number, id: BlockId | undefined) {
 
 export function blockAt(x: number, y: number, z: number): BlockId | undefined {
   return voxelAt(WORLD.voxels, x, y, z);
-}
-
-export function isWater(x: number, y: number, z: number): boolean {
-  return LIQUID_KIND[voxelCode(WORLD.voxels, x, y, z)] === LIQUID_KIND[CODES.water];
 }
 
 const positionCache = new Map<TrackedId, { version: number; positions: [number, number, number][] }>();

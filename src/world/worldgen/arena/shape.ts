@@ -29,7 +29,7 @@ export function inPond(x: number, z: number): boolean {
   return dx * dx + dz * dz <= 1;
 }
 
-export function hillHeight(x: number, z: number): number {
+function hillHeight(x: number, z: number): number {
   const d = Math.max(Math.abs(x), Math.abs(z));
   if (d <= PLAZA + 2) return 0;
   if (Math.abs(x) <= 2 && z >= 13 && z <= 18) return 0;

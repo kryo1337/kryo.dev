@@ -7,7 +7,7 @@ export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number
 
 type Mark = { key: string; x: number; y: number; z: number };
 
-export type BestStore = Pick<Storage, 'getItem' | 'setItem'>;
+type BestStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 export type Run = {
   phase: 'idle' | 'ready' | 'armed' | 'running' | 'finished';
@@ -20,7 +20,7 @@ export type Run = {
   storage: () => BestStore;
 };
 
-export type RunView = {
+type RunView = {
   phase: Exclude<Run['phase'], 'idle'>;
   time: number;
   best: number | null;
