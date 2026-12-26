@@ -46,7 +46,7 @@ export default function ImageLightbox({
             animate={{ scale: 1 }}
             exit={prefersReducedMotion ? undefined : { scale: 0.95 }}
             transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}
-            className="mc-map-frame relative box-content aspect-[16/9] w-[calc(min(95vw,90vh*16/9)-40px)] cursor-zoom-out bg-black md:w-[calc(min(90vw,90vh*16/9)-80px)]"
+            className="mc-map-frame relative box-content aspect-[16/9] w-[calc(min(95vw,90dvh*16/9)-40px)] cursor-zoom-out bg-black md:w-[calc(min(90vw,90dvh*16/9)-80px)]"
           >
             {image.placeholder && (
               <img decoding="async" src={image.placeholder} alt="" className="absolute inset-0 h-full w-full object-contain [image-rendering:auto]" />

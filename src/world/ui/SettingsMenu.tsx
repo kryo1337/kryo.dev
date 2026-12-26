@@ -1,13 +1,16 @@
 import { ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Action, ACTION_LABELS, ACTIONS, DEFAULT_BINDS, getSettings, keyLabel, updateSettings, useSettings } from '../player/settings';
+import { TOUCH } from '../player/touch';
 import { Button } from '@/ui/Button';
 import Panel from '@/ui/Panel';
 import Slider from './Slider';
 import { TOOLTIP } from '@/ui/styles';
 
+const TOGGLE = 'max-sm:px-2 max-sm:text-[12px] max-[380px]:whitespace-normal max-[380px]:leading-[1.4]';
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3">
+    <section className="space-y-3 [@media(max-height:500px)]:space-y-2">
       <h3 className="flex items-center gap-3 font-tui text-[20px] uppercase leading-none tracking-wider text-[#9d9daa]">
         {title}
         <span className="h-[2px] flex-1 bg-white/10" />
@@ -56,50 +59,54 @@ export default function SettingsMenu({ onBack }: { onBack: () => void }) {
     <Panel
       title="Settings"
       className="w-full max-w-[840px]"
-      bodyClassName="space-y-5"
+      bodyClassName="space-y-5 [@media(max-height:500px)]:space-y-4"
       footer={
         <>
-          <Button onClick={() => updateSettings({ binds: DEFAULT_BINDS })} className="flex-1">
-            Reset controls
-          </Button>
+          {!TOUCH && (
+            <Button onClick={() => updateSettings({ binds: DEFAULT_BINDS })} className="flex-1">
+              Reset controls
+            </Button>
+          )}
           <Button onClick={onBack} className="flex-1">
             Done
           </Button>
         </>
       }
     >
-      <Section title="Controls">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-2">
-          {ACTIONS.map((action) => {
-            const conflict = conflicts.has(action);
-            const label = capturing === action ? '> press a key <' : keyLabel(binds[action]);
-            return (
-              <div key={action} className="flex items-center justify-between gap-3">
-                <span className={`font-tui text-[22px] leading-none ${conflict ? 'text-[#ff6b6b]' : 'text-[#dcdce4]'}`}>
-                  {ACTION_LABELS[action]}
-                </span>
-                <Button
-                  size="md"
-                  danger={conflict}
-                  aria-label={`${ACTION_LABELS[action]}: ${label}${conflict ? ', conflicts with another action' : ''}`}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    setCapturing(action);
-                  }}
-                  className="w-[17.5rem]"
-                >
-                  {label}
-                </Button>
-              </div>
-            );
-          })}
-        </div>
-        {conflicts.size > 0 && (
-          <p className="font-tui text-[20px] leading-none text-[#ff6b6b]">Keys in red are bound to more than one action</p>
-        )}
-      </Section>
+      {!TOUCH && (
+        <Section title="Controls">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+            {ACTIONS.map((action) => {
+              const conflict = conflicts.has(action);
+              const label = capturing === action ? '> press a key <' : keyLabel(binds[action]);
+              return (
+                <div key={action} className="flex items-center justify-between gap-3">
+                  <span className={`font-tui text-[22px] leading-none ${conflict ? 'text-[#ff6b6b]' : 'text-[#dcdce4]'}`}>
+                    {ACTION_LABELS[action]}
+                  </span>
+                  <Button
+                    size="md"
+                    danger={conflict}
+                    aria-label={`${ACTION_LABELS[action]}: ${label}${conflict ? ', conflicts with another action' : ''}`}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      setCapturing(action);
+                    }}
+                    className="w-[17.5rem]"
+                  >
+                    {label}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+          {conflicts.size > 0 && (
+            <p className="font-tui text-[20px] leading-none text-[#ff6b6b]">Keys in red are bound to more than one action</p>
+          )}
+        </Section>
+      )}
 
-      <Section title="Mouse">
+      <Section title={TOUCH ? 'Touch' : 'Mouse'}>
         <Slider
           label="Sensitivity"
           value={settings.sensitivity}
@@ -111,28 +118,33 @@ export default function SettingsMenu({ onBack }: { onBack: () => void }) {
       </Section>
 
       <Section title="Gameplay">
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            aria-pressed={settings.toggleSprint}
-            onClick={() => updateSettings({ toggleSprint: !settings.toggleSprint })}
-          >
-            Toggle sprint: {settings.toggleSprint ? 'ON' : 'OFF'}
-          </Button>
+        <div className={TOUCH ? 'flex flex-col gap-2' : 'grid grid-cols-2 gap-2'}>
+          {!TOUCH && (
+            <Button
+              aria-pressed={settings.toggleSprint}
+              onClick={() => updateSettings({ toggleSprint: !settings.toggleSprint })}
+            >
+              Toggle sprint: {settings.toggleSprint ? 'ON' : 'OFF'}
+            </Button>
+          )}
           <Button
             aria-pressed={settings.viewBobbing}
             onClick={() => updateSettings({ viewBobbing: !settings.viewBobbing })}
+            className={TOGGLE}
           >
             View bobbing: {settings.viewBobbing ? 'ON' : 'OFF'}
           </Button>
-          <Button
-            aria-pressed={settings.fullscreenOnPlay}
-            onClick={() => updateSettings({ fullscreenOnPlay: !settings.fullscreenOnPlay })}
-            className="col-span-2"
-          >
-            Fullscreen on play: {settings.fullscreenOnPlay ? 'ON' : 'OFF'}
-          </Button>
+          {document.fullscreenEnabled && (
+            <Button
+              aria-pressed={settings.fullscreenOnPlay}
+              onClick={() => updateSettings({ fullscreenOnPlay: !settings.fullscreenOnPlay })}
+              className={`col-span-2 ${TOGGLE}`}
+            >
+              Fullscreen on play: {settings.fullscreenOnPlay ? 'ON' : 'OFF'}
+            </Button>
+          )}
         </div>
-        {!settings.fullscreenOnPlay && ctrlActions.length > 0 && (
+        {!TOUCH && !settings.fullscreenOnPlay && ctrlActions.length > 0 && (
           <p role="note" className={`${TOOLTIP} flex items-center gap-3 px-3 py-2`}>
             <span className="font-minecraft text-[16px] leading-none text-[#f5a524] [text-shadow:2px_2px_0_#3d2600]">!</span>
             <span className="font-tui text-[20px] leading-tight text-[#eadfb8]">

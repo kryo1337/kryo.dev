@@ -32,7 +32,7 @@ export default function Slider({
         className="absolute inset-y-0 w-4 border-2 border-black bg-[#6b6b6b] shadow-[inset_2px_2px_0_#a0a0a0,inset_-2px_-2px_0_#434343] peer-hover:bg-[#82869a] peer-focus-visible:bg-[#82869a] peer-hover:border-white peer-focus-visible:border-white"
         style={{ left: `calc(${t * 100}% - ${Math.round(t * 16)}px)` }}
       />
-      <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center font-minecraft text-[16px] leading-none text-white [text-shadow:2px_2px_0_#2a2a2a]">
+      <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center font-minecraft text-[16px] leading-none max-sm:text-[12px] text-white [text-shadow:2px_2px_0_#2a2a2a]">
         {text}
       </span>
     </div>

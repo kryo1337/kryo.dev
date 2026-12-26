@@ -202,7 +202,7 @@ export default function TouchControls({ onPause }: { onPause: () => void }) {
         onPointerCancel={look.end}
       />
       <Joystick />
-      <Corner className="top-[calc(0.75rem+env(safe-area-inset-top))] gap-2">
+      <Corner className="top-[calc(0.75rem+env(safe-area-inset-top))] gap-2 portrait:flex-col-reverse">
         {running && <TouchButton label="Restart parkour" icon="restart" className="size-11" onDown={pressRestart} />}
         <TouchButton
           label="Zoom"

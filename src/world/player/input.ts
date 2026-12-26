@@ -25,3 +25,16 @@ export function controlsList(binds: Binds): ControlHint[] {
     { keys: ['Esc'], action: 'Pause' },
   ];
 }
+
+export const TOUCH_CONTROLS = [
+  { action: 'Move', how: 'Left stick' },
+  { action: 'Sprint', how: 'Push stick far forward' },
+  { action: 'Look around', how: 'Drag the screen' },
+  { action: 'Jump', how: 'Jump button' },
+  { action: 'Fly', how: 'Jump twice' },
+  { action: 'Sneak', how: 'Sneak button (tap to toggle, hold to go down while flying)' },
+  { action: 'Inspect', how: 'Tap a machine or the Inspect button' },
+  { action: 'Zoom', how: 'Zoom button' },
+  { action: 'Restart parkour', how: 'Restart button (shown during a run)' },
+  { action: 'Pause', how: 'Pause button' },
+];
