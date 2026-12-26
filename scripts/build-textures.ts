@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { LAYER_SIZE, LAYERS, LAYERS_FILE } from '../src/components/world/render/layers';
+import { LAYER_SIZE, LAYERS, LAYERS_FILE } from '../src/world/render/layers';
 
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
 

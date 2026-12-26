@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { encodeWorld } from '../src/components/world/bake';
-import { generateWorld } from '../src/components/world/generate';
-import { WORLD } from '../src/components/world/map';
+import { encodeWorld } from '../src/world/worldgen/bake';
+import { generateWorld } from '../src/world/worldgen/generate';
+import { WORLD } from '../src/world/map';
 
 const OUT = new URL('../public/world/', import.meta.url);
 

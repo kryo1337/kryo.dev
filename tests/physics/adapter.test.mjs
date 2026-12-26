@@ -1,13 +1,13 @@
-const W = new URL('../../src/components/world', import.meta.url).pathname;
-const map = await import(W + '/map.ts');
+const W = new URL('../../src/world', import.meta.url).pathname;
+const map = await import(W + '/map/index.ts');
 const core = await import(W + '/physics/mc189.ts');
 const { PHYSICS_WORLD, blockBoxes } = await import(W + '/physics/world.ts');
 const mesher = await import(W + '/render/mesher.ts');
 const packing = await import(W + '/render/packing.ts');
-const { editExport } = await import(W + '/build.ts');
-const terrain = await import(W + '/worldgen-terrain.ts');
+const { editExport } = await import(W + '/build/palette.ts');
+const terrain = await import(W + '/worldgen/terrain.ts');
 const { WORLD, EDITS, SPAWN, WORLD_EDGE, blockAt, isSolid, isMachineCell, forEachVoxel, placeBlock, removeBlock } = map;
-const { applyWorldEdits, generateWorld } = await import(W + '/generate.ts');
+const { applyWorldEdits, generateWorld } = await import(W + '/worldgen/generate.ts');
 for (const steps = generateWorld(); !steps.next().done; );
 const PATCH = { x0: -11, x1: 11, z0: -8, z1: -5 };
 const paving = [];
@@ -458,7 +458,7 @@ const yawOf = (d) => DIRS[d][2];
   }
   check('glassClay: full collision and drawn full, not occluding', sameBoxes(rel('glassClay'), FULL_BOX) && sameBoxes(mesher.drawBoxes('glassClay', 0, 0, 0), FULL_BOX) && map.OPAQUE[map.CODES.glassClay] === 0 && isSolidCode('glassClay'));
   check('chain: thin collision box, drawn as two crossed planes inside it, not occluding', sameBoxes(rel('chain'), [[0.4375, 0, 0.4375, 0.5625, 1, 0.5625]]) && sameBoxes(mesher.drawBoxes('chain', 0, 0, 0), [[0.4375, 0, 0.5, 0.5625, 1, 0.5], [0.5, 0, 0.4375, 0.5, 1, 0.5625]]) && map.OPAQUE[map.CODES.chain] === 0);
-  const { PALETTE } = await import(W + '/build.ts');
+  const { PALETTE } = await import(W + '/build/palette.ts');
   const generic = [...new Set(map.BLOCK_IDS.slice(map.CODES.leavesPink).map(map.genericId))];
   check('palette: every new block is in it once, by its generic id', new Set(PALETTE).size === PALETTE.length && generic.every((id) => PALETTE.includes(id)) && PALETTE.every((id) => map.genericId(id) === id), generic.filter((id) => !PALETTE.includes(id)).join(' '));
 }
@@ -613,7 +613,7 @@ const yawOf = (d) => DIRS[d][2];
 {
   const grid = await import(W + '/render/grid.ts');
   const sectors = await import(W + '/render/sectors.ts');
-  const { CHUNKS, chunkAt, drain } = await import(W + '/ui/chunks.ts');
+  const { CHUNKS, chunkAt, drain } = await import(W + '/map/chunks.ts');
   const ARENA_CHUNKS = [...new Set(Array.from({ length: 77 * 77 }, (_, i) => chunkAt(Math.floor(i / 77) - 38, (i % 77) - 38)))];
   drain(sectors.buildMeshes(ARENA_CHUNKS, () => {}));
   const KEYS = ['groups', 'shorts', 'bytes', 'water', 'flips'];
@@ -764,9 +764,9 @@ const yawOf = (d) => DIRS[d][2];
 
 {
   const { createHash } = await import('node:crypto');
-  const { settleFluids } = await import(W + '/fluids.ts');
+  const { settleFluids } = await import(W + '/map/fluids.ts');
   const { WATER_GROUP } = mesher;
-  const { chunkAt } = await import(W + '/ui/chunks.ts');
+  const { chunkAt } = await import(W + '/map/chunks.ts');
   const { resetWorld, voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES, PLAYER_STATE } = map;
   const codes = WORLD.voxels.codes;
   const hash = (a = codes) => createHash('sha1').update(a).digest('hex');
@@ -874,7 +874,7 @@ const yawOf = (d) => DIRS[d][2];
 }
 
 {
-  const { CHUNKS } = await import(W + '/ui/chunks.ts');
+  const { CHUNKS } = await import(W + '/map/chunks.ts');
   const { SURFACES, LAVA_GROUP } = await import(W + '/render/surfaces.ts');
   const grid = await import(W + '/render/grid.ts');
   const { WATER_GROUP, WATER_TOP } = mesher;

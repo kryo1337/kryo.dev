@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { type Browser, chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { personalProjects } from '../src/lib/data';
+import { personalProjects } from '../src/projects';
 
 const LOAD_MS = 45_000;
 const DRIVER_NOISE = 'GL Driver Message';

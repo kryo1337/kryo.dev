@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-const W = new URL('../../src/components/world', import.meta.url).pathname;
-const map = { ...(await import(W + '/map.ts')), ...(await import(W + '/worldgen.ts')), ...(await import(W + '/generate.ts')) };
-const terrain = await import(W + '/worldgen-terrain.ts');
-const { WORLD_EDITS } = await import(W + '/world-edits.ts');
-const { editExport } = await import(W + '/build.ts');
-const { FRONTIER } = await import(W + '/ui/chunks.ts');
-const { settleFluids } = await import(W + '/fluids.ts');
+const W = new URL('../../src/world', import.meta.url).pathname;
+const map = { ...(await import(W + '/map/index.ts')), ...(await import(W + '/worldgen/arena.ts')), ...(await import(W + '/worldgen/generate.ts')) };
+const terrain = await import(W + '/worldgen/terrain.ts');
+const { WORLD_EDITS } = await import(W + '/worldgen/world-edits.ts');
+const { editExport } = await import(W + '/build/palette.ts');
+const { FRONTIER } = await import(W + '/map/chunks.ts');
+const { settleFluids } = await import(W + '/map/fluids.ts');
 const { WORLD, EDITS, CODES, SIZE_Y, Y0, X0, Z0, buildWorld, generateWorld, applyWorldEdits, placeBlock, removeBlock, resetWorld, visibleDecor, mapVersions, decorSupportY, PLAYER_STATE, SEA_LEVEL } = map;
 const { SURFACE, LIQUID, PLANTS, OPEN_SEA, ROW_ORDER, LAVA_SOURCE, terrainSteps } = terrain;
 

@@ -4,8 +4,8 @@ import {
   tick,
   degreesPerCount,
   sensitivityFromPercent,
-} from "../../src/components/world/physics/mc189.ts";
-import type { BlockMaterial, Box, PhysicsWorld, TickInput } from "../../src/components/world/physics/types.ts";
+} from "../../src/world/physics/mc189.ts";
+import type { BlockMaterial, Box, PhysicsWorld, TickInput } from "../../src/world/physics/types.ts";
 
 const file = process.argv[2] ?? new URL("./vectors.json", import.meta.url);
 const data = JSON.parse(readFileSync(file, "utf8"));
