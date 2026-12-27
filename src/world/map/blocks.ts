@@ -275,10 +275,11 @@ const GENERIC_IDS: Partial<Record<BlockId, BlockId>> = Object.fromEntries([
   ...TRAPDOOR_IDS.map((id) => [id, 'trapdoor']),
   ...AXIS_MODELS.flatMap((id) => AXES.map((axis) => [`${id}${axis}`, id])),
   ...FACING_MODELS.flatMap((id) => FACINGS.map((facing) => [`${id}${facing}`, id.replace(/^(slope|steep)Top$/, '$1')])),
+  ['slopeTop', 'slope'],
+  ['steepTop', 'steep'],
 ]);
 
 export const genericId = (id: BlockId): BlockId => GENERIC_IDS[id] ?? id;
-
 
 export const NON_OCCLUDING = new Set<BlockId>([...LIQUID_IDS, ...FLOW_IDS, 'hedge', 'lamp', 'lantern', 'ice', 'slime', 'glassClay', ...SHAPED_IDS]);
 
