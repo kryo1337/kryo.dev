@@ -12,6 +12,7 @@ interface Design {
   fill: Fill;
   shade?: (x: number, y: number, z: number) => number;
   height?: number;
+  open?: boolean;
 }
 
 export interface ModelQuad {
@@ -71,6 +72,7 @@ const lattice = (pattern: (u: number, v: number) => boolean): Design[] =>
       from: [0, 0, 3],
       to: [8, 8, 5],
       fill: (x, y) => (pattern(cu + x, cv + y) ? 'bronze' : null),
+      open: true,
     };
   });
 
@@ -359,6 +361,51 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
   ],
 };
 
+const COARSE = 2;
+const even = (n: number) => n % 2 === 0;
+
+function keepsThinBar(fill: Fill, x: number, y: number, z: number): boolean {
+  const [a, b, c, d] = [fill(x, y, z), fill(x + 1, y, z), fill(x, y + 1, z), fill(x + 1, y + 1, z)].map(Boolean);
+  const column = Math.floor(x / COARSE);
+  const row = Math.floor(y / COARSE);
+  if (a === c && b === d) return even(Math.floor(column / 2));
+  if (a === b && c === d) return even(Math.floor(row / 2));
+  return even(column + row);
+}
+
+function coarsen({ from, to, fill, shade, height, open }: Design): Design {
+  const cubes = new Map<number, { material: BlockId | null; shade: number }>();
+  const width = to[0] - from[0];
+  const depth = to[2] - from[2];
+  const cubeAround = (x: number, y: number, z: number) => {
+    const [x0, y0, z0] = [x, y, z].map((v, a) => v - ((v - from[a]) % COARSE));
+    const key = ((y0 - from[1]) * depth + z0 - from[2]) * width + x0 - from[0];
+    let cube = cubes.get(key);
+    if (cube) return cube;
+    const counts = new Map<BlockId, number>();
+    let filled = 0;
+    let total = 0;
+    let shades = 0;
+    for (let i = x0; i < Math.min(to[0], x0 + COARSE); i++) {
+      for (let j = y0; j < Math.min(to[1], y0 + COARSE); j++) {
+        for (let k = z0; k < Math.min(to[2], z0 + COARSE); k++) {
+          total++;
+          const material = fill(i, j, k);
+          if (!material) continue;
+          filled++;
+          shades += shade ? shade(i, j, k) : 1;
+          counts.set(material, (counts.get(material) ?? 0) + 1);
+        }
+      }
+    }
+    const [material] = [...counts].reduce<[BlockId | null, number]>((most, entry) => (entry[1] > most[1] ? entry : most), [null, 0]);
+    const kept = filled * 2 === total && open ? keepsThinBar(fill, x0, y0, z0) : filled * 2 >= total;
+    cubes.set(key, (cube = { material: kept ? material : null, shade: shades / Math.max(1, filled) }));
+    return cube;
+  };
+  return { from, to, height, fill: (x, y, z) => cubeAround(x, y, z).material, shade: (x, y, z) => cubeAround(x, y, z).shade };
+}
+
 const TURNS = { S: 0, E: 1, N: 2, W: 3, X: 0, Z: 3 };
 
 function turned(x: number, z: number, turns: number): [number, number] {
@@ -504,17 +551,18 @@ const built = new Map<string, ModelCell[]>();
 
 export const isModel = (id: BlockId): id is ModelId => MODELS.has(id);
 
-export function modelAt(id: ModelId, x: number, y: number, z: number): ModelCell[] {
+export function modelAt(id: ModelId, x: number, y: number, z: number, coarse = false): ModelCell[] {
   const { designs, turns } = SOURCES.get(id)!;
   const side = TILE / CUBES;
   const along = turns === 3 ? z : x;
   const variant = designs.length > 1 ? wrap(along, side) * side + wrap(y, side) : 0;
-  const key = `${id}${variant}`;
+  const key = `${id}${variant}${coarse ? 'c' : ''}`;
   let model = built.get(key);
-  if (!model) built.set(key, (model = buildModel(designs[variant], turns)));
+  if (!model) built.set(key, (model = buildModel(coarse ? coarsen(designs[variant]) : designs[variant], turns)));
   return model;
 }
 
 const WIDE = new Set<BlockId>(WIDE_MODEL_IDS);
 
-export const modelBoxes = (id: ModelId, x: number, y: number, z: number): Box[] => (WIDE.has(id) ? [] : modelAt(id, x, y, z)[0].boxes);
+export const modelBoxes = (id: ModelId, x: number, y: number, z: number, coarse = false): Box[] =>
+  WIDE.has(id) ? [] : (modelAt(id, x, y, z, coarse)[0]?.boxes ?? []);

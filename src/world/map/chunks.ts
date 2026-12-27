@@ -3,6 +3,7 @@ import { BLOCK_IDS, BlockId, columnIndex, hash2, LIQUID_IDS, LIQUID_KIND, SIZE_X
 export const CHUNK = 16;
 const ORIGIN = X0;
 export const CHUNKS = SIZE_X / CHUNK;
+export const SECTOR = 5;
 export const PIXELS = 10;
 export const MAP_SIZE = CHUNKS * PIXELS;
 

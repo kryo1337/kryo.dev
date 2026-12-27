@@ -1,9 +1,9 @@
-import { CHUNKS } from '../map/chunks';
+import { CHUNKS, SECTOR } from '../map/chunks';
+import { forgetSand } from './dunes';
 import { lightWorld } from './grid';
-import { ChunkMesh, forgetSand, MeshBuffers, meshChunk, packChunks } from './mesher';
+import { ChunkMesh, MeshBuffers, meshChunk, packChunks } from './mesher';
 
-const SECTOR = 5;
-const SECTORS = CHUNKS / SECTOR;
+export const SECTORS = CHUNKS / SECTOR;
 const PRODUCTION = process.env.NODE_ENV === 'production';
 
 export interface SectorBuffers {

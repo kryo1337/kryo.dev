@@ -608,7 +608,7 @@ const yawOf = (d) => DIRS[d][2];
   const { CHUNKS, chunkAt, drain } = await import(W + '/map/chunks.ts');
   const ARENA_CHUNKS = [...new Set(Array.from({ length: 77 * 77 }, (_, i) => chunkAt(Math.floor(i / 77) - 38, (i % 77) - 38)))];
   drain(sectors.buildMeshes(ARENA_CHUNKS, () => {}));
-  const KEYS = ['groups', 'shorts', 'bytes', 'water', 'flips'];
+  const KEYS = ['groups', 'slots', 'shorts', 'bytes', 'water', 'flips'];
   const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
   const sameMesh = (a, b) => !a === !b && (!a || KEYS.every((k) => bytes(a[k]).equals(bytes(b[k]))));
   const initial = ARENA_CHUNKS.map((c) => sectors.chunkMeshes[c]);
@@ -666,9 +666,27 @@ const yawOf = (d) => DIRS[d][2];
   const geometries = sectors.sectorGeometries(-1).flatMap((s) => [s.blocks, s.water]).filter(Boolean);
   const quads = sectors.chunkMeshes.reduce((n, m) => n + (m ? m.flips.length : 0), 0);
   const indices = geometries.reduce((n, g) => n + g.index.count, 0);
-  const contiguous = geometries.every((g) => g.groups.every((grp, i) => grp.start === (i ? g.groups[i - 1].start + g.groups[i - 1].count : 0)) && g.groups.at(-1).start + g.groups.at(-1).count === g.index.count);
+  const contiguous = geometries.every((g) => {
+    const { near, far } = g.userData;
+    const [solid, ...rest] = g.attributes.blockLight && g.groups[0].materialIndex === 0 ? g.groups : [null, ...g.groups];
+    const end = solid ? far.start + far.count : 0;
+    return (!solid || [near, far].some((range) => range.start === solid.start && range.count === solid.count)) && near.start === 0 && near.count >= far.start &&
+      rest.every((grp, i) => grp.start === (i ? rest[i - 1].start + rest[i - 1].count : end)) && (rest.at(-1) ? rest.at(-1).start + rest.at(-1).count : end) === g.index.count;
+  });
   const bounded = geometries.every((g) => { const p = g.attributes.position, { center, radius } = g.boundingSphere; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - center.x, p.getY(i) - center.y, p.getZ(i) - center.z) > radius + 1e-3) return false; return true; });
   check('sector geometries hold every chunk quad once in contiguous material groups, inside their bounding spheres', indices === quads * 6 && contiguous && bounded && CHUNKS === 25, `${geometries.length} geometries, ${indices / 6} quads in sectors vs ${quads} in chunks`);
+  placeBlock(0, 70, 0, 'latticeStarX');
+  const reach = 40 + sectors.DETAIL_DISTANCE;
+  sectors.updateDetail(0, 0);
+  const shown = (x) => {
+    const switched = sectors.updateDetail(x, 0);
+    const { groups, userData } = sectors.sectorGeometries(-2).find(({ blocks }) => blocks).blocks;
+    return `${['near', 'far'].filter((level) => groups[0].start === userData[level].start && groups[0].count === userData[level].count)}${switched ? '!' : ''}`;
+  };
+  const levels = [0, reach + 5, reach + 7, reach + 1, reach - 1, 0].map(shown).join();
+  check('far version: a sector switches by the distance to its edge, with slack, and reports every switch once', levels === 'near,near,far!,far,near!,near', levels);
+  removeBlock(0, 70, 0);
+  sectors.sectorGeometries(-3);
 }
 
 {
@@ -922,6 +940,7 @@ const yawOf = (d) => DIRS[d][2];
     }
     return out;
   };
+  const SAND_FAR = mesher.PARTS.sandFar;
   let joined = 0, single = 0, grownQuads = 0;
   const uneven = [], loose = [];
   const bad = { position: new Set(), side: new Set(), normal: new Set(), shade: new Set(), slope: new Set() };
@@ -939,11 +958,13 @@ const yawOf = (d) => DIRS[d][2];
       if (corners[0].grown) {
         const box = spans(corners);
         grownQuads++;
+        if (q >= m.slots[SAND_FAR] && q < m.slots[SAND_FAR + 2]) continue;
         if (!corners.every(({ grown, normal, surface, d }) => grown && surface === corners[0].surface && d === corners[0].d && normal[d >> 1] === (d & 1 ? -1 : 1))) loose.push(`${c}:${q}`);
         else if (Math.abs(faceArea(box, corners[0].d) - areaOf(box)) > 1e-6) loose.push(`${c}:${q} ${blockAt(...box.map(([lo]) => Math.floor(lo)))} ${box.join(' ')}`);
         for (const { color, light } of corners) if (!(AO.has(Math.fround(color[0] / SHADE_UNITS)) && toned(color[1]) && lit(light))) bad.shade.add('merged');
         continue;
       }
+      if (q >= m.slots[SAND_FAR] && q < m.slots[SAND_FAR + 2]) continue;
       const slope = q < m.groups[LAVA_GROUP] && corners.some(({ normal }) => normal.filter((n) => n === 0).length !== 2);
       const normal = slope ? faceOf(corners) : corners[0].normal;
       const axis = normal.findIndex((n) => Math.abs(n) === 1);
@@ -979,11 +1000,35 @@ const yawOf = (d) => DIRS[d][2];
 
   check('merged faces: every one lies on faces of the blocks it covers, and per side, plane and surface they cover the same area as single faces', loose.length === 0 && uneven.length === 0 && grownQuads > 1000 && joined < single, `${single} faces in ${joined} quads, ${grownQuads} merged, off faces: ${loose.slice(0, 5).join('; ')}, uneven chunks ${uneven.slice(0, 5)}`);
 
+  const dunes = await import(W + '/render/dunes.ts');
+  const sizes = { near: 0, far: 0, open: 0, covered: 0 };
+  const rough = [];
+  for (let c = 0; c < CHUNKS * CHUNKS; c++) {
+    const m = mesher.meshChunk(c);
+    const x0 = Math.floor(c / CHUNKS) * 16, z0 = (c % CHUNKS) * 16;
+    for (let x = x0; x < x0 + 16; x++) for (let z = z0; z < z0 + 16; z++) if (dunes.isDune(x, z)) sizes.open++;
+    if (!m) continue;
+    sizes.near += m.slots[SAND_FAR - 1] - m.slots[SAND_FAR - 2];
+    sizes.far += m.slots[SAND_FAR + 1] - m.slots[SAND_FAR];
+    for (let q = m.slots[SAND_FAR]; q < m.slots[SAND_FAR + 1]; q++) {
+      const corners = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
+      if (corners[0].d !== 2) continue;
+      sizes.covered += areaOf(spans(corners).filter((_, a) => a !== 1));
+      for (const { position: [x, y, z], normal } of corners) {
+        const around = [-1, 0].flatMap((dx) => [-1, 0].map((dz) => dunes.sandTop(x + dx, z + dz))).filter((top) => top > -100);
+        if (y < Math.min(...around) - 0.01 || y > Math.max(...around) + 0.01 || normal[1] < 0.3) rough.push([x, y, z].join());
+      }
+    }
+  }
+  check('far version: coarse dunes cover every open dune column once, between the sand heights around each corner', rough.length === 0 && sizes.open > 1000 && sizes.covered === sizes.open, `${sizes.open} open columns, ${sizes.near} sand quads near, ${sizes.far} far, off: ${rough.slice(0, 4).join(' ')}`);
+
   const { modelAt, modelBoxes } = await import(W + '/render/models.ts');
   const inCell = (box) => box.every((n) => n >= 0 && n <= 1 && whole(n * 16)) && [0, 1, 2].every((a) => box[a] < box[a + 3]);
   const unfit = map.MODEL_IDS.filter((id) => {
     for (let x = 0; x < 6; x++) for (let y = 0; y < 6; y++) {
       const cells = modelAt(id, x, y, x);
+      const coarse = modelAt(id, x, y, x, true);
+      if (coarse.reduce((n, cell) => n + cell.quads.length, 0) > cells.reduce((n, cell) => n + cell.quads.length, 0) || !coarse.every(({ quads, boxes }) => quads.every(({ box }) => inCell(box)) && boxes.every(inCell)) || (coarse.length === 0)) return true;
       if (!cells.length || !cells.every(({ quads, boxes }) => quads.length && quads.every(({ box, shade }) => inCell(box) && shade > 0 && shade <= 1) && boxes.every(inCell)) || !modelBoxes(id, x, y, x).every(inCell)) return true;
     }
     return false;
