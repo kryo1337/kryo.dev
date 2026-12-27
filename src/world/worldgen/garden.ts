@@ -64,7 +64,7 @@ function surface(at: Builder, x: number, z: number) {
   return 0;
 }
 
-function heap(at: Builder, x: number, z: number, height: number) {
+export function heap(at: Builder, x: number, z: number, height: number) {
   const eighths = Math.round(height * 8);
   const full = eighths >> 3;
   for (let y = -3; y <= full; y++) {
@@ -85,7 +85,9 @@ function paved(x: number, z: number) {
   return away <= 14 || (inCross(x) && away <= 37) || (x > 28 && away <= 33);
 }
 
-function inGroove(x: number, away: number) {
+function inGroove(x: number, z: number) {
+  const away = Math.abs(z);
+  if (z < 0 && x >= JOG && x < -30) return false;
   if (x === JOG) return away >= 5 && away <= 10;
   return x > -50 && away === (x > JOG ? 5 : 10);
 }
@@ -96,7 +98,7 @@ function paving(at: Builder) {
       if (!paved(x, z)) continue;
       const away = Math.abs(z);
       at.fill([x, -3, z], [x, -2, z], 'sandstone');
-      at.set(x, -1, z, inGroove(x, away) ? 'slabSand' : away === 14 && x > -48 ? 'sandstone' : 'floorSlab');
+      at.set(x, -1, z, inGroove(x, z) ? 'slabSand' : away === 14 && x > -48 ? 'sandstone' : 'floorSlab');
       at.fill([x, 0, z], [x, 4, z], null);
     }
   }
@@ -225,6 +227,7 @@ function gate(at: Builder, side: number) {
     at.fill([x0, y, side * (near - 1)], [x1, y, side * (near - 1)], side > 0 ? 'steepTopS' : 'steepTopN');
     at.fill([x0, y, side * far], [x1, y, side * far], side > 0 ? 'steepN' : 'steepS');
   }
+  at.fill([x1, 3, side * inner], [x1, 8, side * inner], 'lampGlow');
 }
 
 function furnish(at: Builder, side: number) {
@@ -232,13 +235,14 @@ function furnish(at: Builder, side: number) {
     at.set(x, 0, side * 14, 'pedestal');
     at.set(x, 1, side * 14, 'urn');
   }
-  for (const x of [-24, 17]) at.fill([x, 0, side * 7], [x + 3, 0, side * 7], 'slabSand');
+  for (const x of [-24, 17]) at.fill([x, 0, side * 14], [x + 3, 0, side * 14], 'slabSand');
   for (const x of [-24, -17, -10, 11, 18, 25]) at.set(x, 1, side * 15, 'lampGlobe');
   at.set(TABLE + 3, 1, side * 3, 'brazier');
   at.fill([-15, 5, side * 32], [-10, 5, side * 32], 'slabSand');
   at.set(-16, 5, side * 28, 'brazier');
   at.set(-8, 5, side * 32, 'urn');
-  at.fill([EAST, 0, 0], [EAST, 0, side * 18], 'slabSand');
+  at.fill([EAST, 0, 0], [EAST, 0, side * 4], 'slabSand');
+  at.fill([EAST, 0, side * 7], [EAST, 0, side * 18], 'slabSand');
   at.fill([30, 0, side * 17], [31, 1, side * 18], 'sandstone');
   at.set(30, 2, side * 17, 'brazier');
   at.set(-51, 0, side * 14, 'brazier');

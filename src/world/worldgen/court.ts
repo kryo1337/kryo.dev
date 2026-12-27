@@ -17,7 +17,8 @@ const POOL_HALF = 4;
 const ISLAND = { x0: 15, x1: 23 };
 const TABLE = 21;
 const FANG = { from: 26, bend: 8, top: 23 };
-const BED = { x0: 11, x1: 24 };
+const BED = { x0: 11, x1: 21 };
+const PASS = { x0: 22, x1: 25 };
 const SIDES = [
   { side: -1, wall: 'N', axis: 'S' },
   { side: 1, wall: 'S', axis: 'N' },
@@ -109,7 +110,7 @@ function gardens(at: Builder) {
   for (const { side, axis } of SIDES) {
     at.fill([14, 0, side * 25], [x1, 5, side * 25], 'ribbedStone');
     at.fill([14, 6, side * 25], [x1, 6, side * 25], 'slabSand');
-    for (const [x, a, base, height] of [[14, 13, 1, 7], [21, 13, 1, 8], [17, 17, 3, 9], [20, 22, 6, 8]]) palm(at, x, base, side * a, height);
+    for (const [x, a, base, height] of [[14, 13, 1, 7], [19, 13, 1, 8], [17, 17, 3, 9], [18, 22, 6, 8]]) palm(at, x, base, side * a, height);
     bed(at, side, 14, x1, 19, 24, 6, 'ribbedStone');
     bed(at, side, x0, x1, 14, 18, 3, 'ribbedStone');
     bed(at, side, x0, x1, 10, 13, 1, 'plasterSand');
@@ -118,10 +119,11 @@ function gardens(at: Builder) {
       for (let k = 0; k < hang; k++) if (!at.get(x, 2 - k, side * 13)) at.set(x, 2 - k, side * 13, `ivy${axis}`);
       for (let k = 0; k <= hang; k++) if (x >= 14) at.set(x, 5 - k, side * 18, `ivy${axis}`);
     }
-    for (const [x, a] of [[13, 12], [17, 11], [20, 12]]) at.set(x, 1, side * a, 'agave');
-    for (const [x, a] of [[15, 13], [16, 13], [18, 13], [19, 13], [22, 11], [22, 12], [23, 12]]) at.set(x, 1, side * a, 'shrub');
-    for (const x of [13, 19]) at.fill([x, 0, side * 9], [x + 3, 0, side * 9], 'slabSand');
-    for (const x of [x0, x1]) at.set(x, 1, side * 10, 'urn');
+    for (const [x, a] of [[13, 12], [17, 11]]) at.set(x, 1, side * a, 'agave');
+    for (const [x, a] of [[15, 13], [16, 13], [18, 13], [20, 13], [20, 12], [12, 11]]) at.set(x, 1, side * a, 'shrub');
+    for (const x of [13, 18]) at.fill([x, 0, side * 9], [x + 2, 0, side * 9], 'slabSand');
+    at.set(x0, 1, side * 10, 'urn');
+    at.set(x1, 1, side * 10, 'brazier');
     for (let a = 14; a <= 17; a++) at.set(x0 - 1, 2, side * a, 'friezeW');
   }
 }
@@ -147,6 +149,22 @@ function fangs(at: Builder) {
       }
     }
     at.fill([from, 3, side * 20], [from, 9, side * 20], 'glyphStone');
+  }
+}
+
+function passages(at: Builder) {
+  const { x0, x1 } = PASS;
+  for (const { side } of SIDES) {
+    at.fill([x0 + 1, -1, side * 6], [x1 - 1, -1, side * 27], 'plasterSand');
+    at.fill([x0 - 2, 0, side * 20], [x0 - 1, 8, side * 22], 'sandstone');
+    at.fill([x0, 6, side * 20], [x1, 6, side * 22], 'glyphStone');
+    at.fill([x0 - 2, 7, side * 20], [x1, 8, side * 22], 'sandstone');
+    at.fill([x0 - 2, 9, side * 19], [x1, 9, side * 23], 'plasterSand');
+    at.set(x0 - 1, 0, side * 26, 'brazier');
+    for (let a = 20; a <= 22; a++) {
+      at.set(x0, 5, side * a, 'stairSandWI');
+      at.set(x1, 5, side * a, 'stairSandEI');
+    }
   }
 }
 
@@ -233,6 +251,7 @@ export const court: Part = {
     island(at);
     gardens(at);
     fangs(at);
+    passages(at);
     descent(at);
     drifts(at);
     dust(at);

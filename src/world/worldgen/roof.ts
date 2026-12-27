@@ -11,6 +11,9 @@ const CHANNEL = 14;
 const PASSAGE = -38;
 const COURT = { x0: -58, x1: -18, z0: 12, z1: 47 };
 
+const BAYS_X = [-45, -27, -9, 9, 27, 45];
+const BAYS_Z = [-54, -36, -18, 18, 36, 54];
+
 type Span = readonly [number, number];
 
 function paving(at: Builder) {
@@ -24,15 +27,21 @@ function paving(at: Builder) {
   }
 }
 
-function lawn(at: Builder, [x0, x1]: Span, y: number, [z0, z1]: Span, bushes = 0) {
+function lawn(at: Builder, [x0, x1]: Span, y: number, [za, zb]: Span, bushes = 0.012, hedge = 9) {
+  const [z0, z1] = [Math.min(za, zb), Math.max(za, zb)];
+  const wide = Math.min(x1 - x0, z1 - z0) > 6;
+  const care = hedge < 1 ? 0.25 : 0.1;
   for (let x = x0; x <= x1; x++) {
-    for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) {
-      at.set(x, y - 1, z, 'grassFull');
+    const trail = (z0 + z1) / 2 + 5 * (valueNoise(x + 60, z0 + 90, 8) - 0.5);
+    for (let z = z0; z <= z1; z++) {
+      const lush = valueNoise(x + 30, z + 80, 9) + (wide && Math.abs(z - trail) < 1 ? -1 : care);
+      at.set(x, y - 1, z, lush > 0.42 ? 'grassFull' : lush > 0.24 ? 'coarseDirt' : 'sand');
       if (at.get(x, y, z)) continue;
-      const tall = valueNoise(x + 30, z + 80, 5);
-      if (hash2(x * 11, z * 3) < bushes) at.set(x, y, z, hash2(x, z * 9) > 0.93 ? 'agave' : 'shrub');
-      else if (hash2(x * 3, z * 5) < tall * 0.7) at.plant('tufts', x, y, z);
-      else if (hash2(x * 7, z) > 0.975) at.plant('flowers', x, y, z);
+      const pick = hash2(x * 3, z * 5);
+      if (lush > hedge) at.set(x, y, z, valueNoise(x + 9, z + 5, 4) > 0.7 ? 'leavesDry' : 'leaves');
+      else if (lush > 0.5 && hash2(x * 11, z * 3) < bushes) at.set(x, y, z, hash2(x, z * 9) > 0.97 ? 'agave' : 'shrub');
+      else if (pick < (lush > 0.45 ? lush * 0.8 : 0.16) && lush > -0.5) at.plant('tufts', x, y, z);
+      else if (lush > 0.6 && pick > 0.95) at.plant('flowers', x, y, z);
     }
   }
 }
@@ -72,7 +81,7 @@ function overgrow(at: Builder, [x0, x1]: Span, [y0, y1]: Span, [z0, z1]: Span) {
       for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) {
         if (at.get(x, y - 1, z) !== 'grassFull' || at.get(x, y, z)) continue;
         const pick = hash2(x * 3 + y, z * 7);
-        if (pick > 0.95) at.set(x, y, z, 'shrub');
+        if (pick > 0.985) at.set(x, y, z, 'shrub');
         else if (pick < 0.5) at.plant('tufts', x, y, z);
       }
     }
@@ -101,15 +110,31 @@ function rimWall(at: Builder) {
 function rimWalk(at: Builder) {
   const top = RIM - 1;
   for (const side of SIDES) {
-    at.fill([-78, top, side * 65], [78, top, side * 70], 'floorSlab');
-    at.fill([-73, top, side * 64], [73, top, side * 64], 'plasterSand');
-    at.fill([side * 73, top, -70], [side * 78, top, 70], 'floorSlab');
-    at.fill([side * 72, top, -64], [side * 72, top, 64], 'plasterSand');
+    at.fill([-78, top, side * 64], [78, top, side * 70], 'floorSlab');
+    at.fill([side * 72, top, -70], [side * 78, top, 70], 'floorSlab');
     at.fill([-79, top, side * 71], [79, RIM, side * 71], 'sandstone');
     at.fill([side * 79, top, -71], [side * 79, RIM, 71], 'sandstone');
-    for (let x = -72; x <= 72; x += 9) at.set(x, RIM, side * 71, null);
-    for (let z = -63; z <= 63; z += 9) at.set(side * 79, RIM, z, null);
+    for (const c of BAYS_X) {
+      at.fill([c - 2, top, side * 59], [c + 2, top, side * 70], 'plasterSand');
+      at.fill([c - 3, RIM, side * 71], [c + 3, RIM, side * 71], 'slabSand');
+      at.set(c, RIM, side * 71, 'plasterSand');
+    }
+    for (const c of BAYS_Z) {
+      at.fill([side * 67, top, c - 2], [side * 78, top, c + 2], 'plasterSand');
+      at.fill([side * 79, RIM, c - 3], [side * 79, RIM, c + 3], 'slabSand');
+      at.set(side * 79, RIM, c, 'plasterSand');
+    }
+    at.fill([-3, top, side * 65], [3, top, side * 69], 'floorStar');
+    for (const end of SIDES) {
+      at.fill([end * 71, top, side * 63], [end * 75, top, side * 67], 'floorStar');
+      for (let k = 0; k < 4; k++) {
+        at.fill([end * 79, RIM + k, side * 71], [end * (75 + k), RIM + k, side * (67 + k)], k % 2 ? 'plasterSand' : 'sandstone');
+      }
+      at.set(end * 76, RIM + 1, side * 68, 'brazier');
+    }
   }
+  at.fill([79, RIM, -6], [79, RIM, 6], 'slabSand');
+  at.fill([79, RIM, -1], [79, RIM, 1], 'plasterSand');
   at.fill([-79, -2, -1], [-67, RIM, 1], null);
   at.fill([-70, -1, -1], [-66, -1, 1], 'floorSlab');
   at.fill([-71, -1, -1], [-71, 0, 1], 'sandstone');
@@ -117,31 +142,20 @@ function rimWalk(at: Builder) {
   for (const side of SIDES) at.fill([-79, RIM, side * 2], [-71, RIM, side * 2], 'sandstone');
 }
 
+function planter(at: Builder, [xa, xb]: Span, [za, zb]: Span) {
+  const [x0, x1, z0, z1] = [Math.min(xa, xb), Math.max(xa, xb), Math.min(za, zb), Math.max(za, zb)];
+  at.fill([x0, RIM, z0], [x1, RIM, z1], 'plasterSand');
+  lawn(at, [x0 + 1, x1 - 1], RIM + 1, [z0 + 1, z1 - 1], 0.03, 0.82);
+}
+
 function rimBeds(at: Builder) {
-  const top = RIM - 1;
-  const groove = (x0: number, z0: number, along: 'x' | 'z', length: number, green: boolean) => {
-    for (let i = 0; i < length; i++) {
-      const x = along === 'x' ? x0 + i : x0;
-      const z = along === 'z' ? z0 + i : z0;
-      at.set(x, top, z, null);
-      at.set(x, top - 1, z, green ? 'grassFull' : 'rockDark');
-      if (green && hash2(x, z) > 0.35) at.plant('tufts', x, top, z);
-    }
-  };
   for (const side of SIDES) {
-    at.fill([-72, top, side * 59], [72, top, side * 63], 'sandstone');
-    at.fill([side * 67, top, -63], [side * 71, top, 63], 'sandstone');
-    for (let x = -62; x <= 50; x += 16) {
-      groove(x, side * 60, 'x', 12, true);
-      groove(x + 5, side * 62, 'x', 9, false);
-    }
-    for (let z = 12; z <= 44; z += 16) {
-      for (const end of SIDES) {
-        const from = end > 0 ? z : -z - 11;
-        if (side < 0 && z === 28) continue;
-        groove(side * 68, from, 'z', 12, true);
-        groove(side * 70, from + 2, 'z', 9, false);
-      }
+    at.fill([-72, RIM - 1, side * 59], [72, RIM - 1, side * 63], 'sandstone');
+    at.fill([side * 67, RIM - 1, -63], [side * 71, RIM - 1, 63], 'sandstone');
+    for (let x = -60; x <= 48; x += 18) planter(at, [x - 1, x + 12], [side * 59, side * 63]);
+    for (const end of SIDES) {
+      planter(at, [side * 67, side * 71], [end * 38, end * 56]);
+      if (side < 0) planter(at, [-71, -67], [end * 5, end * 17]);
     }
   }
 }
@@ -157,6 +171,7 @@ function rimStairs(at: Builder) {
   }
   stairs(at, [57, 0, -4], 'E', 9, RIM, 'sandstone');
   at.fill([67, RIM - 1, -9], [78, RIM - 1, 9], 'floorSlab');
+  at.fill([71, RIM - 1, -3], [77, RIM - 1, 3], 'floorStar');
   for (const side of SIDES) {
     for (let x = 56; x <= 66; x++) at.fill([x, 0, side * 5], [x, x - 56, side * 6], 'plasterSand');
     at.fill([67, RIM, side * 5], [68, RIM, side * 6], 'plasterSand');
@@ -217,15 +232,20 @@ function pylons(at: Builder) {
         const n = y >> 1;
         const id: BlockId = y % 6 === 5 ? 'plasterSand' : 'masonry';
         at.fill([x0 + 1 + n, y, side * z0], [70, y, side * z1], id);
-        if (y % 2 === 0) at.fill([x0 + n, y, side * z0], [x0 + n, y, side * z1], 'steepE');
+        if (y % 2 === 0 && top > 14) at.fill([x0 + n, y, side * z0], [x0 + n, y, side * z1], 'steepE');
       }
+      const shelf = x0 + 2 + (top >> 1);
+      at.fill([shelf, top - 2, side * (z0 + 1)], [69, top - 2, side * (z1 - 1)], 'grassFull');
+      at.fill([shelf, top - 1, side * (z0 + 1)], [69, top - 1, side * (z1 - 1)], null);
+      at.fill([shelf + 2, top - 1, side * (z0 + 3)], [67, top - 1, side * (z1 - 3)], 'sandstone');
+      for (let z = z0 + 2; z < z1; z += 4) at.fill([70, 11, side * z], [70, top - 4, side * z], 'rockDark');
       at.fill([x0 + 5, 8, side * (z0 + 4)], [x0 + 12, 13, side * (z0 + 4)], null);
       at.fill([x0 + 9, 8, side * (z0 + 4)], [x0 + 12, 13, side * (z0 + 4)], 'rockDark');
     }
     at.fill([58, 0, side * 25], [70, 11, side * 26], 'rockDark');
     at.fill([57, 0, side * 7], [66, 1, side * 15], 'sandstone');
     at.fill([57, 1, side * 7], [57, 1, side * 15], 'plasterSand');
-    lawn(at, [59, 65], 2, [side * 8, side * 14], 0.18);
+    lawn(at, [59, 65], 2, [side * 8, side * 14], 0.08);
   }
 }
 
@@ -243,13 +263,39 @@ function eastGarden(at: Builder) {
     lawn(at, [19, 48], 0, [side * 12, side * 18]);
     lawn(at, [-14, 9], 0, [side * 14, side * 21]);
     lawn(at, [-14, 9], 0, [side * 26, side * 44]);
+    blades(at, side);
     at.fill([18, 0, side * 48], [62, 0, side * 56], 'sandstone');
     lawn(at, [19, 61], 1, [side * 49, side * 55]);
     lawn(at, [51, 61], 0, [side * 38, side * 45]);
-    for (const x of [18, 54]) palm(at, x === 18 ? 21 : 58, 1, side * 52, x === 18 ? 7 : 6);
-    palm(at, 56, 0, side * 41, 7);
+    palm(at, 21, 1, side * 52, 7);
+    for (const end of SIDES) palm(at, end * 68, RIM + 1, side * 46, end > 0 ? 6 : 5);
     palm(at, -8, 0, side * 38, 8);
   }
+}
+
+function blades(at: Builder, side: number) {
+  at.fill([-7, -1, side * 30], [2, -1, side * 40], 'plasterSand');
+  at.fill([-6, -1, side * 31], [1, -1, side * 39], 'floorSlab');
+  at.fill([-7, 0, side * 30], [2, 0, side * 40], null);
+  for (const [z, top] of [[32, 7], [35, 14], [38, 10]] as const) {
+    for (let y = 0; y <= top; y++) at.fill([Math.floor((y * 7) / top) - 6, y, side * z], [1, y, side * z], y ? 'sandstone' : 'plasterSand');
+  }
+}
+
+function portico(at: Builder, side: number) {
+  for (let x = -60; x <= 0; x += 12) {
+    at.fill([x - 1, 0, side * 50], [x + 2, 0, side * 52], 'plasterSand');
+    at.fill([x, 1, side * 50], [x + 1, 6, side * 51], 'sandstone');
+    at.fill([x - 1, 6, side * 50], [x + 2, 6, side * 51], 'plasterSand');
+    at.fill([x, 7, side * 52], [x + 1, 8, side * 57], 'sandstone');
+    if (x < 0) at.fill([x + 6, 8, side * 52], [x + 7, 8, side * 57], 'plasterSand');
+    if (x < 0 && x > -48) {
+      at.fill([x + 3, 0, side * 50], [x + 10, 0, side * 51], 'sandstone');
+      lawn(at, [x + 4, x + 9], 1, [side * 50, side * 51], 0, 0.3);
+    }
+  }
+  at.fill([-61, 7, side * 50], [3, 8, side * 51], 'sandstone');
+  at.fill([-61, 9, side * 49], [3, 9, side * 51], 'plasterSand');
 }
 
 function springs(at: Builder) {
@@ -277,7 +323,7 @@ function sunkenCourt(at: Builder, side: number) {
   for (const x of [x0 - 1, x1 + 1]) at.fill([x, -1, side * z0], [x, -1, side * z1], 'plasterSand');
   for (const x of [x0, x1 - 2]) {
     at.fill([x, -2, side * z0], [x + 2, -2, side * z1], 'sandstone');
-    lawn(at, [x, x + 2], -1, [side * z0, side * z1], 0.14);
+    lawn(at, [x, x + 2], -1, [side * z0, side * z1], 0.06);
   }
   ziggurat(at, -2, [-48, -28], [side * 19, side * 37], [5, 4, 3], 2);
   at.fill([PASSAGE - 1, -2, side * 18], [PASSAGE + 1, 10, side * 38], null);
@@ -297,11 +343,11 @@ function sunkenCourt(at: Builder, side: number) {
 function drifts(at: Builder) {
   for (const sx of SIDES) {
     for (const sz of SIDES) {
-      for (let a = 0; a < 16; a++) {
-        for (let b = 0; b < 12; b++) {
+      for (let a = 0; a < 14; a++) {
+        for (let b = 0; b < 10; b++) {
           const x = sx * (63 - a);
           const z = sz * (55 - b);
-          const pile = 3.2 * (1 - a / 16) * (1 - b / 12) * (0.6 + valueNoise(x + 90, z + 90, 5)) - 0.35;
+          const pile = 3.2 * (1 - a / 14) * (1 - b / 10) * (0.6 + valueNoise(x + 90, z + 90, 5)) - 0.35;
           for (let y = 0; y < pile; y++) sandDrift(at, x, y, z, y + 1 <= pile ? 8 : (pile - y) * 8);
         }
       }
@@ -325,7 +371,10 @@ export const roof: Part = {
     axis(at);
     eastGarden(at);
     springs(at);
-    for (const side of SIDES) sunkenCourt(at, side);
+    for (const side of SIDES) {
+      sunkenCourt(at, side);
+      portico(at, side);
+    }
     drifts(at);
   },
 };

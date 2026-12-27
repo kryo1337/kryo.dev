@@ -1,6 +1,6 @@
 import type { BlockId } from '../map/blocks';
 import { PALACE_ORIGIN } from '../map/layout';
-import { valueNoise } from '../map/noise';
+import { hash2, valueNoise } from '../map/noise';
 import { buttress, DISH, niche, NECK, planter, PODIUM, SIDES, TERRACE } from './palace';
 import type { Builder, Part } from './parts';
 import { palm, stairs } from './shapes';
@@ -87,11 +87,14 @@ function beacons(at: Builder) {
 
 function climbs(at: Builder) {
   at.fill([-57, -1, -18], [-57, -1, 18], 'floorSlab');
+  at.fill([-57, 0, -18], [-57, 0, 18], 'slabSand');
   stairs(at, [-56, 0, -18], 'E', 37, PODIUM, 'sandstone');
   at.fill([-48, -2, -18], [-37, PODIUM - 1, 18], 'sandstone');
   at.fill([-48, PODIUM - 1, -18], [-37, PODIUM - 1, 18], 'floorSlab');
   for (const side of SIDES) {
     at.fill([-48, PODIUM - 1, side * 5], [-21, PODIUM - 1, side * 5], 'floorDark');
+    cheek(at, side);
+    wayUp(at, side);
     const wall = (from: number, to: number) => [side * from, side * to] as const;
     const [z0, z1] = wall(19, 25);
     at.fill([-59, -2, z0], [-37, 3, z1], 'masonry');
@@ -103,6 +106,29 @@ function climbs(at: Builder) {
     at.set(-55, PODIUM + 3, side * 22, 'brazier');
     terraceStair(at, side);
   }
+}
+
+function cheek(at: Builder, side: -1 | 1) {
+  const [z0, z1] = [side * 5, side * 6];
+  at.fill([-58, 0, z0], [-57, 1, z1], 'glyphStone');
+  for (let i = 0; i < PODIUM; i++) at.fill([-56 + i, i, z0], [-56 + i, i + 1, z1], 'sandstone');
+  at.fill([-48, PODIUM, z0], [-47, PODIUM, z1], 'glyphStone');
+}
+
+function wayUp(at: Builder, side: -1 | 1) {
+  const turn = 28 + TERRACE - PODIUM + 2;
+  at.fill([-30, PODIUM - 1, side * 6], [-30, PODIUM - 1, side * turn], 'floorDark');
+  at.fill([-30, PODIUM - 1, side * turn], [-22, PODIUM - 1, side * turn], 'floorDark');
+  for (let z = 10; z < turn; z += 12) at.set(-30, PODIUM - 1, side * z, 'lampGlow');
+  for (const x of [-30, -22]) at.set(x, PODIUM - 1, side * turn, 'lampGlow');
+}
+
+function wayIn(at: Builder, side: -1 | 1) {
+  const y = TERRACE - 1;
+  at.fill([-22, y, side * 22], [-10, y, side * 22], 'floorDark');
+  at.fill([-9, y, side * 8], [-8, y, side * 22], 'floorDark');
+  at.set(-22, y, side * 22, 'lampGlow');
+  for (const z of [22, 9]) at.fill([-9, y, side * z], [-8, y, side * z], 'lampGlow');
 }
 
 function terraceStair(at: Builder, side: -1 | 1) {
@@ -118,8 +144,9 @@ function terraceStair(at: Builder, side: -1 | 1) {
     if (i < rise) at.fill([-26, PODIUM + i, z], [-25, PODIUM + i + 1, z], 'sandstone');
     if (i < rise) for (const x of [-26, -25]) at.set(x, PODIUM + i + 2, z, side > 0 ? 'slopeN' : 'slopeS');
   }
-  at.fill([-26, PODIUM, side * (foot + 1)], [-25, PODIUM, side * (foot + 1)], 'sandstone');
-  for (const x of [-26, -25]) at.set(x, PODIUM + 1, side * (foot + 1), side > 0 ? 'slopeN' : 'slopeS');
+  at.fill([-27, PODIUM, side * (foot + 1)], [-25, PODIUM + 1, side * (foot + 3)], 'sandstone');
+  at.fill([-26, PODIUM + 2, side * (foot + 2)], [-26, PODIUM + 3, side * (foot + 2)], 'glyphStone');
+  at.set(-26, PODIUM + 4, side * (foot + 2), 'brazier');
   at.fill([-25, TERRACE - 1, side * 19], [-14, TERRACE - 1, side * 25], 'floorSlab');
   for (const i of [2, 7, 12]) {
     at.fill([-19, PODIUM + i + 1, side * (foot - i)], [-19, PODIUM + i + 2, side * (foot - i)], 'lampGlow');
@@ -148,8 +175,9 @@ function terrace(at: Builder) {
     planter(at, [4, side * 22], [9, side * 58], TERRACE);
     for (const [x, z, height] of [[-9, 53, 8], [6, 27, 6]]) palm(at, x, TERRACE + 1, side * z, height);
     for (let z = 42; z <= 61; z++) {
-      const fall = Math.round(valueNoise(z, side * 40, 3) * 12 - 3);
-      for (let y = 0; y < fall; y++) at.set(-15, TERRACE - y, side * z, 'leaves');
+      const strand = hash2(z, side);
+      const fall = Math.round(valueNoise(z, side * 40, 5) * 11 * (0.3 + strand) - 2);
+      for (let y = 0; y < fall; y++) at.set(-15, TERRACE - y, side * z, strand > 0.6 ? 'leavesDry' : 'leaves');
     }
     for (const z of [45, 54]) buttress(at, 'W', -16, [side * z - (side < 0 ? 3 : 0), PODIUM], 4, 6, PLASTER);
     niche(at, 'W', -16, [side * 51, PODIUM], 2, 7, 'verdigris');
@@ -159,6 +187,7 @@ function terrace(at: Builder) {
     at.fill([-10, TERRACE + 5, side * 17], [-7, TERRACE + 6, side * 18], PLASTER);
     at.fill([-9, TERRACE + 6, side * 18], [-8, TERRACE + 6, side * 18], 'lampGlow');
     for (const x of [-13, -4]) at.set(x, TERRACE, side * 18, 'brazier');
+    wayIn(at, side);
     for (const [x, z] of [[-13, 28], [-12, 44], [4, 34], [4, 46], [-6, 58]]) at.set(x, TERRACE + 1, side * z, 'lampGlobe');
   }
 }

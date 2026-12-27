@@ -1,8 +1,10 @@
 import type { BlockId, Facing } from '../map/blocks';
+import { duneHeight } from '../map/dunes';
 import { PALACE_ORIGIN } from '../map/layout';
 import { hash2, valueNoise } from '../map/noise';
+import { heap } from './garden';
 import type { Builder, Part } from './parts';
-import { palm, sandDrift, stairs } from './shapes';
+import { palm, stairs } from './shapes';
 
 export const PODIUM = 8;
 export const TERRACE = 22;
@@ -103,8 +105,8 @@ export function planter(at: Builder, [x0, za]: [number, number], [x1, zb]: [numb
       const thick = valueNoise(x + 60, z + 220, 4);
       const pick = hash2(x * 5 + 1, z * 3 + y);
       at.set(x, y, z, thick > 0.35 ? 'grassFull' : 'coarseDirt');
-      if (thick > 0.62) at.set(x, y + 1, z, 'leaves');
-      else if (pick > 0.965) at.set(x, y + 1, z, 'shrub');
+      if (thick > 0.6 && pick < 0.45) at.set(x, y + 1, z, pick < 0.3 ? 'leaves' : 'shrub');
+      else if (pick > 0.97) at.set(x, y + 1, z, 'agave');
       else if (pick > 0.45) at.plant(pick > 0.88 ? 'flowers' : 'tufts', x, y + 1, z);
     }
   }
@@ -140,8 +142,8 @@ function podium(at: Builder) {
       stairs(at, [x, 0, side * (half + PODIUM)], side < 0 ? 'S' : 'N', 7, PODIUM, 'sandstone');
       for (const edge of [x - 1, x + 7]) {
         for (let k = 0; k <= PODIUM; k++) at.fill([edge, -2, side * (half + 1 + k)], [edge, PODIUM - k, side * (half + 1 + k)], 'sandstone');
-        at.set(edge, PODIUM + 1, side * half, 'lampGlow');
-        at.set(edge, PODIUM + 2, side * half, 'slabSand');
+        at.set(edge, PODIUM + 1, side * half, 'glyphStone');
+        at.set(edge, PODIUM + 2, side * half, 'brazier');
       }
     }
   }
@@ -149,10 +151,10 @@ function podium(at: Builder) {
 
 function podiumGarden(at: Builder) {
   for (const side of SIDES) {
-    planter(at, [-34, side * 45], [-29, side * 66], PODIUM);
-    planter(at, [-34, side * 30], [-29, side * 41], PODIUM);
+    planter(at, [-37, side * 46], [-33, side * 66], PODIUM);
+    planter(at, [-37, side * 28], [-33, side * 40], PODIUM);
     planter(at, [77, side * 54], [81, side * 58], PODIUM);
-    for (const [x, z, height] of [[-32, 49, 8], [-31, 35, 7], [79, 56, 7]]) palm(at, x, PODIUM + 1, side * z, height);
+    for (const [x, z, height] of [[-35, 50, 8], [-35, 34, 7], [79, 56, 7]]) palm(at, x, PODIUM + 1, side * z, height);
   }
 }
 
@@ -249,8 +251,9 @@ function drifts(at: Builder) {
       const away = Math.max(x0 - 2 - x, x - x1 - 2, Math.abs(z) - half - 2);
       const onFlight = Math.abs(z) >= half && FLIGHTS.some((flight) => x >= flight - 1 && x <= flight + 7);
       if (away < -1 || away > 11 || onFlight || (x < x0 && Math.abs(z) < 27) || (x > x1 && Math.abs(z) < COURT_HALF)) continue;
-      const pile = 11 * valueNoise(x + 90, z + 170, 12) ** 1.4 * (1 - Math.max(0, away) / 12) ** 1.7;
-      for (let y = 0; y < pile; y++) sandDrift(at, x, y, z, (pile - y) * 8);
+      const swell = Math.min(4.4, 13 * Math.max(0, valueNoise(x + 90, z + 170, 22) - 0.4));
+      const pile = swell * (1 - Math.max(0, away) / 12) ** 1.4 + 0.5 * valueNoise(x, z, 5) - 0.3;
+      if (pile > 0.1) heap(at, x, z, duneHeight(x + 0.5, z + 0.5) - PALACE_ORIGIN[1] + pile);
     }
   }
 }

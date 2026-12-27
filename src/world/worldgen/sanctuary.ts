@@ -8,13 +8,13 @@ const ORIGIN: Vec3 = [-92, 4, 104];
 const ground = groundOf(ORIGIN);
 const HEART = { x: 2, z: 1, radius: 11, wall: 17, top: 27 };
 const GATE = -31;
-const LEAF = { from: HEART.x + 6, rim: HEART.x + 13, mouth: 29, to: 44, height: 17, half: 5.45 };
+const LEAF = { from: HEART.x + 6, rim: HEART.x + 13, mouth: 29, to: 44, height: 22, halves: [3.2, 4.8, 6.6, 8.4] };
 
 const sunward = (x: number) => HEART.z - 0.194 * (x - HEART.x);
 
 const isRock = (at: Builder, x: number, y: number, z: number) => at.get(x, y, z)?.startsWith('rock') === true;
 
-const wayLevel = (z: number) => Math.max(0, Math.round(Math.min(ground(HEART.x, z), (GATE - 7 - z) * 0.4)));
+const wayLevel = (z: number) => Math.max(0, Math.round(Math.min(ground(HEART.x, z), (GATE - 7 - z) * 0.1)));
 
 const heap = (x: number, z: number) => {
   const aside = Math.abs(x - HEART.x);
@@ -28,7 +28,7 @@ function terrain(at: Builder) {
     for (let z = -48; z <= 30; z++) {
       const dune = ground(x, z);
       const north = z > -20 ? 1 : ease(9, 21, Math.abs(x - HEART.x)) ** 0.8;
-      const inside = z > -20 ? dune : mix(mix(dune, wayLevel(z), ease(-48.5, -44, z)), dune, north);
+      const inside = z > -20 ? dune : mix(wayLevel(z), dune, north);
       const hollow = x < 20 ? 1 : ease(5, 20, Math.abs(z - sunward(x)));
       const low = Math.min(inside, 0.1 + Math.max(0, x - 29) * 0.17);
       const nook = z > -31 && z < -19 && x > 9 ? 9.3 - 0.6 * Math.max(0, x - 15) : -9;
@@ -133,44 +133,32 @@ function passage(at: Builder) {
 
 const chamberRadius = (y: number) => (y <= HEART.wall ? HEART.radius : HEART.radius - 8.6 * ((y - HEART.wall) / (HEART.top - HEART.wall)) ** 1.15);
 
+const FINS = [35, 55, 75, 105, 125, 145, 215, 235, 255, 285, 305, 325].map((degrees) => (degrees * Math.PI) / 180);
+
+const onFin = (r: number, angle: number) =>
+  FINS.some((fin) => Math.cos(angle - fin) > 0 && Math.abs(r * Math.sin(angle - fin)) < (r < 5 ? 0.5 : 0.8));
+
 function chamber(at: Builder) {
   for (let y = 0; y <= HEART.top; y++) {
     const radius = chamberRadius(y) + 0.3;
-    const wall: BlockId = y === HEART.wall ? 'bronze' : y < 2 ? 'sandstone' : y < HEART.wall ? 'rockDark' : 'rock';
+    const wall: BlockId = y === HEART.wall ? 'bronze' : y < HEART.wall ? 'rockDark' : 'rock';
+    const depth = 0.3 + Math.min(y, HEART.wall) * 0.13;
     disc(at, [HEART.x, y, HEART.z], radius + 2.2, (r, angle) => {
-      if (r <= radius) return null;
+      if (r <= radius) return y > 2 && r > Math.max(1.5, radius - depth) && onFin(r, angle) ? 'rock' : null;
       const door = Math.abs(Math.cos(angle) * r) <= passageHalf(y) && Math.sin(angle) < 0 && y <= 16;
       return door ? undefined : wall;
     });
-  }
-  for (let y = HEART.top + 1; y <= 40; y++) {
-    const shift = Math.round((y - HEART.top) * 0.3);
-    disc(at, [HEART.x - shift, y, HEART.z + shift], 2.5, () => null);
   }
 }
 
 const leafCentre = (step: number) => Math.round(sunward(LEAF.rim + step * 5));
 
-function leafSpan(y: number, step: number): [low: number, high: number] | null {
-  const t = (y + 5) / (LEAF.height + step * 2 + 5);
-  if (t >= 1) return null;
-  const half = LEAF.half * Math.sin(Math.PI * t) * (1 + step * 0.2);
-  const middle = leafCentre(step) + 1.2 * ((y - 7) / 10) ** 2;
-  return [Math.ceil(middle - half), Math.floor(middle + half)];
-}
+const leafTop = (step: number) => LEAF.height + step * 3;
 
-function leafEdge(at: Builder, x: number) {
-  for (let y = 0; y < LEAF.height; y++) {
-    const [below, here, above, next] = [y - 1, y, y + 1, y + 2].map((level) => leafSpan(level, 0));
-    if (!here || !above) continue;
-    for (const [k, out, face] of [[0, -1, 'N'], [1, 1, 'S']] as const) {
-      const grow = (above[k] - here[k]) * out;
-      if (grow > 0) at.set(x, y + 1, above[k], next && next[k] === above[k] ? `steep${face}` : `slope${face}`);
-      if (grow >= 0) continue;
-      const tall = y > 0 && below?.[k] === here[k];
-      at.set(x, tall ? y - 1 : y, here[k], tall ? `steepTop${face}` : `slopeTop${face}`);
-    }
-  }
+function leafSpan(y: number, step: number): [low: number, high: number] | null {
+  if (y >= leafTop(step)) return null;
+  const half = Math.floor(LEAF.halves[step] * (1 - y / leafTop(step)));
+  return [leafCentre(step) - half, leafCentre(step) + half];
 }
 
 function leaf(at: Builder) {
@@ -178,20 +166,36 @@ function leaf(at: Builder) {
     const step = x <= LEAF.rim ? 0 : Math.min(3, 1 + Math.floor((x - LEAF.rim - 1) / 5));
     const outside = x > LEAF.mouth;
     const frame = x > LEAF.mouth - 2;
-    const top = LEAF.height + step * 2;
+    const top = leafTop(step);
     const centre = leafCentre(step);
     for (let y = 0; y < top + 3; y++) {
       const span = leafSpan(y, step);
-      const [low, high] = span ?? [centre + 2 + y - top, centre - y + top];
-      const reach = span ? 3 : 0;
+      const [low, high] = span ?? [centre - 3 + y - top, centre + 3 - y + top];
+      const reach = !span ? 0 : frame ? 4 : 3;
       for (let z = low - reach; z <= high + reach; z++) {
         const open = outside || (span && z >= low && z <= high);
         if (open && (!outside || isRock(at, x, y, z))) at.set(x, y, z, null);
-        else if (!open && (frame || isRock(at, x, y, z))) at.set(x, y, z, frame ? 'sandstone' : 'plasterSand');
+        else if (!open && (frame || isRock(at, x, y, z))) at.set(x, y, z, frame ? 'sandstone' : step ? 'plasterSand' : 'rock');
       }
     }
-    if (x > LEAF.rim - 3 && x <= LEAF.rim) leafEdge(at, x);
     if (x > HEART.x + HEART.radius && x < 33) at.fill([x, -1, centre - 4], [x, -1, centre + 5], 'floorSlab');
+  }
+}
+
+const ringDepth = (r: number) => (r > 5.6 ? 0 : r > 4.6 ? 2 : r > 3.5 ? 1 : r > 2.3 ? 3 : 2);
+
+function sunTarget(at: Builder) {
+  const front = HEART.x - 8;
+  const middle = Math.round(sunward(front));
+  for (let y = 0; y <= 15; y++) {
+    const half = Math.round(6.6 - y * 0.12);
+    for (let dz = -half; dz <= half; dz++) {
+      const r = Math.hypot(dz, y - 7);
+      const depth = ringDepth(r) + (dz === 0 && r < 5.6 ? 1 : 0);
+      const face: BlockId = r > 5.6 ? 'rock' : r <= 2.3 ? 'bronze' : depth % 2 ? 'sandstone' : 'rockDark';
+      at.fill([front - 6, y, middle + dz], [front - depth, y, middle + dz], face);
+      if (depth) at.fill([front - depth + 1, y, middle + dz], [front, y, middle + dz], null);
+    }
   }
 }
 
@@ -201,7 +205,7 @@ function niche(at: Builder) {
     const half = 3 - Math.floor(y / 4);
     for (let k = 0; k < 3; k++) if (half - k >= 0) at.fill([HEART.x - half + k, y, z], [HEART.x + half - k, y, z + k], null);
   }
-  at.fill([HEART.x - 3, 0, z + 1], [HEART.x + 3, 0, z + 2], 'sandstone');
+  at.fill([HEART.x - 3, 0, z + 1], [HEART.x + 3, 0, z + 2], 'rockDark');
   at.set(HEART.x, 1, z + 2, 'brazier');
 }
 
@@ -210,9 +214,9 @@ function floors(at: Builder) {
   disc(at, centre(-2), HEART.radius + 1, () => 'sandstone');
   disc(at, centre(-1), HEART.radius + 0.3, (r, angle) => {
     const crossing = Math.min(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle))) * r <= 2.2;
-    return crossing ? 'floorSlab' : r > 7 && r <= 9 ? 'water' : 'floorDark';
+    return crossing ? 'floorDark' : r > 7 && r <= 9 ? 'water' : 'floorDark';
   });
-  disc(at, centre(0), 6.2, (r) => (r > 5.1 ? 'slabSand' : r > 4.2 ? 'sandstone' : r < 2.3 ? 'floorStar' : 'floorSlab'));
+  disc(at, centre(0), 6.2, (r) => (r > 5.1 ? 'slabDark' : r > 4.2 ? 'floorDark' : r < 2.3 ? 'floorStar' : 'floorSlab'));
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     at.set(HEART.x + sx * 7, 0, HEART.z + sz * 7, 'glyphStone');
     at.set(HEART.x + sx * 7, 1, HEART.z + sz * 7, 'brazier');
@@ -244,6 +248,7 @@ export const sanctuary: Part = {
     passage(at);
     chamber(at);
     leaf(at);
+    sunTarget(at);
     niche(at);
     floors(at);
     approach(at);

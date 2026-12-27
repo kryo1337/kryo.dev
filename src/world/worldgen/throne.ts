@@ -7,7 +7,7 @@ import { sandDrift } from './shapes';
 const SIDES = [-1, 1] as const;
 const WEST = 2;
 const TOP = 20;
-const TABLE = 22;
+const TABLE = { x: 22, z: -7 };
 const THRONE = 42;
 const CARPET = 3;
 const EYE = 5.3;
@@ -116,10 +116,15 @@ function window(at: Builder) {
 }
 
 function throneStage(at: Builder) {
-  at.set(THRONE, STAGE, 0, 'monolithW');
+  const seat = STAGE + 1;
+  at.fill([THRONE - 4, STAGE, -7], [THRONE - 4, STAGE, 7], 'slabDark');
+  at.fill([THRONE - 3, STAGE, -7], [THRONE + 3, STAGE, 7], 'floorDark');
+  at.fill([THRONE - 3, STAGE, -2], [THRONE - 2, STAGE, 2], 'clothRed');
+  at.set(THRONE, seat, 0, 'monolithW');
   for (const side of SIDES) {
-    at.fill([THRONE - 1, STAGE, side * 3], [THRONE + 1, STAGE, side * 4], 'verdigris');
-    at.fill([THRONE - 1, STAGE + 1, side * 4], [THRONE + 1, STAGE + 1, side * 6], 'verdigris');
+    at.fill([THRONE - 1, seat, side * 3], [THRONE + 1, seat, side * 4], 'verdigris');
+    at.fill([THRONE - 1, seat + 1, side * 4], [THRONE + 1, seat + 1, side * 6], 'verdigris');
+    at.set(THRONE - 2, seat, side * 6, 'brazier');
   }
 }
 
@@ -166,14 +171,21 @@ function corridor(at: Builder) {
 }
 
 function furnish(at: Builder) {
-  at.set(TABLE, 2, 0, 'stoneTableW');
-  at.machine({ x: TABLE, y: 2, z: 0, rotationY: -Math.PI / 2, projectIndex: 2 });
+  for (const side of SIDES) at.fill([TABLE.x - 3, 1, side * 4], [TABLE.x + 3, 1, side * 10], 'floorStar');
+  at.set(TABLE.x, 2, TABLE.z, 'stoneTableW');
+  at.machine({ x: TABLE.x, y: 2, z: TABLE.z, rotationY: -Math.PI / 2, projectIndex: 2 });
+  at.fill([TABLE.x - 1, 2, -TABLE.z - 1], [TABLE.x + 1, 2, -TABLE.z + 1], 'slabSand');
+  at.set(TABLE.x, 2, -TABLE.z, 'sandstone');
+  at.set(TABLE.x, 3, -TABLE.z, 'brazier');
+  at.fill([-5, 2, -3], [-5, 2, 3], 'stairSandWI');
+  at.set(-5, 3, 0, 'trianglesE');
+  at.set(-5, 0, -5, 'brazier');
   for (const x of [-5, -2]) {
     at.set(x, 0, 5, 'sandstone');
     at.set(x, 1, 5, 'brazier');
   }
   for (const side of SIDES) {
-    for (const [x, z] of [[4, 6], [10, 6], [18, 6], [26, 6], [34, 6], [46, 8]]) {
+    for (const [x, z] of [[4, 6], [10, 6], [27, 4], [34, 6], [46, 8]]) {
       const y = floorAt(x);
       at.set(x, y, side * z, 'sandstone');
       at.set(x, y + 1, side * z, 'brazier');

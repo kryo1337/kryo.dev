@@ -111,6 +111,10 @@ function sideDoors(at: Builder) {
     at.fill([3, 9, side * 10], [6, 11, side * 10], 'plasterSand');
     at.fill([3, 9, deep], [6, 10, deep], null);
     at.fill([4, 11, deep], [5, 11, deep], null);
+    at.fill([3, 9, side * 11], [6, 10, side * 11], 'lampGlow');
+    at.fill([4, 11, side * 11], [5, 11, side * 11], 'lampGlow');
+    at.fill([3, 9, side * 10], [6, 10, side * 10], 'latticeGridX');
+    at.fill([4, 11, side * 10], [5, 11, side * 10], 'latticeGridX');
     for (const [x, y] of [[2, 3], [3, 5], [3, 9]]) {
       at.set(x, y, deep, 'steepTopW');
       at.set(9 - x, y, deep, 'steepTopE');
@@ -152,7 +156,7 @@ function exits(at: Builder) {
       at.set(x, height - 2, side * near, side < 0 ? 'steepTopS' : 'steepTopN');
       at.set(x, height - 2, side * far, `steepTop${out(side)}`);
     }
-    for (const x of [x0 - 2, x1 + 2]) at.set(x, 0, side * 9, 'urn');
+    for (const x of [x0 - 2, x1 + 2]) at.set(x, 0, side * 8, 'brazier');
   }
 }
 
@@ -167,6 +171,20 @@ function floors(at: Builder) {
   at.fill([DAIS.x0, 0, -DAIS.half - 1], [DAIS.x1, 0, -DAIS.half - 1], 'stairSandS');
   at.fill([DAIS.x0, 0, DAIS.half + 1], [DAIS.x1, 0, DAIS.half + 1], 'stairSandN');
 }
+
+function runners(at: Builder) {
+  for (const side of SIDES) {
+    at.fill([3, -1, side * 3], [6, -1, side * 11], 'clothSand');
+    at.fill([4, -1, side * 3], [5, -1, side * 11], 'clothRed');
+    at.fill([DAIS.x0 - 1, -1, side * 8], [EXIT.x0 - 1, -1, side * 8], 'floorDark');
+    at.fill([DAIS.x0 - 2, -1, side * 3], [DAIS.x0 - 2, -1, side * 8], 'floorDark');
+    at.fill([EXIT.x0, -1, side * 6], [EXIT.x1, -1, side * 13], 'clothSand');
+    at.fill([EXIT.x0 + 1, -1, side * 13], [BACK, -1, side * 13], 'clothRed');
+    at.fill([EXIT.x0 + 1, -1, side * 6], [EXIT.x0 + 1, -1, side * 13], 'clothRed');
+  }
+}
+
+const onRunner = (x: number) => (x >= 3 && x <= 6) || (x >= EXIT.x0 && x <= EXIT.x1);
 
 function furnish(at: Builder) {
   for (const x of [-22, -16, -10, -4, 2, 8, 14]) at.set(x, 0, 0, 'carpetX');
@@ -184,7 +202,7 @@ function furnish(at: Builder) {
       at.fill([x - 1, 0, side * 15], [x + 1, 2, side * 15], null);
       at.set(x, 0, side * 15, 'brazier');
     }
-    for (const x of [1, 9, 29]) at.set(x, 0, side * 7, 'brazier');
+    for (const x of [1, 9]) at.set(x, 0, side * 7, 'brazier');
     at.set(DAIS.x0 - 1, 0, side * (DAIS.half + 1), 'sandstone');
     at.set(DAIS.x0 - 1, 1, side * (DAIS.half + 1), 'brazier');
   }
@@ -194,13 +212,20 @@ function furnish(at: Builder) {
   at.machine({ x: TABLE, y: 1, z: 0, rotationY: -Math.PI / 2, projectIndex: 1 });
 }
 
+function wallHalf(x: number): number {
+  const rib = ribAt(x);
+  if (x >= 0) return rib ? ribHalf(x, rib.core, 0) : bayHalf(x, 0);
+  return PASSAGE.find(({ x0, x1 }) => x >= x0 && x <= x1)?.half ?? 0;
+}
+
 function drifts(at: Builder) {
   for (let x = PORCH; x < LENGTH; x++) {
+    const wall = wallHalf(x);
     for (let z = -11; z <= 11; z++) {
       const entrance = Math.max(0, 1 - (x - PORCH) / 26);
-      const corner = Math.max(0, Math.abs(z) - 4) / 6;
-      const block = layer(7 * valueNoise(x + 9, z + 50, 5) * (corner * 0.8 + entrance * 0.4) - 1.2);
-      if (Math.abs(z) > 3 && block && !at.get(x, 0, z) && at.get(x, -1, z)) at.set(x, 0, z, block);
+      const slope = Math.max(0, 1 - (wall - Math.abs(z)) / 4);
+      const block = layer(11 * slope * (valueNoise(x + 9, Math.sign(z) * 60, 6) - 0.3 + entrance * 0.2));
+      if (Math.abs(z) > 3 && !onRunner(x) && block && !at.get(x, 0, z) && at.get(x, -1, z)) at.set(x, 0, z, block);
     }
   }
 }
@@ -217,6 +242,7 @@ export const hall: Part = {
     eastEnd(at);
     exits(at);
     floors(at);
+    runners(at);
     furnish(at);
     drifts(at);
   },

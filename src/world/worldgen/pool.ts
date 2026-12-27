@@ -12,6 +12,7 @@ const DAIS = STEPS.x0 + STEPS.rise;
 const TABLE = 43;
 const OUTSIDE = 58;
 const HALLWAY = { x0: -5, x1: -2, z0: -4, z1: 27 };
+const DIAL = { y: 15, face: 1 };
 const SIDES = [-1, 1];
 
 const bayAt = (x: number) => {
@@ -111,6 +112,21 @@ function doorway(at: Builder) {
   at.fill([-1, -1, -4], [1, -1, 4], 'floorSlab');
 }
 
+function dial(at: Builder) {
+  const { y: middle, face } = DIAL;
+  for (let y = 10; y <= ROOM.top; y++) {
+    for (let z = -5; z <= 5; z++) {
+      const r = Math.hypot(y - middle, z);
+      const slot = Math.abs(z) <= 1 && r > 3.2;
+      const depth = r <= 3.2 ? 0 : slot || r <= 4.5 ? 2 : r <= 5.6 ? 1 : 0;
+      if (!at.get(face, y, z) || (r > 5.6 && !slot)) continue;
+      if (depth) at.fill([face + 1 - depth, y, z], [face, y, z], null);
+      at.set(face - depth, y, z, depth === 1 ? 'sandstone' : 'plasterSand');
+    }
+  }
+  at.set(0, 11, 0, 'brazier');
+}
+
 function hallway(at: Builder) {
   const { x0, x1, z0, z1 } = HALLWAY;
   for (let z = z0; z <= z1; z++) {
@@ -130,6 +146,9 @@ function hallway(at: Builder) {
     if (u === 3) at.set((z - 5) % 12 < 6 ? x0 - 1 : x1 + 1, 1, z, 'lampGlobe');
   }
   at.fill([x0 - 1, 0, z1], [x1 + 1, 1, z1], null);
+  at.fill([x0 + 1, -1, -1], [x1 - 1, -1, z1], 'clothRed');
+  at.fill([x0 + 1, -1, -1], [ROOM.x0 + 1, -1, 1], 'clothRed');
+  at.fill([x0, 2, -3], [x0, 2, 3], 'stairSandWI');
   at.set(x0, 3, 0, 'trianglesE');
   for (const x of [x0, x1]) {
     at.set(x, 0, z0, 'sandstone');
@@ -138,11 +157,13 @@ function hallway(at: Builder) {
 }
 
 function furnish(at: Builder) {
-  at.set(ROOM.x0, 11, 0, 'reliefSunE');
   for (const side of SIDES) {
     at.set(ROOM.x0, 2, side * 9, 'trianglesE');
     at.fill([ROOM.x0, 0, side * 5], [ROOM.x0, 5, side * 5], 'sandstone');
     at.set(ROOM.x0, 6, side * 5, 'brazier');
+    at.set(ROOM.x0, 9, side * 8, 'stairSandWI');
+    at.set(ROOM.x0, 10, side * 8, 'sandstone');
+    at.set(ROOM.x0, 11, side * 8, 'brazier');
     at.set(DAIS + 2, STEPS.rise, side * 13, 'urn');
   }
   for (let x = 8; x < STEPS.x0; x += BAY) {
@@ -164,11 +185,10 @@ function furnish(at: Builder) {
 
 function drifts(at: Builder) {
   for (let x = ROOM.x0; x < STEPS.x0; x++) {
+    const bay = bayAt(x);
+    if (bay < 0) continue;
     for (const side of SIDES) {
-      for (let d = 13; d <= 17; d++) {
-        const depth = valueNoise(x + side * 40, d, 5) * (d - 11) * 1.4 - 2.4;
-        sandDrift(at, x, d > 15 && bayAt(x) >= 0 ? 1 : 0, side * d, depth);
-      }
+      for (const d of [16, 17]) sandDrift(at, x, 1, side * d, (d - 14.4) * 2.4 - bay * 1.9 + valueNoise(x + side * 40, 7, 6) * 4 - 2);
     }
   }
 }
@@ -184,6 +204,7 @@ export const pool: Part = {
     dais(at);
     sunWindow(at);
     doorway(at);
+    dial(at);
     hallway(at);
     furnish(at);
     drifts(at);
