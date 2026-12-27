@@ -1,7 +1,7 @@
 import type { Vector3 } from 'three';
-import { AXIS_MODELS, blockAt, type BlockId, FACING_MODELS, type Facing, isFlowing, isSlab, isStair, placeBlock, removeBlock } from '../map';
+import { AXIS_MODELS, blockAt, type BlockId, FACING_MODELS, type Facing, isFlowing, isMachineCell, isSlab, isStair, placeBlock, removeBlock, voxelIndex } from '../map';
 import type { Box } from '../physics/types';
-import { blockBoxes } from '../physics/world';
+import { blockBoxes, type Cell, isSolidPiece, wideCells, widePartsAt } from '../physics/world';
 import type { RayTarget } from '../player/raycast';
 
 type Hit = NonNullable<RayTarget>;
@@ -15,9 +15,9 @@ function lookFacing({ x, z }: Vector3): Facing {
   return z > 0 ? 'S' : 'N';
 }
 
-function hitFace({ hit, prev }: Hit): Facing | null {
-  if (prev[0] !== hit[0]) return prev[0] > hit[0] ? 'E' : 'W';
-  if (prev[2] !== hit[2]) return prev[2] > hit[2] ? 'S' : 'N';
+function hitFace({ cell, prev }: Hit): Facing | null {
+  if (prev[0] !== cell[0]) return prev[0] > cell[0] ? 'E' : 'W';
+  if (prev[2] !== cell[2]) return prev[2] > cell[2] ? 'S' : 'N';
   return null;
 }
 
@@ -35,15 +35,23 @@ function orientBlock(id: BlockId, target: Hit, look: Vector3): BlockId | null {
   return id;
 }
 
-function overlaps(id: BlockId, [x, y, z]: Hit['prev'], player: Box): boolean {
-  const boxes: Box[] = [];
-  blockBoxes(id, x, y, z, boxes);
-  return boxes.some(
-    (b) =>
-      b.minX < player.maxX && b.maxX > player.minX &&
-      b.minY < player.maxY && b.maxY > player.minY &&
-      b.minZ < player.maxZ && b.maxZ > player.minZ
-  );
+const touches = (a: Box, b: Box) =>
+  a.minX < b.maxX && a.maxX > b.minX &&
+  a.minY < b.maxY && a.maxY > b.minY &&
+  a.minZ < b.maxZ && a.maxZ > b.minZ;
+
+const isTaken = (cell: Cell) =>
+  voxelIndex(...cell) < 0 || (blockAt(...cell) !== undefined && !isFlowing(...cell)) || widePartsAt(...cell).some(({ solid }) => solid);
+
+function fits(id: BlockId, anchor: Cell, buried: boolean, player: Box): boolean {
+  const solid = isSolidPiece(id);
+  const span = wideCells(id, anchor).filter(({ boxes }) => boxes.length);
+  const isAnchor = (cell: Cell) => cell.every((v, a) => v === anchor[a]);
+  if (!buried && isTaken(anchor)) return false;
+  if (span.some(({ cell }) => isMachineCell(...cell) || (solid && !isAnchor(cell) && isTaken(cell)))) return false;
+  const boxes = solid ? span.flatMap((part) => part.boxes) : [];
+  blockBoxes(id, ...anchor, boxes);
+  return !boxes.some((box) => touches(box, player));
 }
 
 export const breakTarget = ({ hit }: Hit): boolean => removeBlock(...hit);
@@ -57,12 +65,18 @@ export function toggleTrapdoor({ hit }: Hit): boolean {
 
 export const isTrapdoor = ({ hit }: Hit) => blockAt(...hit)?.startsWith('trapdoor') ?? false;
 
-export function placeAtTarget(selected: BlockId, target: Hit, look: Vector3, player: Box): boolean {
+const isCarpetEdge = ({ hit, cell }: Hit) => blockAt(...cell) === undefined && (blockAt(...hit)?.startsWith('carpet') ?? false);
+
+export function placeAtTarget(selected: BlockId, aimed: Hit, look: Vector3, player: Box): boolean {
+  const [x, y, z] = aimed.cell;
+  const target: Hit = isCarpetEdge(aimed) ? { ...aimed, cell: [x, y - 1, z], prev: [x, y, z], normalY: 1 } : aimed;
   const id = orientBlock(selected, target, look);
-  const { hit, prev } = target;
-  const buried = target.normalY === 1 && isSandLayer(blockAt(...hit)) && !isSandLayer(selected);
-  const cell = buried ? hit : prev;
-  if (id === null || overlaps(id, cell, player)) return false;
-  if (buried) return removeBlock(...cell) && placeBlock(...cell, id);
-  return (blockAt(...cell) === undefined || isFlowing(...cell)) && placeBlock(...cell, id);
+  if (id === null) return false;
+  const { hit, prev, normalY } = target;
+  const buried = normalY === 1 && isSandLayer(blockAt(...hit)) && !isSandLayer(selected);
+  const hanging = normalY === -1 && id.startsWith('steepTop');
+  const cell: Cell = buried ? hit : hanging ? [prev[0], prev[1] - 1, prev[2]] : prev;
+  if (!fits(id, cell, buried, player)) return false;
+  if (buried) removeBlock(...cell);
+  return placeBlock(...cell, id);
 }

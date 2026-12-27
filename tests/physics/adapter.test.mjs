@@ -438,8 +438,8 @@ const yawOf = (d) => DIRS[d][2];
   check('glassClay: full collision and drawn full, not occluding', sameBoxes(rel('glassClay'), FULL_BOX) && sameBoxes(mesher.drawBoxes('glassClay', 0, 0, 0), FULL_BOX) && map.OPAQUE[map.CODES.glassClay] === 0 && isSolidCode('glassClay'));
   check('chain: thin collision box, drawn as two crossed planes inside it, not occluding', sameBoxes(rel('chain'), [[0.4375, 0, 0.4375, 0.5625, 1, 0.5625]]) && sameBoxes(mesher.drawBoxes('chain', 0, 0, 0), [[0.4375, 0, 0.5, 0.5625, 1, 0.5], [0.5, 0, 0.4375, 0.5, 1, 0.5625]]) && map.OPAQUE[map.CODES.chain] === 0);
   const { PALETTE } = await import(W + '/build/palette.ts');
-  const generic = [...new Set(map.BLOCK_IDS.slice(map.CODES.cobble - 1).map(map.genericId))];
-  check('palette: every new block is in it once, by its generic id', new Set(PALETTE).size === PALETTE.length && generic.every((id) => PALETTE.includes(id)) && PALETTE.every((id) => map.genericId(id) === id), generic.filter((id) => !PALETTE.includes(id)).join(' '));
+  const generic = [...new Set(map.BLOCK_IDS.filter((id) => !map.LIQUID_LEVEL[map.CODES[id]]).map(map.genericId))];
+  check('palette: every block except flowing liquids is in it once, by its generic id', new Set(PALETTE).size === PALETTE.length && generic.every((id) => PALETTE.includes(id)) && PALETTE.every((id) => map.genericId(id) === id), generic.filter((id) => !PALETTE.includes(id)).join(' '));
 }
 
 {
@@ -615,10 +615,11 @@ const yawOf = (d) => DIRS[d][2];
   const mismatches = [];
   const update = (label) => {
     const dirty = sectors.updateMeshes();
-    const lit = grid.LIGHT.slice();
+    const kept = [grid.LIGHT.slice(), grid.SKY.slice()];
     grid.lightWorld();
+    const lit = bytes(kept[0]).equals(bytes(grid.LIGHT)) && bytes(kept[1]).equals(bytes(grid.SKY));
     const stale = [...new Set([...ARENA_CHUNKS, ...dirty])].filter((c) => !sameMesh(sectors.chunkMeshes[c], mesher.meshChunk(c)));
-    if (!bytes(lit).equals(bytes(grid.LIGHT)) || stale.length) mismatches.push(`${label}: light ${bytes(lit).equals(bytes(grid.LIGHT)) ? 'ok' : 'stale'}, stale chunks ${stale}`);
+    if (!lit || stale.length) mismatches.push(`${label}: light ${lit ? 'ok' : 'stale'}, stale chunks ${stale}`);
     return dirty;
   };
   const STRUCTURE = [
@@ -888,7 +889,7 @@ const yawOf = (d) => DIRS[d][2];
 }
 
 {
-  const { CHUNKS } = await import(W + '/map/chunks.ts');
+  const { CHUNKS, chunkAt } = await import(W + '/map/chunks.ts');
   const { SURFACES, LAVA_GROUP } = await import(W + '/render/surfaces.ts');
   const grid = await import(W + '/render/grid.ts');
   const { WATER_GROUP, WATER_TOP } = mesher;
@@ -1016,15 +1017,32 @@ const yawOf = (d) => DIRS[d][2];
     grid.lightWorld();
     const level = (x) => grid.SKY[cellOf(x, 1, 0)] / grid.SKY_FULL;
     const levels = [-76, -75, -74, -65, 0].map(level);
-    const edits = [[20, 1, 3, stone], [20, 1, 3, 0], [-40, height, -40, stone], [30, height + 1, 30, 0]].map(([x, y, z, code]) => {
+    const edits = [[20, 1, 3, stone], [20, 1, 3, 0], [-40, height, -40, stone], [30, height + 1, 30, 0], [30, height + 1, 30, stone], [-74, 20, 0, stone], [-74, 20, 0, 0]].map(([x, y, z, code]) => {
       codes[cellOf(x, y, z)] = code;
-      grid.resky(x, x, z, z, new Set());
+      grid.resky(new Set([map.columnIndex(x, z)]), new Set());
       const edited = grid.SKY.slice();
       grid.lightWorld();
       return Buffer.compare(edited, grid.SKY) === 0;
     });
     return { levels, edits };
   });
+  const facesOf = (blocks) => {
+    codes.fill(0);
+    for (const [x, y, z, id] of blocks) codes[cellOf(x, y, z)] = map.CODES[id];
+    const m = mesher.meshChunk(chunkAt(blocks[0][0], blocks[0][2]), false);
+    return Array.from({ length: m.flips.length }, (_, q) => [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k)));
+  };
+  const floor = [0, 1, 2].flatMap((x) => [0, 1, 2].map((z) => [x, 0, z, 'sandstone']));
+  const floorTops = ['leaves', 'palmLeaf', 'stone'].map((id) => facesOf([...floor, [1, 1, 1, id]]).filter((quad) => quad.every(({ position, d }) => d === 2 && position[1] === map.Y0 + 1)).length);
+  check('hidden faces: blocks under swaying leaves keep their face, near and far, under a still block they lose it', floorTops.join() === '18,18,16', floorTops.join());
+  const between = ['steep', 'steepTop'].flatMap((id) => map.FACINGS.map((facing) => {
+    const axis = facing === 'N' || facing === 'S' ? 0 : 2;
+    const pieces = [0, 1].map((k) => [axis ? 4 : 4 + k, 0, axis ? 4 + k : 4, `${id}${facing}`]);
+    const shared = (quads) => quads.filter((quad) => quad.every(({ position }) => position[axis] === 5)).length;
+    const [alone, pair] = [facesOf(pieces.slice(0, 1)), facesOf(pieces)];
+    return shared(alone) > 0 && shared(pair) === 0 && pair.length === 2 * (alone.length - shared(alone));
+  }));
+  check('hidden faces: steep pieces side by side have none between them, near and far', between.every(Boolean), between.join());
   codes.set(kept);
   grid.lightWorld();
   const falls = ({ levels }, step) => [1, 1, 1 - step, 1 - 10 * step].every((n, i) => near(levels[i], n, 1e-9));
@@ -1114,9 +1132,52 @@ const yawOf = (d) => DIRS[d][2];
 
   placeBlock(0, 45, 0, 'stone');
   placeBlock(0, 46, 0, 'sandLayer3');
-  const onSand = { hit: [0, 46, 0], prev: [0, 47, 0], normalY: 1, yFrac: 0.3, machine: false };
+  const onSand = { hit: [0, 46, 0], cell: [0, 46, 0], prev: [0, 47, 0], normalY: 1, yFrac: 0.3, machine: false };
   const nobody = { minX: 90, minY: 90, minZ: 90, maxX: 91, maxY: 92, maxZ: 91 };
   check('a block placed on a layer of sand takes its cell', placeAtTarget('sandstone', onSand, new Vector3(0, -1, 0.1), nobody) && blockAt(0, 46, 0) === 'sandstone' && blockAt(0, 47, 0) === undefined);
+
+  const { raycastVoxel } = await import(W + '/player/raycast.ts');
+  const { pieceBounds } = await import(W + '/physics/world.ts');
+  const aim = (from, dir) => raycastVoxel(new Vector3(...from), new Vector3(...dir).normalize(), 7);
+  const at = (t) => t?.hit.join();
+  const build = (id, from, dir, player = nobody) => placeAtTarget(id, aim(from, dir), new Vector3(...dir), player);
+  resetWorld();
+  placeBlock(20, 80, 0, 'steepS');
+  const upper = aim([17.5, 81.5, 0.5], [1, 0, 0]);
+  const { center, size } = pieceBounds(upper?.hit ?? [0, 0, 0]);
+  check('build: the upper half of a steep wedge is aimed at, outlined and picked as the whole wedge', at(upper) === '20,80,0' && upper.cell.join() === '20,81,0' && map.genericId(blockAt(...upper.hit)) === 'steep' && center.join() === '20.5,81,0.5' && size.join() === '1,2,1');
+  placeBlock(20, 82, 0, 'stone');
+  const inside = placeAtTarget('stone', { hit: [20, 82, 0], cell: [20, 82, 0], prev: [20, 81, 0], normalY: -1, yFrac: 0, machine: false }, new Vector3(0, 1, 0), nobody);
+  check('build: no block goes into a wedge, one goes next to its upper half', !inside && blockAt(20, 81, 0) === undefined && build('stone', [17.5, 81.5, 0.5], [1, 0, 0]) && blockAt(19, 81, 0) === 'stone');
+  removeBlock(19, 81, 0);
+  removeBlock(...upper.hit);
+  check('build: a removed wedge leaves nothing to aim at', aim([17.5, 81.5, 0.5], [1, 0, 0]) === null && boxesIn(20, 81, 0) === 0);
+
+  placeBlock(30, 60, 0, 'stone');
+  const above = [30.5, 62.6, 0.5];
+  const standing = { minX: 30.2, minY: 61, minZ: 0.2, maxX: 30.8, maxY: 62.8, maxZ: 0.8 };
+  const refused = ['slope', 'steep', 'triangles', 'monolith', 'stoneTable'].filter((id) => build(id, above, [0, -1, 0.01], standing));
+  check('build: no piece goes into the player', refused.length === 0 && blockAt(30, 61, 0) === undefined, refused.join(' '));
+  placeBlock(30, 66, 0, 'stone');
+  const tight = build('monolith', above, [0, -1, 0.01]);
+  const fitting = build('steep', above, [0, -1, 0.01]) && blockAt(30, 61, 0) === 'steepS';
+  check('build: a piece needs all its cells free', !tight && fitting && !build('stoneTable', [27.5, 62.5, 0.5], [1, 0, 0]));
+  removeBlock(30, 61, 0);
+  const hung = build('steep', [30.5, 64, 0.5], [0, 1, 0.01]) && blockAt(30, 64, 0) === 'steepTopS' && blockAt(30, 65, 0) === undefined;
+  removeBlock(30, 64, 0);
+  placeBlock(30, 64, 0, 'stone');
+  check('build: a steep piece hangs below its ceiling and needs two free cells there', hung && !placeAtTarget('steep', { hit: [30, 66, 0], cell: [30, 66, 0], prev: [30, 65, 0], normalY: -1, yFrac: 0, machine: false }, new Vector3(0, 1, 0.01), nobody));
+
+  const desk = WORLD.machines[0];
+  const onFloor = (id, x, z) => placeAtTarget(id, { hit: [x, 0, z], cell: [x, 0, z], prev: [x, 1, z], normalY: 1, yFrac: 0, machine: false }, new Vector3(1, 0, 0), nobody);
+  const beside = ['monolith', 'stoneTable', 'carpet'].map((id) => `${onFloor(id, desk.x, desk.z + 2)} ${onFloor(id, desk.x, desk.z + 10) && removeBlock(desk.x, 1, desk.z + 10)}`);
+  check('build: no piece goes into a project table, the same piece goes beside it', beside.every((placed) => placed === 'false true'), beside.join(', '));
+
+  placeBlock(40, 60, 0, 'carpetX');
+  placeBlock(43, 59, 0, 'stone');
+  const onCarpet = aim([43.5, 61.5, 0.5], [0, -1, 0]);
+  check('build: the far end of a carpet is aimed at, and a block stands on it, not above it', at(onCarpet) === '40,60,0' && at(aim([43.5, 60.5, -2], [0, 0, 1])) === undefined && build('urn', [43.5, 61.5, 0.5], [0, -1, 0]) && blockAt(43, 60, 0) === 'urn');
+  resetWorld();
 
   const table = WORLD.machines[0];
   const eye = new Vector3(table.x + 0.5, table.y + 1.62, table.z + 5);

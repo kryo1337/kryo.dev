@@ -86,6 +86,7 @@ export const PALETTE: BlockId[] = [
   'leavesDry',
   'hedge',
   'grass',
+  'grassFull',
   'dirt',
   'coarseDirt',
   'path',
