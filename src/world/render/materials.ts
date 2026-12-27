@@ -28,7 +28,7 @@ const WET = 'vec3(0.35, 0.62, 0.68)';
 
 const TRANSLUCENCY: Partial<Record<Variant, string>> = { leaves: LEAF_TRANSLUCENCY, glass: GLASS_TRANSLUCENCY };
 
-export function createBlockMaterial(map: DataArrayTexture, variant: Variant): MeshStandardMaterial {
+function createBlockMaterial(map: DataArrayTexture, variant: Variant): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     map,
     roughness: 1,

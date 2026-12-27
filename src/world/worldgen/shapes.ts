@@ -3,23 +3,6 @@ import { SAND_LAYER_IDS } from '../map/blocks';
 import { hash2, valueNoise } from '../map/noise';
 import type { Builder, Vec3 } from './parts';
 
-export interface Batter {
-  from: number;
-  to: number;
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-  lean?: number;
-  block: BlockId | ((y: number) => BlockId);
-}
-
-export function battered(at: Builder, { from, to, x0, x1, z0, z1, lean = 0, block }: Batter) {
-  for (let y = from; y <= to; y++) {
-    const inset = Math.floor((y - from) * lean);
-    at.fill([x0 + inset, y, z0 + inset], [x1 - inset, y, z1 - inset], typeof block === 'function' ? block(y) : block);
-  }
-}
 
 const STEP: Record<Facing, [number, number]> = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] };
 

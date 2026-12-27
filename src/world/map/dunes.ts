@@ -1,6 +1,6 @@
 import { valueNoise } from './noise';
 
-export const PLAZA_LEVEL = 4;
+const PLAZA_LEVEL = 4;
 
 const FLATS = [
   { x0: -44, x1: 150, z0: -76, z1: 76 },

@@ -51,7 +51,7 @@ export default function Hero({ onContact }: { onContact: () => void }) {
               loading="lazy"
               decoding="async"
               src="/images/world-sunset.webp"
-              alt="The plaza in kryo's world: project machines, a fountain and a waterfall under a sunset sky"
+              alt="A giant sandstone palace over a palm garden in kryo's desert world, with an eclipsed sun low in an orange sky"
               width={1280}
               height={720}
               className="block h-full w-full object-cover brightness-[0.8] transition-[filter] duration-150 group-hover:brightness-100 group-focus-visible:brightness-100"
@@ -62,7 +62,7 @@ export default function Hero({ onContact }: { onContact: () => void }) {
               role="tooltip"
               className={`${TOOLTIP} pointer-events-none invisible absolute bottom-16 left-1/2 w-max max-w-[calc(100%-24px)] -translate-x-1/2 px-2 py-1 text-center text-[20px] leading-tight text-white group-hover:visible group-focus-visible:visible`}
             >
-              walk around my projects in a minecraft world
+              walk around my projects in a minecraft-style desert
             </span>
             <span className={`${buttonClass({ accent: true })} isolate absolute bottom-3 left-1/2 -translate-x-1/2 group-hover:border-white group-focus-visible:border-white`}>
               <span aria-hidden="true" className="glint glint-strong" />

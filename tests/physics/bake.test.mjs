@@ -45,10 +45,8 @@ const FIXTURE = {
   ],
 };
 const DECOR = {
-  tufts: [{ x: -20, z: -20, v: 0 }, { x: 5, z: 12, v: 3 }, { x: 150, z: -200, v: 1, y: 12 }],
-  flowers: [{ x: -9, z: 9, v: 2, y: 0.5 }, { x: 199, z: 199, v: 1, y: 7.9375 }],
-  mushrooms: [{ x: 0, z: 14, v: 1, y: -3 }],
-  rocks: [{ x: 11, z: -11, v: 255, y: 1 }, { x: -12, z: 3, v: 0, y: 1.25 }],
+  tufts: [{ x: -20, z: -20, v: 0 }, { x: 5, z: 12, v: 3 }, { x: 150, z: -200, v: 1, y: 12 }, { x: 0, z: 14, v: 1, y: -3 }],
+  flowers: [{ x: -9, z: 9, v: 2, y: 0.5 }, { x: 199, z: 199, v: 1, y: 7.9375 }, { x: 11, z: -11, v: 255, y: 1 }, { x: -12, z: 3, v: 0, y: 1.25 }],
 };
 
 for (const steps = generateWorld(FIXTURE, 'hall 0 3 0 air > chain\nworld -15 1 -15 air > barrel\n'); !steps.next().done; );

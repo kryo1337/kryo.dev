@@ -30,7 +30,7 @@ export interface Blueprint {
 export const WORLD_PART = 'world';
 const PART_NAME = /^[a-z][a-z0-9-]*$/;
 
-export const within = ({ min, max }: Pick<Part, 'min' | 'max'>, x: number, y: number, z: number) =>
+const within = ({ min, max }: Pick<Part, 'min' | 'max'>, x: number, y: number, z: number) =>
   x >= min[0] && x <= max[0] && y >= min[1] && y <= max[1] && z >= min[2] && z <= max[2];
 
 export function partAt(parts: readonly Part[], x: number, y: number, z: number): Part | undefined {
@@ -82,7 +82,7 @@ export function buildParts({ ground, parts }: Blueprint): WorldContent {
     machines: [],
     machineCells: new Set(),
     machineBoxes: [],
-    decor: { tufts: [], flowers: [], mushrooms: [], rocks: [] },
+    decor: { tufts: [], flowers: [] },
     decorCells: new Set(),
   };
   ground(world.voxels);

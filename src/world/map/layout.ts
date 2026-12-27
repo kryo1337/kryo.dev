@@ -24,7 +24,7 @@ export interface DecorSpot {
   y?: number;
 }
 
-export type PlantKind = 'tufts' | 'flowers' | 'mushrooms' | 'rocks';
+export type PlantKind = 'tufts' | 'flowers';
 
 export interface WorldContent {
   voxels: Voxels;
@@ -43,7 +43,7 @@ export interface RoomLight {
 }
 
 export const PALACE_ORIGIN = [0, 4, 0] as const;
-export const FLOOR = 12;
+const FLOOR = 12;
 export const HALL_ORIGIN = [10, FLOOR, 0] as const;
 export const HALL_WINDOW = { x: 42, y: 8, radius: 6.6 };
 export const POOL_ORIGIN = [18, FLOOR, -36] as const;
