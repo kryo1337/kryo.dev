@@ -33,10 +33,7 @@ function* paintRest(): Generator<void, void> {
 async function generate() {
   const { generateWorld } = await import('./worldgen/generate');
   function* steps(): Generator<void, void> {
-    for (const step of generateWorld(FRONTIER)) {
-      if (step?.stage === 'blocks') generated(step.chunk);
-      yield;
-    }
+    yield* generateWorld();
     yield* paintRest();
     yield* buildMeshes(FRONTIER, meshed);
     if (!LOW_END) yield* collectParticles();

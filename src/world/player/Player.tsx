@@ -13,17 +13,17 @@ import { getSettings } from './settings';
 import { advanceSimulation, createSimulation, type Simulation } from './simulation';
 
 const INTERACT_RANGE = 3.2;
-const MACHINE_Y = 1;
 const TAP_REACH = 8;
 const BASE_FOV = 75;
 const UNDERWATER_FOV = 60 / 70;
 
 type PlayerState = Simulation['player'];
 
-function nearestMachine(x: number, z: number, range: number): number | null {
+function nearestMachine(x: number, y: number, z: number, range: number): number | null {
   let closest: number | null = null;
   let closestDist = range;
   WORLD.machines.forEach((m, i) => {
+    if (Math.abs(y - m.y) >= INTERACT_RANGE) return;
     const dx = m.x + 0.5 - x;
     const dz = m.z + 0.5 - z;
     const dist = Math.sqrt(dx * dx + dz * dz);
@@ -35,9 +35,7 @@ function nearestMachine(x: number, z: number, range: number): number | null {
   return closest;
 }
 
-function machineInReach({ x, y, z }: PlayerState): number | null {
-  return Math.abs(y - MACHINE_Y) < INTERACT_RANGE ? nearestMachine(x, z, INTERACT_RANGE) : null;
-}
+const machineInReach = ({ x, y, z }: PlayerState) => nearestMachine(x, y, z, INTERACT_RANGE);
 
 function bobCamera(camera: Camera, player: PlayerState, alpha: number) {
   const bob = viewBob(player, alpha);
@@ -119,7 +117,7 @@ export default function Player({
       camera.updateMatrixWorld();
       tapDir.current.set(tap.x, tap.y, 0.5).unproject(camera).sub(camera.position).normalize();
       const target = raycastVoxel(camera.position, tapDir.current, TAP_REACH);
-      const machine = target?.machine ? nearestMachine(target.hit[0] + 0.5, target.hit[2] + 0.5, INTERACT_RANGE) : null;
+      const machine = target?.machine ? nearestMachine(target.hit[0] + 0.5, target.hit[1], target.hit[2] + 0.5, INTERACT_RANGE) : null;
       if (machine !== null) onInspect(machine);
     }
 

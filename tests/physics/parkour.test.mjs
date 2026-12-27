@@ -3,8 +3,25 @@ const map = await import(W + '/map/index.ts');
 const core = await import(W + '/physics/mc189.ts');
 const { PHYSICS_WORLD } = await import(W + '/physics/world.ts');
 const parkour = await import(W + '/player/parkour.ts');
-const { buildWorld } = await import(W + '/worldgen/arena/index.ts');
-map.fillWorld(buildWorld());
+const { buildParts } = await import(W + '/worldgen/parts.ts');
+map.fillWorld(
+  buildParts({
+    ground() {},
+    parts: [
+      {
+        name: 'course',
+        origin: [0, 0, 0],
+        min: [-14, 0, -10],
+        max: [7, 6, -2],
+        build(at) {
+          at.fill([-14, 0, -10], [7, 0, -2], 'smoothStone');
+          at.fill([-14, 1, -10], [7, 6, -10], 'brick');
+          at.fill([-14, 1, -2], [7, 6, -2], 'brick');
+        },
+      },
+    ],
+  })
+);
 const { SPAWN, blockAt, placeBlock, removeBlock, isMachineCell } = map;
 
 let pass = 0, fail = 0;
