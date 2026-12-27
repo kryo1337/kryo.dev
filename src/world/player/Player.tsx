@@ -9,6 +9,7 @@ import { createPlayerState, eyePosition, fovMultiplier, TICK_SECONDS, viewBob } 
 import { PHYSICS_WORLD } from '../physics/world';
 import { applyCamera, CAMERA, devPose, resetCamera, stepZoom } from './camera';
 import { isZooming, takeRestart, takeTap } from './controls';
+import { copyPose } from './copyPose';
 import { publishRun, resetRun, RUN } from './parkour';
 import { raycastVoxel } from './raycast';
 import { getSettings } from './settings';
@@ -98,8 +99,15 @@ export default function Player({
     };
     place();
     if (process.env.NODE_ENV !== 'development') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'KeyP' && !e.repeat) copyPose(simulation.current.player);
+    };
     window.addEventListener('popstate', place);
-    return () => window.removeEventListener('popstate', place);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('popstate', place);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [arrival]);
 
   useFrame(({ camera }, delta) => {
