@@ -16,6 +16,7 @@ const ALONG_A = 1;
 const ALONG_B = 2;
 const AO_LEVELS = 8;
 const PARTS = 3;
+const NEAR = 0;
 const PLANE = 65536;
 const LIGHTS = 32768;
 const SHADES = 128;
@@ -33,7 +34,8 @@ function flatKey(list: QuadList, q: number): number {
   const { shorts, bytes, parts } = list;
   const j = q * 4 * BYTES;
   const surface = bytes[j + SURFACE_AT];
-  if (SURFACE_GROUPS[surface] > LEAVES_GROUP) return -1;
+  const group = SURFACE_GROUPS[surface];
+  if (group > LEAVES_GROUP || (group === LEAVES_GROUP && parts[q] === NEAR)) return -1;
   const d = bytes[j + SIDE_AT];
   const axis = d >> 1;
   const a = (axis + 1) % 3;

@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from 'three';
-import { takeChanges, trackedCells, voxelCoords, WIDE_MODEL_IDS, X0, Z0 } from '../map';
+import { SIZE_Y, takeChanges, trackedCells, voxelCoords, WIDE_MODEL_IDS, X0, Z0 } from '../map';
 import { CHUNK, chunkAt, drain, FRONTIER, SECTOR } from '../map/chunks';
 import { LOW_END } from '../quality';
 import { DUNE_REACH, forgetSand } from './dunes';
@@ -97,15 +97,16 @@ function markWideModels(dirty: Set<number>) {
 
 export function updateMeshes(): Set<number> {
   const dirty = new Set<number>();
-  const cells = takeChanges().map(voxelCoords);
-  if (!cells.length) return dirty;
+  const changes = takeChanges();
+  if (!changes.length) return dirty;
   if (!meshedHere) {
     rebuild();
     return new Set(FRONTIER);
   }
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
-  for (const cell of cells) {
+  for (const { index } of changes) {
+    const cell = voxelCoords(index);
     for (let a = 0; a < 3; a++) {
       min[a] = Math.min(min[a], cell[a]);
       max[a] = Math.max(max[a], cell[a]);
@@ -113,7 +114,7 @@ export function updateMeshes(): Set<number> {
     markChunks(cell[0] - X0 - DUNE_REACH, cell[0] - X0 + DUNE_REACH, cell[2] - Z0 - DUNE_REACH, cell[2] - Z0 + DUNE_REACH, dirty);
   }
   relight(min[0], max[0], min[1], max[1], min[2], max[2], dirty);
-  resky(min[0], max[0], min[2], max[2], dirty);
+  resky(new Set(changes.filter(({ opacity }) => opacity).map(({ index }) => Math.floor(index / SIZE_Y))), dirty);
   forgetSand();
   markWideModels(dirty);
   for (const chunk of dirty) chunkMeshes[chunk] = meshChunk(chunk);

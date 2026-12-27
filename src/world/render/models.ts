@@ -21,6 +21,7 @@ export interface ModelQuad {
   dir: number;
   material: BlockId;
   shade: number;
+  joined: boolean;
 }
 
 export interface ModelCell {
@@ -280,7 +281,7 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
     {
       from: [-CROWN.reach, -CROWN.drop, -CROWN.reach],
       to: [CROWN.reach + 8, CROWN.rise, CROWN.reach + 8],
-      fill: (x, y, z) => (crownAt(x >> 1, y, z >> 1) ? 'palmLeaf' : y > -5 && y < 1 && Math.max(Math.abs(x - 3.5), Math.abs(z - 3.5)) < 2 ? 'palmBark' : null),
+      fill: (x, y, z) => (crownAt(x >> 1, y, z >> 1) ? 'palmLeaf' : null),
       shade: (x, y) => 0.8 + ((y + CROWN.drop) / (CROWN.drop + CROWN.rise)) * 0.2,
       coarse: [4, 0.2],
     },
@@ -293,7 +294,7 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
         const [i, j, k] = [x >> 1, y >> 1, z >> 1];
         const far = Math.hypot(i - 1.5, j - 1, k - 1.5);
         if (far > 2.2 || hash(i * 3 + k, j * 5 + k * 7) < (far > 1.5 ? 0.4 : 0.05)) return null;
-        return hash(i + 9, j * 4 + k) > 0.62 ? 'leavesDry' : 'leaves';
+        return hash(i + 9, j * 4 + k) > 0.62 ? 'palmLeaf' : 'leaves';
       },
       shade: (_, y) => 0.6 + y * 0.057,
       coarse: [4, 0.45],
@@ -464,7 +465,7 @@ function cubeAt({ cells }: Cubes, [ox, oy, oz]: readonly number[], x: number, y:
   return cell ? cell.codes[at(wrap(x, CUBES), wrap(y, CUBES), wrap(z, CUBES))] : 0;
 }
 
-function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes: Uint8Array, shades: Float32Array, height: number): ModelQuad[] {
+function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes: Uint8Array, shades: Float32Array, height: number, repeats: boolean): ModelQuad[] {
   const quads: ModelQuad[] = [];
   const mask = new Int32Array(CUBES * CUBES);
   const p = [0, 0, 0];
@@ -473,6 +474,13 @@ function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes:
     const a = (axis + 1) % 3;
     const b = (axis + 2) % 3;
     const n = NORMALS[dir];
+    const border = dir % 2 ? 0 : CUBES - 1;
+    const filledAcross = (i: number, j: number) => {
+      p[axis] = CUBES - 1 - border;
+      p[a] = i;
+      p[b] = j;
+      return codes[at(p[0], p[1], p[2])] > 0;
+    };
     for (let layer = 0; layer < CUBES; layer++) {
       for (let i = 0; i < CUBES; i++) {
         for (let j = 0; j < CUBES; j++) {
@@ -492,7 +500,11 @@ function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes:
           while (j + w < CUBES && mask[i * CUBES + j + w] === value) w++;
           let h = 1;
           while (i + h < CUBES && mask.subarray((i + h) * CUBES + j, (i + h) * CUBES + j + w).every((other) => other === value)) h++;
-          for (let k = i; k < i + h; k++) mask.fill(0, k * CUBES + j, k * CUBES + j + w);
+          let joined = repeats && layer === border;
+          for (let k = i; k < i + h; k++) {
+            mask.fill(0, k * CUBES + j, k * CUBES + j + w);
+            for (let m = j; joined && m < j + w; m++) joined = filledAcross(k, m);
+          }
           const box = [0, 0, 0, 0, 0, 0];
           box[axis] = layer / CUBES;
           box[axis + 3] = (layer + 1) / CUBES;
@@ -502,7 +514,7 @@ function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes:
           box[b + 3] = (j + w) / CUBES;
           box[1] *= height;
           box[4] *= height;
-          quads.push({ box: box as unknown as Box, dir, material: cubes.materials[Math.floor(value / 1000) - 1], shade: (value % 1000) / 100 });
+          quads.push({ box: box as unknown as Box, dir, material: cubes.materials[Math.floor(value / 1000) - 1], shade: (value % 1000) / 100, joined });
         }
       }
     }
@@ -535,11 +547,11 @@ function boxesOf(codes: Uint8Array): Box[] {
   return boxes;
 }
 
-function buildModel(design: Design, turns: number): ModelCell[] {
+function buildModel(design: Design, turns: number, repeats: boolean): ModelCell[] {
   const cubes = carve(design, turns);
   return [...cubes.cells.values()].map(({ offset, codes, shades }) => ({
     offset,
-    quads: quadsOf(cubes, offset, codes, shades, design.height ?? 1),
+    quads: quadsOf(cubes, offset, codes, shades, design.height ?? 1, repeats),
     boxes: boxesOf(codes),
   }));
 }
@@ -562,7 +574,7 @@ export function modelAt(id: ModelId, x: number, y: number, z: number, coarse = f
   const variant = designs.length > 1 ? wrap(along, side) * side + wrap(y, side) : 0;
   const key = `${id}${variant}${coarse ? 'c' : ''}`;
   let model = built.get(key);
-  if (!model) built.set(key, (model = buildModel(coarse ? coarsen(designs[variant]) : designs[variant], turns)));
+  if (!model) built.set(key, (model = buildModel(coarse ? coarsen(designs[variant]) : designs[variant], turns, designs.length === 1)));
   return model;
 }
 

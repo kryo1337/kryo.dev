@@ -300,7 +300,7 @@ function opaqueAt(x: number, y: number, z: number): number {
   return i >= 0 ? OPAQUE[WORLD.voxels.codes[i]] : i === OUTSIDE ? 1 : 0;
 }
 
-const LEAFY = Uint8Array.of(0, ...BLOCK_IDS.map((id) => (id.startsWith('leaves') ? 1 : 0)));
+const LEAFY = Uint8Array.of(0, ...BLOCK_IDS.map((id, i) => (OPAQUE[i + 1] && SURFACE_GROUPS[FACE_SURFACES[id].side] === LEAVES_GROUP ? 1 : 0)));
 const STILL = OPAQUE.map((opaque, code) => (LEAFY[code] ? 0 : opaque));
 
 function blocksAt(x: number, y: number, z: number, sandy: boolean): number {
@@ -462,11 +462,11 @@ function meshModelCells(cells: ModelCell[], c: number, id: ModelId, x: number, y
     const cy = y + offset[1];
     const cz = z + offset[2];
     if (opaqueAt(cx, cy, cz)) continue;
-    for (const { box, dir, material, shade } of faces) {
+    for (const { box, dir, material, shade, joined } of faces) {
       if (onBoundary(box, dir)) {
         const [dx, dy, dz] = DIRS[dir];
-        if (opaqueAt(cx + dx, cy + dy, cz + dz)) continue;
-        if (codeAt(cx + dx, cy + dy, cz + dz) === c && coveredAcross(modelBoxes(id, cx + dx, cy + dy, cz + dz, coarse), box, dir)) continue;
+        if (opaqueAt(cx + dx, cy + dy, cz + dz) && !LEAFY[codeAt(cx + dx, cy + dy, cz + dz)]) continue;
+        if (codeAt(x + dx, y + dy, z + dz) === c && (joined || coveredAcross(modelBoxes(id, x + dx, y + dy, z + dz, coarse), box, dir))) continue;
       }
       const surfaces = FACE_SURFACES[material];
       const surface = dir === 2 ? surfaces.top : dir === 3 ? surfaces.bottom : surfaces.side;
