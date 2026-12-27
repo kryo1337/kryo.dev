@@ -17,6 +17,7 @@ import { installMouseLook } from './player/camera';
 import { installControls, isBound } from './player/controls';
 import { BUILD_ENABLED } from './player/input';
 import Player, { type Arrival } from './player/Player';
+import { useSettings } from './player/settings';
 import { TOUCH } from './player/touch';
 import { usePointerLock } from './player/usePointerLock';
 import { canvasDpr, LOW_END } from './quality';
@@ -59,6 +60,7 @@ export default function World() {
   const [sun, setSun] = useState<Mesh | null>(null);
   const [composer, setComposer] = useState<Composer | null>(null);
   const [scale, setScale] = useState(1);
+  const { ultra } = useSettings();
   const [mounted, setMounted] = useState(false);
   const { building, dialog, selected, pickBlock, leave } = useBuildMode(locked && !TOUCH);
   const onMapChange = useCallback(() => setVersions(mapVersions()), []);
@@ -94,7 +96,7 @@ export default function World() {
       <Canvas
         ref={canvasRef}
         shadows="percentage"
-        dpr={canvasDpr(scale)}
+        dpr={canvasDpr(scale, ultra)}
         gl={{ antialias: false, stencil: false, powerPreference: 'high-performance' }}
         camera={{ fov: 75, near: 0.1, far: 1000 }}
       >
