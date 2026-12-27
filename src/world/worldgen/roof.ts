@@ -1,7 +1,7 @@
 import type { BlockId } from '../map/blocks';
 import { hash2, valueNoise } from '../map/noise';
 import type { Builder, Part } from './parts';
-import { palm, sandDrift, stairs } from './shapes';
+import { palm, stairs } from './shapes';
 
 const SIDES = [-1, 1] as const;
 const INNER = { x: 66, z: 58 };
@@ -32,14 +32,15 @@ function lawn(at: Builder, [x0, x1]: Span, y: number, [za, zb]: Span, bushes = 0
   const wide = Math.min(x1 - x0, z1 - z0) > 6;
   const care = hedge < 1 ? 0.25 : 0.1;
   for (let x = x0; x <= x1; x++) {
-    const trail = (z0 + z1) / 2 + 5 * (valueNoise(x + 60, z0 + 90, 8) - 0.5);
+    const trail = (z0 + z1) / 2 + 5 * Math.sign(z0 + z1) * (valueNoise(x + 60, Math.min(Math.abs(z0), Math.abs(z1)) + 90, 8) - 0.5);
     for (let z = z0; z <= z1; z++) {
-      const lush = valueNoise(x + 30, z + 80, 9) + (wide && Math.abs(z - trail) < 1 ? -1 : care);
-      at.set(x, y - 1, z, lush > 0.42 ? 'grassFull' : lush > 0.24 ? 'coarseDirt' : 'sand');
+      const away = Math.abs(z);
+      const lush = valueNoise(x + 30, away + 80, 9) + (wide && Math.abs(z - trail) < 1 ? -1 : care);
+      at.set(x, y - 1, z, lush > 0.42 ? 'grassFull' : 'coarseDirt');
       if (at.get(x, y, z)) continue;
-      const pick = hash2(x * 3, z * 5);
-      if (lush > hedge) at.set(x, y, z, valueNoise(x + 9, z + 5, 4) > 0.7 ? 'leavesDry' : 'leaves');
-      else if (lush > 0.5 && hash2(x * 11, z * 3) < bushes) at.set(x, y, z, hash2(x, z * 9) > 0.97 ? 'agave' : 'shrub');
+      const pick = hash2(x * 3, away * 5);
+      if (lush > hedge) at.set(x, y, z, valueNoise(x + 9, away + 5, 4) > 0.7 ? 'leavesDry' : 'leaves');
+      else if (lush > 0.5 && hash2(x * 11, away * 3) < bushes) at.set(x, y, z, hash2(x, away * 9) > 0.97 ? 'agave' : 'shrub');
       else if (pick < (lush > 0.45 ? lush * 0.8 : 0.16) && lush > -0.5) at.plant('tufts', x, y, z);
       else if (lush > 0.6 && pick > 0.95) at.plant('flowers', x, y, z);
     }
@@ -80,7 +81,7 @@ function overgrow(at: Builder, [x0, x1]: Span, [y0, y1]: Span, [z0, z1]: Span) {
     for (let y = y0; y <= y1; y++) {
       for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) {
         if (at.get(x, y - 1, z) !== 'grassFull' || at.get(x, y, z)) continue;
-        const pick = hash2(x * 3 + y, z * 7);
+        const pick = hash2(x * 3 + y, Math.abs(z) * 7);
         if (pick > 0.985) at.set(x, y, z, 'shrub');
         else if (pick < 0.5) at.plant('tufts', x, y, z);
       }
@@ -210,7 +211,7 @@ function axis(at: Builder) {
     at.fill([-61, -1, side * 2], [-18, -1, side * 2], 'plasterSand');
     for (const x of [-56, -45, -31, -20]) {
       at.fill([x - 1, -1, side * 6 - 1], [x + 1, -1, side * 6 + 1], 'grassFull');
-      palm(at, x, 0, side * 6, 6 + Math.round(hash2(x, side) * 2));
+      palm(at, x, 0, side * 6, 6 + Math.round(hash2(x, 1) * 2));
       at.plant('tufts', x + 1, 0, side * 6);
       at.plant('tufts', x - 1, 0, side * 7);
     }
@@ -345,21 +346,6 @@ function sunkenCourt(at: Builder, side: number) {
   at.fill([PASSAGE - 3, -2, side * z0], [PASSAGE + 3, -2, side * z0], 'sandstone');
 }
 
-function drifts(at: Builder) {
-  for (const sx of SIDES) {
-    for (const sz of SIDES) {
-      for (let a = 0; a < 14; a++) {
-        for (let b = 0; b < 10; b++) {
-          const x = sx * (63 - a);
-          const z = sz * (55 - b);
-          const pile = 3.2 * (1 - a / 14) * (1 - b / 10) * (0.6 + valueNoise(x + 90, z + 90, 5)) - 0.35;
-          for (let y = 0; y < pile; y++) sandDrift(at, x, y, z, y + 1 <= pile ? 8 : (pile - y) * 8);
-        }
-      }
-    }
-  }
-}
-
 export const roof: Part = {
   name: 'roof',
   origin: [28, 68, 0],
@@ -380,6 +366,5 @@ export const roof: Part = {
       sunkenCourt(at, side);
       portico(at, side);
     }
-    drifts(at);
   },
 };

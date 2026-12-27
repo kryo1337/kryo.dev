@@ -1,6 +1,5 @@
-import { type BlockId, SAND_LAYER_IDS } from '../map/blocks';
+import type { BlockId } from '../map/blocks';
 import { HALL_ORIGIN, HALL_WINDOW as WINDOW } from '../map/layout';
-import { valueNoise } from '../map/noise';
 import type { Builder, Part } from './parts';
 
 const LENGTH = 40;
@@ -36,7 +35,6 @@ const PASSAGE = [
 ];
 
 const out = (side: number) => (side < 0 ? 'N' : 'S');
-const layer = (depth: number): BlockId | null => (depth >= 8 ? 'sand' : depth >= 1 ? SAND_LAYER_IDS[Math.floor(depth) - 1] : null);
 const ribAt = (x: number) => RIBS.find(({ x0, x1 }) => x >= x0 && x <= x1);
 
 function ribHalf(x: number, core: number, y: number): number {
@@ -184,8 +182,6 @@ function runners(at: Builder) {
   }
 }
 
-const onRunner = (x: number) => (x >= 3 && x <= 6) || (x >= EXIT.x0 && x <= EXIT.x1);
-
 function furnish(at: Builder) {
   for (const x of [-22, -16, -10, -4, 2, 8, 14]) at.set(x, 0, 0, 'carpetX');
   at.set(0, 12, 0, 'trianglesE');
@@ -212,24 +208,6 @@ function furnish(at: Builder) {
   at.machine({ x: TABLE, y: 1, z: 0, rotationY: -Math.PI / 2, projectIndex: 1 });
 }
 
-function wallHalf(x: number): number {
-  const rib = ribAt(x);
-  if (x >= 0) return rib ? ribHalf(x, rib.core, 0) : bayHalf(x, 0);
-  return PASSAGE.find(({ x0, x1 }) => x >= x0 && x <= x1)?.half ?? 0;
-}
-
-function drifts(at: Builder) {
-  for (let x = PORCH; x < LENGTH; x++) {
-    const wall = wallHalf(x);
-    for (let z = -11; z <= 11; z++) {
-      const entrance = Math.max(0, 1 - (x - PORCH) / 26);
-      const slope = Math.max(0, 1 - (wall - Math.abs(z)) / 4);
-      const block = layer(11 * slope * (valueNoise(x + 9, Math.sign(z) * 60, 6) - 0.3 + entrance * 0.2));
-      if (Math.abs(z) > 3 && !onRunner(x) && block && !at.get(x, 0, z) && at.get(x, -1, z)) at.set(x, 0, z, block);
-    }
-  }
-}
-
 export const hall: Part = {
   name: 'hall',
   origin: HALL_ORIGIN,
@@ -244,6 +222,5 @@ export const hall: Part = {
     floors(at);
     runners(at);
     furnish(at);
-    drifts(at);
   },
 };

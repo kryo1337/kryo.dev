@@ -1,8 +1,6 @@
 import type { BlockId } from '../map/blocks';
 import { THRONE_ORIGIN, THRONE_WINDOW as WINDOW } from '../map/layout';
-import { valueNoise } from '../map/noise';
 import type { Builder, Part } from './parts';
-import { sandDrift } from './shapes';
 
 const SIDES = [-1, 1] as const;
 const WEST = 2;
@@ -199,17 +197,6 @@ function furnish(at: Builder) {
   }
 }
 
-function drifts(at: Builder) {
-  for (let x = WEST; x <= 51; x++) {
-    if (x > 11 && x < 46) continue;
-    for (let z = -17; z <= 17; z++) {
-      const corner = Math.max(0, Math.abs(z) - 6) / 11;
-      const depth = 8 * valueNoise(x + 40, z + 90, 5) * corner - 1.5;
-      if (depth > 0) sandDrift(at, x, floorAt(x), z, Math.min(5, depth));
-    }
-  }
-}
-
 export const throne: Part = {
   name: 'throne',
   origin: THRONE_ORIGIN,
@@ -226,6 +213,5 @@ export const throne: Part = {
     risingSun(at);
     throneStage(at);
     furnish(at);
-    drifts(at);
   },
 };

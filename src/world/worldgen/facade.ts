@@ -175,8 +175,8 @@ function terrace(at: Builder) {
     planter(at, [4, side * 22], [9, side * 58], TERRACE);
     for (const [x, z, height] of [[-9, 53, 8], [6, 27, 6]]) palm(at, x, TERRACE + 1, side * z, height);
     for (let z = 42; z <= 61; z++) {
-      const strand = hash2(z, side);
-      const fall = Math.round(valueNoise(z, side * 40, 5) * 11 * (0.3 + strand) - 2);
+      const strand = hash2(z, 1);
+      const fall = Math.round(valueNoise(z, 40, 5) * 11 * (0.3 + strand) - 2);
       for (let y = 0; y < fall; y++) at.set(-15, TERRACE - y, side * z, strand > 0.6 ? 'leavesDry' : 'leaves');
     }
     for (const z of [45, 54]) buttress(at, 'W', -16, [side * z - (side < 0 ? 3 : 0), PODIUM], 4, 6, PLASTER);

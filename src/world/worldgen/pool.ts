@@ -1,8 +1,7 @@
 import type { BlockId } from '../map/blocks';
 import { POOL_ORIGIN, POOL_WINDOW as WINDOW } from '../map/layout';
-import { valueNoise } from '../map/noise';
 import type { Builder, Part } from './parts';
-import { sandDrift, stairs } from './shapes';
+import { stairs } from './shapes';
 
 const ROOM = { x0: 2, x1: 42, top: 19 };
 const BAY = 10;
@@ -183,16 +182,6 @@ function furnish(at: Builder) {
   at.machine({ x: TABLE, y: STEPS.rise, z: 0, rotationY: -Math.PI / 2, projectIndex: 5 });
 }
 
-function drifts(at: Builder) {
-  for (let x = ROOM.x0; x < STEPS.x0; x++) {
-    const bay = bayAt(x);
-    if (bay < 0) continue;
-    for (const side of SIDES) {
-      for (const d of [16, 17]) sandDrift(at, x, 1, side * d, (d - 14.4) * 2.4 - bay * 1.9 + valueNoise(x + side * 40, 7, 6) * 4 - 2);
-    }
-  }
-}
-
 export const pool: Part = {
   name: 'pool',
   origin: POOL_ORIGIN,
@@ -207,6 +196,5 @@ export const pool: Part = {
     dial(at);
     hallway(at);
     furnish(at);
-    drifts(at);
   },
 };
