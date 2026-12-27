@@ -77,7 +77,7 @@ const ribbed: Paint = (x, y) => {
   return scale(DARK_STONE, rib * chip * grain(x, y, 22, 0.1) * cloudy(x, y, 23, 0.16));
 };
 
-const plaster: Paint = (x, y) => scale(PLASTER, cloudy(x, y, 31, 0.16) * grain(x, y, 33, 0.05) * (noise(x, y, 4, 32, 34) > 0.86 ? 0.93 : 1));
+const plaster: Paint = (x, y) => scale(PLASTER, cloudy(x, y, 31, 0.16) * grain(x, y, 33, 0.05));
 
 const slab: Paint = (x, y) => {
   const joint = x === 0 || y === 0;

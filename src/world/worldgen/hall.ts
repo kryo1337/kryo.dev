@@ -98,7 +98,7 @@ function facade(at: Builder) {
     at.fill([-out, y, -6], [0, y, 6], y % 3 === 0 ? 'sandstone' : 'plasterSand');
   }
   at.fill([-14, 24, -1], [-9, 29, 1], null);
-  for (let z = -6; z <= 6; z++) at.set(-13, 18, z, 'friezeW');
+  for (let z = -6; z <= 6; z++) at.set(-11, 18, z, 'friezeW');
 }
 
 function portal(at: Builder) {
@@ -150,7 +150,8 @@ function floors(at: Builder) {
     for (let z = -half; z <= half; z++) {
       if (x < -20 && valueNoise(x + 40, z, 6) > 0.62 && Math.abs(z) > 2) continue;
       at.set(x, -1, z, 'floorSlab');
-      if (x >= -20) at.set(x, 0, z, at.get(x, 0, z)?.startsWith('sand') ? null : (at.get(x, 0, z) ?? null));
+      const above = at.get(x, 0, z);
+      if (x >= -20 && (above === 'sand' || above?.startsWith('sandLayer'))) at.set(x, 0, z, null);
     }
   }
   at.fill([DAIS.x0, 0, -DAIS.half], [DAIS.x1, 0, DAIS.half], 'sandstone');

@@ -12,6 +12,7 @@
     "build": "NODE_ENV=production bun --bun vite build --configLoader native",
     "preview": "bun --bun vite preview --configLoader native",
     "assets": "bun scripts/build-textures.ts",
+    "draw:textures": "bun scripts/draw-textures.ts",
     "bake:world": "bun scripts/bake-world.ts",
     "check:edits": "bun scripts/check-edits.ts",
     "lint": "bun --bun eslint",

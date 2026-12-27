@@ -453,7 +453,7 @@ function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: n
     const o3 = s1 && s2 ? blocksAt(bx + ax + cx, by + ay + cy, bz + az + cz, sandy) : 0;
     const level = o1 && o2 ? 0 : 3 - (o1 + o2 + o3);
     ao[k] = level;
-    sBytes[v * BYTES + COLOR_AT] = AO_CURVE[level];
+    sBytes[v * BYTES + COLOR_AT] = AO_CURVE[sandy && axis !== 1 ? 3 : level];
     sBytes[v * BYTES + COLOR_AT + 1] = deep || (wet && p[1] === b[1]) ? 0 : SHADE_UNITS;
     lightSum = skySum = lightCount = 0;
     addLight(bx, by, bz);
@@ -469,7 +469,10 @@ function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: n
 
 function paintTone(tone: number) {
   const value = SHADE_UNITS + 1 + Math.round(Math.min(1, Math.max(0, (tone - TONE_FLOOR) / (1 - TONE_FLOOR))) * TONE_STEPS);
-  for (let k = 0; k < 4; k++) sBytes[((quads - 1) * 4 + k) * BYTES + COLOR_AT + 1] = value;
+  for (let k = 0; k < 4; k++) {
+    const at = ((quads - 1) * 4 + k) * BYTES + COLOR_AT + 1;
+    if (sBytes[at]) sBytes[at] = value;
+  }
 }
 
 function meshModel(c: number, id: ModelId, x: number, y: number, z: number) {

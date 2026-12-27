@@ -1,4 +1,4 @@
-import { AXES, AXIS_MODELS, type BlockId, FACING_MODELS, FACINGS, MODEL_IDS, type ModelId, PLAIN_MODELS } from '../map/blocks';
+import { AXES, AXIS_MODELS, type BlockId, FACING_MODELS, FACINGS, MODEL_IDS, type ModelId, PLAIN_MODELS, WIDE_MODEL_IDS } from '../map/blocks';
 import type { Box } from './mesher';
 
 export const CUBES = 8;
@@ -383,6 +383,6 @@ export function modelAt(id: ModelId, x: number, y: number, z: number): ModelCell
   return model;
 }
 
-const HOLLOW = new Set<BlockId>(MODEL_IDS.filter((id) => /^(carpet|relief|frieze|sunRing|lampRing|stoneTable)/.test(id)));
+const WIDE = new Set<BlockId>(WIDE_MODEL_IDS);
 
-export const modelBoxes = (id: ModelId, x: number, y: number, z: number): Box[] => (HOLLOW.has(id) ? [] : modelAt(id, x, y, z)[0].boxes);
+export const modelBoxes = (id: ModelId, x: number, y: number, z: number): Box[] => (WIDE.has(id) ? [] : modelAt(id, x, y, z)[0].boxes);

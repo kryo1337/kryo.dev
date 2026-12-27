@@ -35,7 +35,6 @@ const GRADES: Record<string, Grade> = {
   '/textures/chiseled_brick.png': [0.2, '#ece8e2', 0.95],
   '/textures/gravel_stone.png': [0.16, '#e4e8ee', 0.95],
   '/textures/stone_snow.png': [0.14, '#e0e6ee', 0.9],
-  '/textures/sand.png': [0.85, '#fff6ea', 0.86],
   '/textures/cobble.png': [0.14, '#e4e8ee', 0.95],
   '/textures/cobble_mossy.png': [0.55, '#e4e8ee', 0.95],
   '/textures/brick_mossy.png': [0.55, '#e4e8ee', 1],
@@ -80,8 +79,6 @@ for (const id of Object.keys(BLOCK_DEFS) as BlockId[]) {
   };
   FACE_SURFACES[id] = { top: indexOf(def.top), side: indexOf(def.side), bottom: indexOf(def.bottom), ...(def.bond && { bond: indexOf(def.bond) }) };
 }
-
-export const surfaceOf = (path: string) => SURFACES.findIndex((s) => s.path === path);
 
 export const SURFACE_GROUPS = Uint8Array.from(SURFACES, (s) => s.group);
 

@@ -1,4 +1,4 @@
-import { BLOCK_IDS, BlockId, CODES, LIQUID_KIND, LIQUID_LEVEL, OPAQUE, SOLID } from './blocks';
+import { BLOCK_IDS, BlockId, CODES, LIQUID_LEVEL, type ModelId, OPAQUE, SOLID, WIDE_MODEL_IDS } from './blocks';
 import { FLUID_CAP, settleFluids } from './fluids';
 import { DecorSpot, decorSupportY, PlantKind, WorldContent } from './layout';
 import type { Part } from '../worldgen/parts';
@@ -95,9 +95,9 @@ export const TRACKED = ['glowstone', 'lamp', 'lantern', 'lampGlow', 'lampRing', 
 
 export type TrackedId = (typeof TRACKED)[number];
 
-const tracked = new Map<number, Set<number>>(TRACKED.map((id) => [CODES[id], new Set()]));
+const tracked = new Map<number, Set<number>>([...new Set<BlockId>([...TRACKED, ...WIDE_MODEL_IDS])].map((id) => [CODES[id], new Set()]));
 
-export const trackedCells = (id: TrackedId): ReadonlySet<number> => tracked.get(CODES[id])!;
+export const trackedCells = (id: TrackedId | ModelId): ReadonlySet<number> => tracked.get(CODES[id])!;
 
 export function* indexWorld(): Generator<undefined, void> {
   const codes = WORLD.voxels.codes;
@@ -139,6 +139,7 @@ function applyCell(x: number, y: number, z: number, id: BlockId | undefined) {
   setVoxel(WORLD.voxels, x, y, z, id);
   if (id !== undefined) tracked.get(CODES[id])?.add(i);
   changes.push(i);
+  positionCache.clear();
   editVersion++;
   if (prev === 'lantern' || id === 'lantern' || NEIGHBOUR_OFFSETS.some(([dx, dy, dz]) => blockAt(x + dx, y + dy, z + dz) === 'lantern')) {
     lanternVersion++;
@@ -174,23 +175,6 @@ export function layerPositions(id: TrackedId, version: number): [number, number,
   }
   positionCache.set(id, { version, positions });
   return positions;
-}
-
-export function blocksNear(id: BlockId, half: number): [number, number, number][] {
-  const codes = WORLD.voxels.codes;
-  const code = CODES[id];
-  const kind = LIQUID_KIND[code];
-  const out: [number, number, number][] = [];
-  for (let x = -half; x <= half; x++) {
-    for (let z = -half; z <= half; z++) {
-      const base = voxelIndex(x, Y0, z);
-      for (let y = 0; y < SIZE_Y; y++) {
-        const c = codes[base + y];
-        if (c === code || (kind && LIQUID_KIND[c] === kind)) out.push([x, y + Y0, z]);
-      }
-    }
-  }
-  return out;
 }
 
 export function isFlowing(x: number, y: number, z: number): boolean {

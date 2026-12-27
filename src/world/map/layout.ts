@@ -35,8 +35,6 @@ export interface WorldContent {
   decorCells: Set<number>;
 }
 
-export const SEA_LEVEL = 0;
-
 export const HALL_ORIGIN = [10, 4, 0] as const;
 export const HALL_WINDOW = { x: 42, y: 8, radius: 6.6 };
 

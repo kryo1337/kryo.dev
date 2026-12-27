@@ -33,7 +33,7 @@ export const TOUCH_CONTROLS = [
   { action: 'Jump', how: 'Jump button' },
   { action: 'Fly', how: 'Jump twice' },
   { action: 'Sneak', how: 'Sneak button (tap to toggle, hold to go down while flying)' },
-  { action: 'Inspect', how: 'Tap a machine or the Inspect button' },
+  { action: 'Inspect', how: 'Tap a table or the Inspect button' },
   { action: 'Zoom', how: 'Zoom button' },
   { action: 'Restart parkour', how: 'Restart button (shown during a run)' },
   { action: 'Pause', how: 'Pause button' },

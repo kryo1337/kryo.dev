@@ -4,6 +4,7 @@ import { statusLabels } from '@/ui/status';
 import { INVERSE_ACES_GLSL } from '../render/inverse-aces';
 import { TIME } from '../render/shading';
 
+export const TABLE_TOP = 0.96;
 export const PANEL = { width: 3, shot: 1.8, info: 0.6, lift: 0.4, emitter: 0.5 };
 export const PANEL_HEIGHT = PANEL.shot + PANEL.info;
 
@@ -55,7 +56,7 @@ void main() {
   col = mix(col, glow, max(max(frame, corner), rule * 0.6));
   float sweep = smoothstep(0.03, 0.0, abs(fract(uTime * 0.11) * (SIZE.y + 1.0) - at.y));
   col += GOLD * sweep * 0.12;
-  gl_FragColor = vec4(inverseAces(col), 0.985);
+  gl_FragColor = vec4(inverseAces(col), 1.0);
 }
 `;
 

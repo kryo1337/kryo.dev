@@ -42,6 +42,8 @@ export const MODEL_IDS = [
 
 export type ModelId = (typeof MODEL_IDS)[number];
 
+export const WIDE_MODEL_IDS = MODEL_IDS.filter((id) => /^(relief|sunRing|stoneTable|carpet|lampRing)/.test(id));
+
 export type ShapeMaterial = (typeof SHAPE_MATERIALS)[number];
 
 type SlabId = `slab${ShapeMaterial}` | `slab${ShapeMaterial}Top`;

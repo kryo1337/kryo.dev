@@ -3,11 +3,10 @@ import { useFrame, useLoader } from '@react-three/fiber';
 import { Group, Mesh, ShaderMaterial, SRGBColorSpace, TextureLoader } from 'three';
 import type { Project } from '@/projects';
 import type { MachineSpot } from '../map';
-import { beamGeometry, createBeamMaterial, createPanelMaterial, infoTexture, PANEL, PANEL_HEIGHT } from './hologram';
+import { beamGeometry, createBeamMaterial, createPanelMaterial, infoTexture, PANEL, PANEL_HEIGHT, TABLE_TOP } from './hologram';
 import { usePixelFont } from './pixelFont';
 import { screenImage } from './screens';
 
-const TABLE_TOP = 0.96;
 const TURN_SPEED = 5;
 const GLOW_SPEED = 7;
 
