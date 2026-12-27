@@ -82,7 +82,7 @@ export function buildParts({ ground, parts }: Blueprint): WorldContent {
     machines: [],
     machineCells: new Set(),
     machineBoxes: [],
-    decor: { tufts: [], flowers: [], mushrooms: [], rocks: [] },
+    decor: { tufts: [], flowers: [] },
     decorCells: new Set(),
   };
   ground(world.voxels);

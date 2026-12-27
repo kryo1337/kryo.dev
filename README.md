@@ -1,7 +1,7 @@
 # kryo.dev
 
-My portfolio: a project list, and a Minecraft world where each project is a hologram table.
+My portfolio: a project list, and a Minecraft-style desert world where each project is a hologram table.
 
 **https://kryo.dev**
 
-![minecraft](public/images/world-sunset.webp)
+![The desert palace at sunset](public/images/world-sunset.webp)

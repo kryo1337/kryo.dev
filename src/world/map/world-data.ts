@@ -19,7 +19,7 @@ const createWorld = (): WorldContent & { generated: boolean } => ({
   machines: [],
   machineCells: new Set(),
   machineBoxes: [],
-  decor: { tufts: [], flowers: [], mushrooms: [], rocks: [] },
+  decor: { tufts: [], flowers: [] },
   decorCells: new Set(),
   generated: false,
 });

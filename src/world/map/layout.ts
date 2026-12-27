@@ -24,7 +24,7 @@ export interface DecorSpot {
   y?: number;
 }
 
-export type PlantKind = 'tufts' | 'flowers' | 'mushrooms' | 'rocks';
+export type PlantKind = 'tufts' | 'flowers';
 
 export interface WorldContent {
   voxels: Voxels;

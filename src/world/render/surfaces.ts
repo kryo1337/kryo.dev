@@ -80,8 +80,6 @@ const plants = (kind: keyof typeof PLANT_TEXTURES, sway: number, grade = PLAIN) 
 
 export const PLANT_SURFACES = {
   tufts: plants('tufts', 0.16, [0.5, '#f2e7a2', 0.8]),
-  mushrooms: plants('mushrooms', 0.03),
-  rocks: plants('rocks', 0),
   flowers: plants('flowers', 0.13, [0.85, '#ffffff', 1]),
 };
 
