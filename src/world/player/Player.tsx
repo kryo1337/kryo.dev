@@ -87,13 +87,19 @@ export default function Player({
   const updateEditing = useBlockEditing({ buildMode, selectedBlock, lookDir, playerBox, highlightRef, onMapChange, onPickBlock });
 
   useEffect(() => {
-    const pose = arrival === null ? devPose() : arrival.project === null ? null : arrivalPose(arrival.project);
-    resetCamera(pose);
-    const [x, y, z] = pose ? pose.position : SPAWN;
-    simulation.current.player = createPlayerState(x, y, z, CAMERA.yaw);
-    posed.current = arrival === null && pose !== null;
-    resetRun(RUN);
-    publishRun(RUN);
+    const place = () => {
+      const pose = arrival === null ? devPose() : arrival.project === null ? null : arrivalPose(arrival.project);
+      resetCamera(pose);
+      const [x, y, z] = pose ? pose.position : SPAWN;
+      simulation.current.player = createPlayerState(x, y, z, CAMERA.yaw);
+      posed.current = arrival === null && pose !== null;
+      resetRun(RUN);
+      publishRun(RUN);
+    };
+    place();
+    if (process.env.NODE_ENV !== 'development') return;
+    window.addEventListener('popstate', place);
+    return () => window.removeEventListener('popstate', place);
   }, [arrival]);
 
   useFrame(({ camera }, delta) => {
