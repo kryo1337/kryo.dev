@@ -1,7 +1,7 @@
-import { type PointerEvent, type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
+import { type PointerEvent, type ReactNode, useEffect, useRef } from 'react';
 import { turnCamera } from '../player/camera';
 import { clearInput, moveStick, pressJump, pressRestart, pressTap, releaseStick, setHeld, useFlying, useHeld } from '../player/controls';
-import { getRunView, subscribeRun } from '../player/parkour';
+import { useRunView } from '../player/parkour';
 
 const STICK_RADIUS = 52;
 const DEAD_ZONE = 10;
@@ -176,7 +176,7 @@ export default function TouchControls({ onPause }: { onPause: () => void }) {
   const jumping = useHeld('jump');
   const sneaking = useHeld('sneak');
   const zooming = useHeld('zoom');
-  const running = useSyncExternalStore(subscribeRun, getRunView, () => null) !== null;
+  const running = useRunView() !== null;
   const descending = useRef(false);
 
   useEffect(() => clearInput, []);

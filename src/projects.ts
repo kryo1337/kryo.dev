@@ -11,6 +11,8 @@ export interface Project {
   isPrivate?: boolean;
 }
 
+export const thumbImage = (image: string) => image.replace('/images/', '/images/thumbs/');
+
 export const personalProjects: Project[] = [
   {
     title: 'preaim',

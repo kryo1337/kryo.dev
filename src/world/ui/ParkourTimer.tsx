@@ -1,9 +1,8 @@
-import { useSyncExternalStore } from 'react';
-import { formatTicks, getRunView, subscribeRun } from '../player/parkour';
+import { formatTicks, useRunView } from '../player/parkour';
 import { TOOLTIP } from '@/ui/styles';
 
 export default function ParkourTimer() {
-  const run = useSyncExternalStore(subscribeRun, getRunView, () => null);
+  const run = useRunView();
   if (!run) return null;
   const finished = run.phase === 'finished';
   const newBest = finished && (run.previousBest === null || run.time < run.previousBest);

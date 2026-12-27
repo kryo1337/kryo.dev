@@ -15,7 +15,7 @@ import { resetChunks } from './map/chunks';
 import { installMouseLook } from './player/camera';
 import { installControls, isBound } from './player/controls';
 import { BUILD_ENABLED } from './player/input';
-import Player from './player/Player';
+import Player, { type Arrival } from './player/Player';
 import { TOUCH } from './player/touch';
 import { usePointerLock } from './player/usePointerLock';
 import { canvasDpr, LOW_END } from './quality';
@@ -52,7 +52,7 @@ export default function World() {
   const [activeProject, setActiveProject] = useState<number | null>(null);
   const { canvasRef, locked, resumeHint, requestLock, releaseLock } = usePointerLock(activeProject, setActiveProject);
   const [started, setStarted] = useState(false);
-  const [respawns, setRespawns] = useState(0);
+  const [arrival, setArrival] = useState<Arrival | null>(null);
   if (locked && !started) setStarted(true);
   const [sun, setSun] = useState<Mesh | null>(null);
   const [composer, setComposer] = useState<Composer | null>(null);
@@ -70,6 +70,11 @@ export default function World() {
     if (!locked || machine === null || activeProject !== null) return;
     setActiveProject(WORLD.machines[machine].projectIndex);
     releaseLock();
+  };
+
+  const arrive = (project: number | null) => {
+    setArrival({ project });
+    requestLock();
   };
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
@@ -106,7 +111,7 @@ export default function World() {
 
           <Player
             active={locked && activeProject === null}
-            respawns={respawns}
+            arrival={arrival}
             buildMode={building}
             selectedBlock={PALETTE[selected]}
             highlightRef={highlightRef}
@@ -158,10 +163,8 @@ export default function World() {
       {!locked && !leaving && activeProject === null && !resumeHint && (
         <PauseMenu
           onPlay={requestLock}
-          onSpawn={() => {
-            setRespawns((n) => n + 1);
-            requestLock();
-          }}
+          onSpawn={() => arrive(null)}
+          onTeleport={arrive}
           started={started}
         />
       )}

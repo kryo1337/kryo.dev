@@ -1,10 +1,9 @@
 import { KeyboardEvent, useRef, useState } from "react";
 import { Button, LinkButton } from "@/ui/Button";
 import { statusLabels } from "@/ui/status";
-import { Project } from "@/projects";
+import { Project, thumbImage } from "@/projects";
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const thumb = (image: string) => image.replace("/images/", "/images/thumbs/");
 
 const rowCols = "grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[48px_128px_minmax(0,1fr)_120px]";
 const linksCol = "w-[180px] shrink-0";
@@ -146,7 +145,7 @@ export default function ProjectBrowser({
                   <span
                     className={`relative block h-[41px] w-18 self-start overflow-hidden border bg-black min-[380px]:h-[45px] min-[380px]:w-20 md:h-[72px] md:w-32 md:self-center ${on ? "border-mauve" : "border-border-subtle"}`}
                   >
-                    <img loading="lazy" decoding="async" src={thumb(project.image)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                    <img loading="lazy" decoding="async" src={thumbImage(project.image)} alt="" className="absolute inset-0 h-full w-full object-cover" />
                   </span>
                   <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2 md:contents">
                     <span className="contents min-w-0 md:flex md:flex-col md:gap-1">
@@ -189,7 +188,7 @@ export default function ProjectBrowser({
           type="button"
           onClick={() => onZoom(current)}
           aria-label={`zoom ${current.title}`}
-          style={{ backgroundImage: `url(${thumb(current.image)})` }}
+          style={{ backgroundImage: `url(${thumbImage(current.image)})` }}
           className="relative block aspect-video w-full cursor-zoom-in border-b border-border-subtle bg-black bg-contain bg-center bg-no-repeat transition hover:brightness-110 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-foreground"
         >
           <img
