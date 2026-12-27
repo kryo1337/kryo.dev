@@ -1,10 +1,10 @@
 const W = new URL('../../src/world', import.meta.url).pathname;
 const map = await import(W + '/map/index.ts');
 const { buildParts } = await import(W + '/worldgen/parts.ts');
-const { BLOCK_IDS, CODES, LIQUID_KIND, SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0, hash2, valueNoise } = map;
+const { BLOCK_IDS, CODES, MODEL_IDS, LIQUID_KIND, SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0, hash2, valueNoise } = map;
 
 const GROUND = 0, SEA_BED = -6, SHORE = 162, BEACH = 6, CLEARING = 32, SAMPLE_EDGE = 156, SAMPLE_GAP = 3;
-const SAMPLES = BLOCK_IDS.filter((id) => !LIQUID_KIND[CODES[id]]);
+const SAMPLES = BLOCK_IDS.filter((id) => !LIQUID_KIND[CODES[id]] && !MODEL_IDS.includes(id));
 
 export const START = [0.5, 1, -4.6];
 
