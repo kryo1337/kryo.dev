@@ -401,30 +401,10 @@ const yawOf = (d) => DIRS[d][2];
 }
 
 {
-  const OLD_IDS = [
-    'grass', 'grassFull', 'dirt', 'stone', 'brick', 'planks', 'path', 'leaves', 'leavesOrange', 'leavesPine', 'hedge', 'log', 'logBirch', 'lamp',
-    'glowstone', 'chiseled', 'slabBrick', 'slabBrickTop', 'fenceBrick', 'stairBrick', 'stairBrickN', 'stairBrickS', 'stairBrickE', 'stairBrickW',
-    'stairBrickNI', 'stairBrickSI', 'stairBrickEI', 'stairBrickWI', 'water', 'snowCap', 'lantern', 'ice', 'slime', 'ladder', 'ladderN', 'ladderS',
-    'ladderE', 'ladderW', 'trapdoor', 'trapdoorN', 'trapdoorNT', 'trapdoorNO', 'trapdoorNTO', 'trapdoorS', 'trapdoorST', 'trapdoorSO', 'trapdoorSTO',
-    'trapdoorE', 'trapdoorET', 'trapdoorEO', 'trapdoorETO', 'trapdoorW', 'trapdoorWT', 'trapdoorWO', 'trapdoorWTO', 'glassPane', 'ironBars',
-    'plateStart', 'plateFinish', 'sand', 'lava', 'water1', 'water2', 'water3', 'water4', 'water5', 'water6', 'water7', 'waterFall', 'lava1', 'lava2',
-    'lava3', 'lava4', 'lava5', 'lava6', 'lava7', 'lavaFall', 'leavesPink',
-    'cobble', 'cobbleMossy', 'brickMossy', 'brickCracked', 'smoothStone', 'darkStone', 'plasterWhite', 'plasterRed', 'planksDark', 'barrel', 'coarseDirt',
-    'slabWood', 'slabWoodTop', 'stairWood', 'stairWoodN', 'stairWoodS', 'stairWoodE', 'stairWoodW', 'stairWoodNI', 'stairWoodSI', 'stairWoodEI',
-    'stairWoodWI', 'slabCobble', 'slabCobbleTop', 'stairCobble', 'stairCobbleN', 'stairCobbleS', 'stairCobbleE', 'stairCobbleW', 'stairCobbleNI',
-    'stairCobbleSI', 'stairCobbleEI', 'stairCobbleWI', 'slabSmooth', 'slabSmoothTop', 'stairSmooth', 'stairSmoothN', 'stairSmoothS', 'stairSmoothE',
-    'stairSmoothW', 'stairSmoothNI', 'stairSmoothSI', 'stairSmoothEI', 'stairSmoothWI', 'slabDark', 'slabDarkTop', 'stairDark', 'stairDarkN', 'stairDarkS',
-    'stairDarkE', 'stairDarkW', 'stairDarkNI', 'stairDarkSI', 'stairDarkEI', 'stairDarkWI', 'fenceCobble', 'fenceWood', 'ivy', 'ivyN', 'ivyS', 'ivyE',
-    'ivyW', 'chain',
-  ];
-  const moved = OLD_IDS.filter((id, i) => map.BLOCK_IDS[i] !== id || map.CODES[id] !== i + 1);
-  check('codes: the first ' + OLD_IDS.length + ' block ids keep their codes, and every code fits below 255', moved.length === 0 && map.BLOCK_IDS.length < 255, `${map.BLOCK_IDS.length} ids; moved: ${moved.join(' ')}`);
-}
-
-{
   const FULL_BOX = [[0, 0, 0, 1, 1, 1]];
   const isSolidCode = (id) => map.SOLID[map.CODES[id]] === 1;
-  const cubes = ['cobble', 'cobbleMossy', 'brickMossy', 'brickCracked', 'smoothStone', 'darkStone', 'plasterWhite', 'plasterRed', 'planksDark', 'barrel', 'coarseDirt', 'clay', 'clayTile', 'pillar'];
+  const cubes = ['cobble', 'cobbleMossy', 'brickMossy', 'brickCracked', 'smoothStone', 'darkStone', 'planksDark', 'barrel', 'coarseDirt', 'pillar', 'strata', 'splitStone', 'verdigris'];
+  check('codes: every block id fits into a byte', map.BLOCK_IDS.length < 255, `${map.BLOCK_IDS.length} ids`);
   check('new full cubes: opaque, full collision and drawn full', cubes.every((id) => map.OPAQUE[map.CODES[id]] === 1 && sameBoxes(rel(id), FULL_BOX) && sameBoxes(mesher.drawBoxes(id, 0, 0, 0), FULL_BOX)));
   const STEP = {
     N: [0, 0, 1, 0.5],
@@ -449,13 +429,13 @@ const yawOf = (d) => DIRS[d][2];
     }
   }
   check(`slabs and stairs: all ${map.SHAPE_MATERIALS.length} families have the brick boxes, let light through, step up towards their facing and pick their palette id`, bad.length === 0, bad.join('; '));
-  for (const id of ['fenceCobble', 'fenceSmooth', 'fenceClay']) {
+  for (const id of ['fenceCobble', 'fenceSmooth']) {
     check(`${id}: same post as fenceBrick, 1.5 high collision`, sameBoxes(rel(id), [[0.25, 0, 0.25, 0.75, 1.5, 0.75]]) && sameBoxes(rel(id), rel('fenceBrick')) && sameBoxes(mesher.drawBoxes(id, 0, 0, 0), mesher.drawBoxes('fenceBrick', 0, 0, 0)) && map.OPAQUE[map.CODES[id]] === 0);
   }
   check('glassClay: full collision and drawn full, not occluding', sameBoxes(rel('glassClay'), FULL_BOX) && sameBoxes(mesher.drawBoxes('glassClay', 0, 0, 0), FULL_BOX) && map.OPAQUE[map.CODES.glassClay] === 0 && isSolidCode('glassClay'));
   check('chain: thin collision box, drawn as two crossed planes inside it, not occluding', sameBoxes(rel('chain'), [[0.4375, 0, 0.4375, 0.5625, 1, 0.5625]]) && sameBoxes(mesher.drawBoxes('chain', 0, 0, 0), [[0.4375, 0, 0.5, 0.5625, 1, 0.5], [0.5, 0, 0.4375, 0.5, 1, 0.5625]]) && map.OPAQUE[map.CODES.chain] === 0);
   const { PALETTE } = await import(W + '/build/palette.ts');
-  const generic = [...new Set(map.BLOCK_IDS.slice(map.CODES.leavesPink).map(map.genericId))];
+  const generic = [...new Set(map.BLOCK_IDS.slice(map.CODES.cobble - 1).map(map.genericId))];
   check('palette: every new block is in it once, by its generic id', new Set(PALETTE).size === PALETTE.length && generic.every((id) => PALETTE.includes(id)) && PALETTE.every((id) => map.genericId(id) === id), generic.filter((id) => !PALETTE.includes(id)).join(' '));
 }
 
@@ -526,8 +506,8 @@ const yawOf = (d) => DIRS[d][2];
 {
   const [x, y, z] = [0, 40, 0];
   const joined = (id, other) => { put(x, y, z, id); put(x + 1, y, z, other); const ok = sameBoxes(rel(id, x, y, z), [[0.5, 0, 0.4375, 1, 1, 0.5625]]); clearPlaced(); return ok; };
-  const partners = ['glassPane', 'ironBars', 'glassClayPane', 'glassClay', 'lamp', 'brick', 'clay', 'pillar'];
-  const apart = ['ice', 'slime', 'slabClay', 'fenceSmooth', 'fenceClay', 'bannerN'];
+  const partners = ['glassPane', 'ironBars', 'glassClayPane', 'glassClay', 'lamp', 'brick', 'pillar'];
+  const apart = ['ice', 'slime', 'slabDark', 'fenceSmooth', 'bannerN'];
   const bad = map.PANE_IDS.flatMap((id) => [...partners.filter((o) => !joined(id, o)).map((o) => `${id} misses ${o}`), ...apart.filter((o) => joined(id, o)).map((o) => `${id} joins ${o}`)]);
   check('panes: glass, bars and clay glass join each other, the clay glass block, lamps and full cubes, but not ice, slime, slabs, wall posts or banners', bad.length === 0, bad.join('; '));
 }

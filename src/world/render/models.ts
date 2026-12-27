@@ -135,6 +135,65 @@ function ringDepth(u: number, v: number): number {
   return Math.max(1, Math.min(RING.depth, 3 + step * 1.5) - groove - (r > RING.outer - 3 ? 5 : 0));
 }
 
+const PANEL = { half: 28, height: 48, depth: 5 };
+
+function triangleDepth(u: number, v: number): number {
+  const inside = Math.min(v, (PANEL.height - 1 - v) * 0.5 - (Math.abs(u) - 1) * 0.86);
+  if (inside < 0) return 0;
+  const ring = Math.floor(inside / 2.4);
+  if (ring >= 5) return 2;
+  return PANEL.depth - ring + (inside % 2.4 < 0.8 ? -1 : 0);
+}
+
+function monolithAt(x: number, y: number, z: number): BlockId | null {
+  const u = Math.abs(x - 3.5);
+  const w = Math.abs(z - 3.5);
+  if (y < 9) return u < 17 + y * 0.8 && w < 6 + y * 0.35 ? (y === 8 || y === 0 ? 'bronze' : 'verdigris') : null;
+  const half = 11 - (y - 9) * 0.085;
+  if (u > half || w > 5.6 - (y - 9) * 0.03) return null;
+  if (y < 40 && u < 4.4 - (y - 9) * 0.1) return w < 1 && y < 38 ? 'bronze' : null;
+  if (z > 7 && Math.abs(u - half + 2.6) < 0.6) return null;
+  return y > 74 ? 'bronze' : 'verdigris';
+}
+
+const CROWN = { reach: 32, drop: 18, rise: 12, fronds: 9 };
+
+const crown = new Map<string, number>();
+for (let k = 0; k < CROWN.fronds; k++) {
+  const angle = ((k + hash(k, 7) * 0.5) / CROWN.fronds) * Math.PI * 2;
+  const length = 23 + hash(k, 3) * 6;
+  const lift = 14 + hash(k, 5) * 12;
+  for (let t = 0; t <= 1; t += 0.02) {
+    const along = 1 + length * t;
+    const height = lift * t - (lift + 13) * t * t;
+    const width = Math.min(3.4, 1 + t * 9, (1.05 - t) * 7);
+    for (let s = -width; s <= width; s += 0.5) {
+      if (Math.floor(along) % 6 < 2 && Math.abs(s) > 1.6) continue;
+      const x = Math.floor((4 + Math.cos(angle) * along - Math.sin(angle) * s) / 2);
+      const z = Math.floor((4 + Math.sin(angle) * along + Math.cos(angle) * s) / 2);
+      const y = Math.round((height - Math.abs(s) * 0.7) / 2) * 2;
+      crown.set(`${x},${z}`, Math.max(y, crown.get(`${x},${z}`) ?? -99));
+    }
+  }
+}
+
+const SPIKES = Array.from({ length: 15 }, (_, k) => {
+  const angle = k * 2.4;
+  const lean = 0.35 + (k / 15) * 0.95;
+  return [Math.cos(angle) * Math.sin(lean), Math.cos(lean), Math.sin(angle) * Math.sin(lean)] as const;
+});
+
+function agaveAt(x: number, y: number, z: number): BlockId | null {
+  const p = [x - 3.5, y, z - 3.5];
+  for (const spike of SPIKES) {
+    const along = p[0] * spike[0] + p[1] * spike[1] + p[2] * spike[2];
+    if (along < 0 || along > 10) continue;
+    const off = Math.hypot(p[0] - spike[0] * along, p[1] - spike[1] * along, p[2] - spike[2] * along);
+    if (off < 1.05 - along * 0.05) return along > 8 ? 'leavesDry' : 'palmLeaf';
+  }
+  return null;
+}
+
 const RADIUS = 14;
 
 const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[number] | (typeof PLAIN_MODELS)[number], Design[]> = {
@@ -183,6 +242,72 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
         const disc = Math.hypot(u, w);
         if (disc < 3.6) return disc < 2.2 ? 'lampGlow' : 'bronze';
         return rim ? 'sandstone' : disc < 5 ? null : 'sandstone';
+      },
+    },
+  ],
+  slope: [{ from: [0, 0, 0], to: [8, 8, 8], fill: (_, y, z) => (y <= z ? 'sandstone' : null) }],
+  slopeTop: [{ from: [0, 0, 0], to: [8, 8, 8], fill: (_, y, z) => (7 - y <= z ? 'sandstone' : null) }],
+  steep: [{ from: [0, 0, 0], to: [8, 16, 8], fill: (_, y, z) => (y >> 1 <= z ? 'sandstone' : null) }],
+  steepTop: [{ from: [0, 0, 0], to: [8, 16, 8], fill: (_, y, z) => ((15 - y) >> 1 <= z ? 'sandstone' : null) }],
+  triangles: [
+    {
+      from: [4 - PANEL.half, 0, 0],
+      to: [4 + PANEL.half, PANEL.height, PANEL.depth],
+      fill: (x, y, z) => (z < triangleDepth(x - 3.5, y) ? 'plasterSand' : null),
+      shade: (_, __, z) => 0.7 + z * 0.075,
+    },
+  ],
+  monolith: [{ from: [-24, 0, -8], to: [32, 80, 16], fill: monolithAt }],
+  palmTrunk: [
+    {
+      from: [0, 0, 0],
+      to: [8, 8, 8],
+      fill: (x, y, z) => (Math.max(Math.abs(x - 3.5), Math.abs(z - 3.5)) < (y === 7 ? 3 : 2) ? 'palmBark' : null),
+    },
+  ],
+  palmCrown: [
+    {
+      from: [-CROWN.reach, -CROWN.drop, -CROWN.reach],
+      to: [CROWN.reach + 8, CROWN.rise, CROWN.reach + 8],
+      fill: (x, y, z) => (crown.get(`${x >> 1},${z >> 1}`) === y ? 'palmLeaf' : y > -5 && y < 1 && Math.max(Math.abs(x - 3.5), Math.abs(z - 3.5)) < 2 ? 'palmBark' : null),
+      shade: (x, y) => 0.8 + ((y + CROWN.drop) / (CROWN.drop + CROWN.rise)) * 0.2,
+    },
+  ],
+  shrub: [
+    {
+      from: [0, 0, 0],
+      to: [8, 8, 8],
+      fill: (x, y, z) => {
+        const [i, j, k] = [x >> 1, y >> 1, z >> 1];
+        const far = Math.hypot(i - 1.5, j - 1, k - 1.5);
+        if (far > 2.2 || hash(i * 3 + k, j * 5 + k * 7) < (far > 1.5 ? 0.4 : 0.05)) return null;
+        return hash(i + 9, j * 4 + k) > 0.62 ? 'leavesDry' : 'leaves';
+      },
+      shade: (_, y) => 0.6 + y * 0.057,
+    },
+  ],
+  agave: [{ from: [-8, 0, -8], to: [16, 10, 16], fill: agaveAt }],
+  urn: [
+    {
+      from: [0, 0, 0],
+      to: [8, 8, 8],
+      fill: (x, y, z) => {
+        const r = Math.hypot(x - 3.5, z - 3.5);
+        const wall = [2.7, 2.2, 3, 3.6, 4.2, 4.4, 4.4, 4.8][y];
+        if (r > wall) return null;
+        return y > 5 && r < 3.3 ? (y === 6 ? 'coarseDirt' : null) : 'plasterSand';
+      },
+    },
+  ],
+  pedestal: [
+    {
+      from: [0, 0, 0],
+      to: [8, 8, 8],
+      fill: (x, y, z) => {
+        const square = Math.max(Math.abs(x - 3.5), Math.abs(z - 3.5));
+        if (y < 5) return square < 3.4 - y * 0.6 ? 'plasterSand' : null;
+        const r = Math.hypot(x - 3.5, z - 3.5);
+        return r < 2.4 + (y - 5) * 1.1 && (y < 7 || r > 3) ? 'plasterSand' : null;
       },
     },
   ],

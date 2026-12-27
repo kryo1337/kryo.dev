@@ -28,6 +28,7 @@ function orientBlock(id: BlockId, target: Hit, look: Vector3): BlockId | null {
   if (isSlab(id)) return topHalf ? `${id}Top` : id;
   if (isStair(id)) return `${id}${facing}${topHalf ? 'I' : ''}`;
   if (id === 'ladder' || id === 'ivy' || id === 'banner') return face && `${id}${face}`;
+  if (id === 'slope' || id === 'steep') return `${id}${topHalf ? 'Top' : ''}${facing}`;
   if ((AXIS_MODELS as readonly string[]).includes(id)) return `${id}${facing === 'E' || facing === 'W' ? (id === 'carpet' ? 'X' : 'Z') : id === 'carpet' ? 'Z' : 'X'}` as BlockId;
   if ((FACING_MODELS as readonly string[]).includes(id)) return `${id}${face ?? OPPOSITE[facing]}` as BlockId;
   if (id === 'trapdoor') return `trapdoor${face ?? OPPOSITE[facing]}${topHalf ? 'T' : ''}`;

@@ -12,7 +12,7 @@ export const TRAPDOOR_IDS = FACINGS.flatMap((f) => [`trapdoor${f}`, `trapdoor${f
 
 export const PANE_IDS = ['glassPane', 'ironBars', 'glassClayPane'] as const;
 
-export const WALL_POST_IDS = ['fenceBrick', 'fenceCobble', 'fenceSmooth', 'fenceClay'] as const;
+export const WALL_POST_IDS = ['fenceBrick', 'fenceCobble', 'fenceSmooth'] as const;
 
 export const PLATE_IDS = ['plateStart', 'plateFinish'] as const;
 
@@ -22,7 +22,7 @@ export const FALLING = 8;
 
 export const FLOW_IDS = LIQUID_IDS.flatMap((l) => [...([1, 2, 3, 4, 5, 6, 7] as const).map((n) => `${l}${n}` as const), `${l}Fall` as const]);
 
-export const SHAPE_MATERIALS = ['Brick', 'Wood', 'Cobble', 'Smooth', 'Dark', 'Clay', 'White', 'Sand'] as const;
+export const SHAPE_MATERIALS = ['Brick', 'Wood', 'Cobble', 'Smooth', 'Dark', 'Sand'] as const;
 
 export const SAND_LAYER_IDS = ([1, 2, 3, 4, 5, 6, 7] as const).map((n) => `sandLayer${n}` as const);
 
@@ -30,9 +30,9 @@ export const AXES = ['X', 'Z'] as const;
 
 export const AXIS_MODELS = ['latticeGrid', 'latticeStar', 'carpet'] as const;
 
-export const FACING_MODELS = ['reliefSun', 'frieze', 'sunRing', 'stoneTable'] as const;
+export const FACING_MODELS = ['reliefSun', 'frieze', 'sunRing', 'stoneTable', 'slope', 'slopeTop', 'steep', 'steepTop', 'triangles', 'monolith'] as const;
 
-export const PLAIN_MODELS = ['lampRing', 'lampGlobe', 'brazier'] as const;
+export const PLAIN_MODELS = ['lampRing', 'lampGlobe', 'brazier', 'palmTrunk', 'palmCrown', 'shrub', 'agave', 'urn', 'pedestal'] as const;
 
 export const MODEL_IDS = [
   ...AXIS_MODELS.flatMap((id) => AXES.map((axis) => `${id}${axis}` as const)),
@@ -42,7 +42,7 @@ export const MODEL_IDS = [
 
 export type ModelId = (typeof MODEL_IDS)[number];
 
-export const WIDE_MODEL_IDS = MODEL_IDS.filter((id) => /^(relief|sunRing|stoneTable|carpet|lampRing)/.test(id));
+export const WIDE_MODEL_IDS = MODEL_IDS.filter((id) => /^(relief|sunRing|stoneTable|carpet|lampRing|steep|triangles|monolith|palmCrown|agave)/.test(id));
 
 export type ShapeMaterial = (typeof SHAPE_MATERIALS)[number];
 
@@ -65,11 +65,9 @@ export type BlockId =
   | 'planks'
   | 'path'
   | 'leaves'
-  | 'leavesOrange'
   | 'leavesPine'
   | 'hedge'
   | 'log'
-  | 'logBirch'
   | 'lamp'
   | 'glowstone'
   | 'chiseled'
@@ -77,7 +75,6 @@ export type BlockId =
   | 'fenceBrick'
   | StairId
   | 'water'
-  | 'snowCap'
   | 'lantern'
   | 'ice'
   | 'slime'
@@ -90,15 +87,12 @@ export type BlockId =
   | 'sand'
   | 'lava'
   | (typeof FLOW_IDS)[number]
-  | 'leavesPink'
   | 'cobble'
   | 'cobbleMossy'
   | 'brickMossy'
   | 'brickCracked'
   | 'smoothStone'
   | 'darkStone'
-  | 'plasterWhite'
-  | 'plasterRed'
   | 'planksDark'
   | 'barrel'
   | 'coarseDirt'
@@ -107,12 +101,9 @@ export type BlockId =
   | 'ivy'
   | (typeof IVY_IDS)[number]
   | 'chain'
-  | 'clay'
-  | 'clayTile'
   | 'glassClay'
   | 'pillar'
   | 'fenceSmooth'
-  | 'fenceClay'
   | 'banner'
   | (typeof BANNER_IDS)[number]
   | (typeof SAND_LAYER_IDS)[number]
@@ -130,6 +121,14 @@ export type BlockId =
   | 'clothSand'
   | 'clothDark'
   | 'lampGlow'
+  | 'strata'
+  | 'splitStone'
+  | 'glyphStone'
+  | 'floorDark'
+  | 'verdigris'
+  | 'palmBark'
+  | 'palmLeaf'
+  | 'leavesDry'
   | (typeof AXIS_MODELS)[number]
   | (typeof FACING_MODELS)[number]
   | ModelId;
@@ -153,8 +152,6 @@ const COBBLE_DEF = uniform('/textures/cobble.png');
 const SMOOTH_DEF = uniform('/textures/smooth_stone.png');
 const DARK_DEF = uniform('/textures/dark_stone.png');
 const PLANKS_DARK_DEF = uniform('/textures/planks_dark.png');
-const CLAY_DEF = uniform('/textures/red_clay.png');
-const WHITE_DEF = uniform('/textures/plaster_white.png');
 const BANNER_DEF = uniform('/textures/red_banner.png');
 const IVY_DEF: BlockDef = { ...uniform('/textures/ivy.png'), alpha: 'cutout' };
 const LADDER_DEF: BlockDef = { top: '/textures/ladder.png', side: '/textures/ladder.png', bottom: '/textures/ladder.png', alpha: 'cutout' };
@@ -174,11 +171,9 @@ export const BLOCK_DEFS: Record<BlockId, BlockDef> = {
   planks: { top: '/textures/wood.png', side: '/textures/wood.png', bottom: '/textures/wood.png' },
   path: { top: '/textures/gravel_stone.png', side: '/textures/gravel_stone.png', bottom: '/textures/gravel_stone.png' },
   leaves: { top: '/textures/leaves.png', side: '/textures/leaves.png', bottom: '/textures/leaves.png' },
-  leavesOrange: { top: '/textures/leaves_orange.png', side: '/textures/leaves_orange.png', bottom: '/textures/leaves_orange.png' },
   leavesPine: { top: '/textures/leaves.png', side: '/textures/leaves.png', bottom: '/textures/leaves.png', tint: '#6fa055' },
   hedge: { top: '/textures/leaves.png', side: '/textures/leaves.png', bottom: '/textures/leaves.png' },
   log: { top: '/textures/trunk_top.png', side: '/textures/trunk_side.png', bottom: '/textures/trunk_top.png' },
-  logBirch: { top: '/textures/trunk_white_top.png', side: '/textures/trunk_white_side.png', bottom: '/textures/trunk_white_top.png' },
   lamp: { top: '/textures/glass_frame.png', side: '/textures/glass_frame.png', bottom: '/textures/glass_frame.png', emissive: true },
   glowstone: { top: '/textures/glowstone.png', side: '/textures/glowstone.png', bottom: '/textures/glowstone.png', emissive: true },
   chiseled: { top: '/textures/chiseled_brick.png', side: '/textures/chiseled_brick.png', bottom: '/textures/chiseled_brick.png' },
@@ -186,7 +181,6 @@ export const BLOCK_DEFS: Record<BlockId, BlockDef> = {
   fenceBrick: BRICK_DEF,
   ...defsOf(['stairBrick', ...stairVariants('Brick')], BRICK_DEF),
   water: WATER_DEF,
-  snowCap: { top: '/textures/snow.png', side: '/textures/stone_snow.png', bottom: '/textures/stone.png' },
   lantern: { top: '/textures/glowstone.png', side: '/textures/glowstone.png', bottom: '/textures/glowstone.png', emissive: true },
   ice: { top: '/textures/ice.png', side: '/textures/ice.png', bottom: '/textures/ice.png', alpha: 'blend' },
   slime: { top: '/textures/slime.png', side: '/textures/slime.png', bottom: '/textures/slime.png', alpha: 'blend' },
@@ -201,15 +195,12 @@ export const BLOCK_DEFS: Record<BlockId, BlockDef> = {
   sand: SAND_DEF,
   lava: LAVA_DEF,
   ...(Object.fromEntries(FLOW_IDS.map((id) => [id, id.startsWith('water') ? WATER_DEF : LAVA_DEF])) as Record<(typeof FLOW_IDS)[number], BlockDef>),
-  leavesPink: { top: '/textures/leaves_pink.png', side: '/textures/leaves_pink.png', bottom: '/textures/leaves_pink.png' },
   cobble: COBBLE_DEF,
   cobbleMossy: uniform('/textures/cobble_mossy.png'),
   brickMossy: uniform('/textures/brick_mossy.png'),
   brickCracked: uniform('/textures/brick_cracked.png'),
   smoothStone: SMOOTH_DEF,
   darkStone: DARK_DEF,
-  plasterWhite: WHITE_DEF,
-  plasterRed: uniform('/textures/plaster_red.png'),
   planksDark: PLANKS_DARK_DEF,
   barrel: { top: '/textures/barrel_top.png', side: '/textures/barrel_side.png', bottom: '/textures/barrel_top.png' },
   coarseDirt: uniform('/textures/coarse_dirt.png'),
@@ -222,15 +213,10 @@ export const BLOCK_DEFS: Record<BlockId, BlockDef> = {
   ivy: IVY_DEF,
   ...defsOf(IVY_IDS, IVY_DEF),
   chain: { ...uniform('/textures/chain.png'), alpha: 'cutout' },
-  clay: CLAY_DEF,
-  clayTile: uniform('/textures/red_clay_tile.png'),
-  ...defsOf(familyIds('Clay'), CLAY_DEF),
-  ...defsOf(familyIds('White'), WHITE_DEF),
   glassClay: { ...uniform('/textures/red_glass.png'), alpha: 'coverage' },
   glassClayPane: { top: '/textures/glass_clay_top.png', side: '/textures/red_glass.png', bottom: '/textures/glass_clay_top.png', alpha: 'coverage' },
   pillar: { top: '/textures/pillar_top.png', side: '/textures/pillar_side.png', bottom: '/textures/pillar_top.png' },
   fenceSmooth: SMOOTH_DEF,
-  fenceClay: CLAY_DEF,
   banner: BANNER_DEF,
   ...defsOf(BANNER_IDS, BANNER_DEF),
   ...defsOf(SAND_LAYER_IDS, SAND_DEF),
@@ -249,6 +235,14 @@ export const BLOCK_DEFS: Record<BlockId, BlockDef> = {
   clothSand: uniform('/textures/cloth_sand.png'),
   clothDark: uniform('/textures/cloth_dark.png'),
   lampGlow: { ...uniform('/textures/lamp_glow.png'), emissive: true },
+  strata: { ...uniform('/textures/strata.png'), top: '/textures/sandstone.png', bottom: '/textures/sandstone.png' },
+  splitStone: { ...uniform('/textures/split_stone.png'), top: '/textures/sandstone.png', bottom: '/textures/sandstone.png' },
+  glyphStone: uniform('/textures/glyph_stone.png'),
+  floorDark: uniform('/textures/floor_dark.png'),
+  verdigris: uniform('/textures/verdigris.png'),
+  palmBark: uniform('/textures/palm_bark.png'),
+  palmLeaf: uniform('/textures/palm_leaf.png'),
+  leavesDry: uniform('/textures/leaves_dry.png'),
   ...defsOf([...AXIS_MODELS, ...FACING_MODELS, ...MODEL_IDS], SANDSTONE_DEF),
 };
 
@@ -280,7 +274,7 @@ const GENERIC_IDS: Partial<Record<BlockId, BlockId>> = Object.fromEntries([
   ...BANNER_IDS.map((id) => [id, 'banner']),
   ...TRAPDOOR_IDS.map((id) => [id, 'trapdoor']),
   ...AXIS_MODELS.flatMap((id) => AXES.map((axis) => [`${id}${axis}`, id])),
-  ...FACING_MODELS.flatMap((id) => FACINGS.map((facing) => [`${id}${facing}`, id])),
+  ...FACING_MODELS.flatMap((id) => FACINGS.map((facing) => [`${id}${facing}`, id.replace(/^(slope|steep)Top$/, '$1')])),
 ]);
 
 export const genericId = (id: BlockId): BlockId => GENERIC_IDS[id] ?? id;

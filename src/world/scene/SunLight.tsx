@@ -15,7 +15,7 @@ const FAR_SIZE = LOW_END ? 2048 : 4096;
 const HEIGHT_STEP = 16;
 
 const GROUND = Uint8Array.from(OPAQUE);
-for (const id of ['leaves', 'leavesOrange', 'leavesPine', 'leavesPink', 'log', 'logBirch'] as const) GROUND[CODES[id]] = 0;
+for (const id of ['leaves', 'leavesPine', 'leavesDry', 'log'] as const) GROUND[CODES[id]] = 0;
 for (let code = 0; code < GROUND.length; code++) if (LIQUID_KIND[code]) GROUND[code] = 1;
 
 function heightRange(cx: number, cz: number): [number, number] {

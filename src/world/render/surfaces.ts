@@ -27,8 +27,6 @@ const GRADES: Record<string, Grade> = {
   '/textures/grass_top.png': [0.74, '#e4f0cc', 0.68],
   '/textures/dirt_grass.png': [0.5, '#e8e8dc', 0.72],
   '/textures/leaves.png': [0.62, '#e8eed0', 0.66],
-  '/textures/leaves_orange.png': [0.72, '#ffffff', 0.85],
-  '/textures/leaves_pink.png': [0.95, '#ffffff', 0.95],
   '/textures/dirt.png': [0.5, '#e8e8dc', 0.72],
   '/textures/stone.png': [0.14, '#e0e6ee', 0.9],
   '/textures/brick_grey.png': [0.14, '#e4e8ee', 1],
@@ -54,7 +52,7 @@ const GRADES: Record<string, Grade> = {
   '/textures/ivy.png': [0.62, '#e8eed0', 0.66],
 };
 
-const LEAF_TEXTURES = new Set(['/textures/leaves.png', '/textures/leaves_orange.png', '/textures/leaves_pink.png']);
+const LEAF_TEXTURES = new Set(['/textures/leaves.png', '/textures/leaves_dry.png', '/textures/palm_leaf.png']);
 const ALPHA_GROUPS = { cutout: CUTOUT_GROUP, blend: BLEND_GROUP, coverage: GLASS_GROUP };
 const BLOCK_GLOW: Glow = ['#ffd29a', 2.6];
 

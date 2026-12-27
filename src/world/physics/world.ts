@@ -61,7 +61,7 @@ const placedAt = (x: number, y: number, z: number, [x0, y0, z0, x1, y1, z1]: Sha
   maxZ: z + z1,
 });
 
-const SOLID_PIECES = WIDE_MODEL_IDS.filter((id) => !/^(carpet|lampRing)/.test(id));
+const SOLID_PIECES = WIDE_MODEL_IDS.filter((id) => !/^(carpet|lampRing|palmCrown|agave)/.test(id));
 
 let wide = { version: -1, cells: new Map<number, Box[]>() };
 
