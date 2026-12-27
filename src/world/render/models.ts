@@ -293,8 +293,7 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
       fill: (x, y, z) => {
         const [i, j, k] = [x >> 1, y >> 1, z >> 1];
         const far = Math.hypot(i - 1.5, j - 1, k - 1.5);
-        if (far > 2.2 || hash(i * 3 + k, j * 5 + k * 7) < (far > 1.5 ? 0.4 : 0.05)) return null;
-        return hash(i + 9, j * 4 + k) > 0.62 ? 'palmLeaf' : 'leaves';
+        return far > 2.2 || hash(i * 3 + k, j * 5 + k * 7) < (far > 1.5 ? 0.4 : 0.05) ? null : 'leaves';
       },
       shade: (_, y) => 0.6 + y * 0.057,
       coarse: [4, 0.45],
