@@ -11,6 +11,7 @@ import {
   RGBAFormat,
   SRGBColorSpace,
 } from 'three';
+import { LOW_END } from '../quality';
 import { LAYER_SIZE, layerOf, LAYERS, LAYERS_URL } from './layers';
 import { SURFACES } from './surfaces';
 
@@ -22,7 +23,7 @@ class LayerLoader extends Loader<DataArrayTexture> {
         const texture = new DataArrayTexture();
         texture.image = { data: bitmap, width: LAYER_SIZE, height: LAYER_SIZE, depth: LAYERS.length } as unknown as DataArrayTexture['image'];
         texture.minFilter = NearestMipmapLinearFilter;
-        texture.anisotropy = 4;
+        texture.anisotropy = LOW_END ? 4 : 16;
         texture.wrapS = RepeatWrapping;
         texture.wrapT = RepeatWrapping;
         texture.colorSpace = SRGBColorSpace;

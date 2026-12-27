@@ -450,12 +450,3 @@ export function viewBob(s: PlayerState, alpha: number): ViewBob {
     pitch: Math.abs(Math.cos(p - 0.2) * b) * 5 + t,
   };
 }
-
-export function degreesPerCount(sensitivity: number): number {
-  const k = sensitivity * 0.6 + 0.2;
-  return k * k * k * 8 * 0.15;
-}
-
-export function sensitivityFromPercent(percent: number): number {
-  return percent / 200;
-}

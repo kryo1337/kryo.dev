@@ -10,6 +10,7 @@ export type Settings = {
   sensitivity: number;
   fullscreenOnPlay: boolean;
   viewBobbing: boolean;
+  ultra: boolean;
 };
 
 export const ACTIONS: Action[] = ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'sneak', 'interact', 'zoom', 'restart'];
@@ -46,6 +47,7 @@ const DEFAULT_SETTINGS: Settings = {
   sensitivity: 30,
   fullscreenOnPlay: true,
   viewBobbing: true,
+  ultra: false,
 };
 
 const STORAGE_KEY = 'kryo.world.settings';
@@ -76,6 +78,7 @@ function load(): Settings {
       sensitivity: Number.isFinite(sensitivity) ? clampSensitivity(sensitivity) : DEFAULT_SETTINGS.sensitivity,
       fullscreenOnPlay: pick(raw.fullscreenOnPlay, DEFAULT_SETTINGS.fullscreenOnPlay),
       viewBobbing: pick(raw.viewBobbing, DEFAULT_SETTINGS.viewBobbing),
+      ultra: pick(raw.ultra, DEFAULT_SETTINGS.ultra),
     };
   } catch {
     return DEFAULT_SETTINGS;
