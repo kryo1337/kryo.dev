@@ -1,3 +1,5 @@
+const cores = (value) => `Object.defineProperty(navigator, 'hardwareConcurrency', { value: ${value} });`;
+new Function(cores(8))();
 const W = new URL('../../src/world', import.meta.url).pathname;
 const map = await import(W + '/map/index.ts');
 const core = await import(W + '/physics/mc189.ts');
@@ -664,31 +666,40 @@ const yawOf = (d) => DIRS[d][2];
   const counts = [mid, midBack, edge, cornerEdit].map((d) => d.size);
   check('edit update: re-meshes 1 chunk mid-chunk, 2 at an edge, 4 at a corner', counts.join() === '1,1,2,4' && [...mid][0] === chunkAt(0, 0) && [...cornerEdit].every((c) => [chunkAt(-9, -9), chunkAt(-8, -9), chunkAt(-9, -8), chunkAt(-8, -8)].includes(c)), `dirty chunk counts ${counts}`);
   check('edit update: after every edit the re-meshed chunks and the light field equal a from-scratch build, and removing restores the initial meshes', mismatches.length === 0 && ARENA_CHUNKS.every((c, i) => sameMesh(initial[i], sectors.chunkMeshes[c])), mismatches.join('; '));
-  const geometries = sectors.sectorGeometries(-1).flatMap((s) => [s.blocks, s.water]).filter(Boolean);
+  const built = sectors.sectorGeometries(-1);
+  const geometries = built.flatMap((s) => [s.blocks, s.water]).filter(Boolean);
   const quads = sectors.chunkMeshes.reduce((n, m) => n + (m ? m.flips.length : 0), 0);
   const indices = geometries.reduce((n, g) => n + g.index.count, 0);
   const contiguous = geometries.every((g) => {
-    const details = g.userData.details;
-    const ends = g.groups.flatMap((group, i) => {
-      const { near, far } = details[i] ?? {};
-      if (!near) return [[group.start, group.count]];
-      return [near, far].some(({ start, count }) => start === group.start && count === group.count) ? [near, far].map(({ start, count }) => [start, count]) : [[-1, 0]];
-    });
+    const { details, rest } = g.userData;
+    const cutout = built.find(({ blocks }) => blocks === g)?.cutout?.groups ?? [];
+    const ends = [...details.flatMap(({ near, far }) => [near, far]), ...rest, ...cutout].map(({ start, count }) => [start, count]).sort(([a, n], [b, m]) => a - b || n - m);
     return ends.every(([start], i) => start === (i ? ends[i - 1][0] + ends[i - 1][1] : 0)) && ends.at(-1)[0] + ends.at(-1)[1] === g.index.count;
   });
   const bounded = geometries.every((g) => { const p = g.attributes.position, { center, radius } = g.boundingSphere; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - center.x, p.getY(i) - center.y, p.getZ(i) - center.z) > radius + 1e-3) return false; return true; });
   check('sector geometries hold every chunk quad once in contiguous material groups, inside their bounding spheres', indices === quads * 6 && contiguous && bounded && CHUNKS === 25, `${geometries.length} geometries, ${indices / 6} quads in sectors vs ${quads} in chunks`);
   placeBlock(0, 70, 0, 'latticeStarX');
-  const reach = 40 + sectors.DETAIL_DISTANCE;
-  sectors.updateDetail(0, 0);
-  const shown = (x) => {
-    const switched = sectors.updateDetail(x, 0);
+  const reach = 40 + sectors.NEARBY;
+  const eyeAt = (x, y = -8) => ({ x, y, z: 0 });
+  sectors.updateDetail(eyeAt(0));
+  const shown = (eye) => {
+    const switched = sectors.updateDetail(eye);
     const { groups, userData } = sectors.sectorGeometries(-2).find(({ blocks }) => blocks).blocks;
     const [shows] = userData.details;
-    return `${['near', 'far'].filter((level) => groups[0].start === shows[level].start && groups[0].count === shows[level].count)}${switched ? '!' : ''}`;
+    const drawn = ['near', 'far'].filter((level) => groups.some(({ start, count }) => start === shows[level].start && count === shows[level].count));
+    return `${drawn.join('+')}${switched ? '!' : ''}`;
   };
-  const levels = [0, reach + 5, reach + 7, reach + 1, reach - 1, 0].map(shown).join();
-  check('far version: a sector switches by the distance to its edge, with slack, and reports every switch once', levels === 'near,near,far!,far,near!,near', levels);
+  const levels = [0, 72, 75, 70, 65, reach + 5, reach + 1, reach - 1, reach + 5, reach + 7, 0].map((x) => shown(eyeAt(x))).join();
+  check('far version: a sector draws both versions while it fades, only one outside the fade, with slack, and reports every switch once', levels === 'near,near,near+far!,near+far,near!,far!,far,near+far!,near+far,far!,near!', levels);
+  const heights = [0, 80, 250, 265, 0].map((y) => shown(eyeAt(0, y))).join();
+  check('far version: height above the map counts as distance', heights === 'near,near,near+far!,far!,near!', heights);
+  const onPhone = `${cores(2)}
+    const { levelAt } = await import('${W}/render/sectors.ts');
+    let level = 'near';
+    const seen = [[0, 0], [53, 0], [55, 0], [49, 0], [47, 0], [0, 250], [0, 0]].map(([x, y]) => (level = levelAt({ x, y, z: 0 }, { x: -40, z: -40 }, level)));
+    console.log(seen.join());`;
+  const phone = Bun.spawnSync([process.execPath, '-e', onPhone]).stdout.toString().trim();
+  check('far version: a phone draws one version at a time and switches close to the player', phone === 'near,near,far,far,near,far,near', phone);
   removeBlock(0, 70, 0);
   sectors.sectorGeometries(-3);
 }

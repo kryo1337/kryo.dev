@@ -110,7 +110,7 @@ export default function SkyDome({ onSun }: { onSun: (m: Mesh | null) => void }) 
     });
     const mesh = new Mesh(geometry, material);
     mesh.frustumCulled = false;
-    mesh.renderOrder = -1000;
+    mesh.renderOrder = 1000;
     return mesh;
   }, []);
 

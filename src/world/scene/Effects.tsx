@@ -3,16 +3,18 @@ import {
   EffectComposer,
   Bloom,
   BrightnessContrast,
-  GodRays,
   ToneMapping,
   Vignette,
 } from '@react-three/postprocessing';
+import { useThree } from '@react-three/fiber';
 import { Mesh, Vector2, WebGLRenderer } from 'three';
 import { LOW_END } from '../quality';
 import { LightShafts } from './LightShafts';
+import { SunRays } from './SunRays';
 
 const ADD = 0;
 const ACES_FILMIC = 6;
+const RAYS = { samples: 48, density: 0.95, decay: 0.92, weight: 0.22, exposure: 0.09, clampMax: 1 };
 
 export type Composer = ComponentRef<typeof EffectComposer>;
 
@@ -35,6 +37,7 @@ export function drawFrame(gl: WebGLRenderer, composer: Composer, delta: number) 
 }
 
 const Effects = memo(function Effects({ sun, onComposer }: { sun: Mesh; onComposer: (composer: Composer | null) => void }) {
+  const camera = useThree((state) => state.camera);
   if (LOW_END) {
     return (
       <EffectComposer ref={onComposer} enabled={false} multisampling={0}>
@@ -48,17 +51,7 @@ const Effects = memo(function Effects({ sun, onComposer }: { sun: Mesh; onCompos
   return (
     <EffectComposer ref={onComposer} enabled={false} autoClear={false} multisampling={4}>
       <LightShafts />
-      <GodRays
-        sun={sun}
-        blendFunction={ADD}
-        samples={48}
-        density={0.95}
-        decay={0.92}
-        weight={0.22}
-        exposure={0.09}
-        clampMax={1}
-        blur
-      />
+      <SunRays args={[camera, sun, RAYS]} blendFunction={ADD} />
       <Bloom mipmapBlur luminanceThreshold={2} luminanceSmoothing={0.5} intensity={0.4} radius={0.62} />
       <ToneMapping mode={ACES_FILMIC} />
       <BrightnessContrast contrast={0.04} />

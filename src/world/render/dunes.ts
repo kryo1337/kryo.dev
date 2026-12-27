@@ -1,4 +1,5 @@
 import { BLOCK_IDS, OPAQUE, SAND_LAYER_IDS } from '../map/blocks';
+import { duneHeight } from '../map/dunes';
 import { valueNoise } from '../map/noise';
 import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
 import { WORLD } from '../map/world-data';
@@ -25,12 +26,21 @@ export function forgetSand() {
   COLUMNS.fill(UNKNOWN);
 }
 
+const BEYOND = new Map<number, number>();
+
+function beyondTop(x: number, z: number): number {
+  const spot = x * 4096 + z;
+  let top = BEYOND.get(spot);
+  if (top === undefined) BEYOND.set(spot, (top = Math.round(duneHeight(x + 0.5, z + 0.5) * 8) / 8));
+  return top;
+}
+
 const inside = (cx: number, cz: number) => cx >= 0 && cz >= 0 && cx < SIZE_X && cz < SIZE_Z;
 
 export function sandTop(x: number, z: number): number {
   const cx = x - X0;
   const cz = z - Z0;
-  if (!inside(cx, cz)) return NO_SAND;
+  if (!inside(cx, cz)) return beyondTop(x, z);
   const column = cx * SIZE_Z + cz;
   if (SAND_KNOWN[column]) return SAND_TOPS[column];
   const codes = WORLD.voxels.codes;

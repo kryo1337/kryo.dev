@@ -2,6 +2,7 @@ import { use, useEffect, useLayoutEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Material } from 'three';
 import { MapVersions } from '../map';
+import { afterShadow, beforeShadow } from './geometry';
 import { SectorGeometry, sectorGeometries } from './sectors';
 import { createBlockMaterials, createCutoutDepthMaterial, createCutoutMaterials, createSolidDepthMaterial } from './materials';
 import { POSITION_UNITS } from './packing';
@@ -40,6 +41,8 @@ function SectorMesh({
       material={material}
       customDepthMaterial={depthMaterial}
       castShadow={part !== 'water'}
+      onBeforeShadow={beforeShadow}
+      onAfterShadow={afterShadow}
       receiveShadow
     />
   );

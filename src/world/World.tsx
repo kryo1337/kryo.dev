@@ -23,6 +23,7 @@ import { canvasDpr, LOW_END } from './quality';
 import VoxelMap from './render/VoxelMap';
 import AdaptiveResolution from './scene/AdaptiveResolution';
 import Atmosphere from './scene/Atmosphere';
+import Backdrop from './scene/Backdrop';
 import Decorations from './scene/Decorations';
 import Effects, { type Composer } from './scene/Effects';
 import Lanterns from './scene/Lanterns';
@@ -105,6 +106,7 @@ export default function World() {
 
         <Suspense fallback={null}>
           <VoxelMap versions={versions} />
+          <Backdrop />
           <Decorations version={versions.decor} />
           <Lanterns version={versions.lanterns} />
           {!LOW_END && <Particles />}

@@ -16,3 +16,8 @@ export function valueNoise(x: number, z: number, scale: number): number {
   const d = hash2(gx + 1, gz + 1);
   return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz;
 }
+
+export const smooth = (from: number, to: number, value: number) => {
+  const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};

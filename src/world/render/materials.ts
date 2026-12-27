@@ -1,6 +1,7 @@
 import { Color, CustomBlending, DataArrayTexture, DoubleSide, Material, MeshDepthMaterial, MeshStandardMaterial, OneFactor, ZeroFactor } from 'three';
 import { LIGHT_UNITS, POSITION_UNITS, SKY_UNITS, TONE_FLOOR, TONE_STEPS } from './packing';
-import { withFaceUv, withFog, withLeafSway, withPackedColor, withSurface } from './shading';
+import { LOW_END } from '../quality';
+import { type FadeSide, withDetailFade, withFaceUv, withFog, withLeafSway, withPackedColor, withSurface } from './shading';
 import { SHADOW_FAR, SHADOW_NEAR, SUN_COLOR } from '../scene/sky';
 import { createLavaMaterial } from './lava';
 
@@ -17,8 +18,8 @@ const WARM = new Color('#ffb06c');
 const BLOCK_LIGHT_STRENGTH = 1.3;
 const SKY_FALLOFF = 2.2;
 const SKY_FLOOR = 0.11;
-const INDOOR_GAIN = 8;
-const INDOOR_SUN = 1.5;
+export const INDOOR_GAIN = 8;
+export const INDOOR_SUN = 1.5;
 const AO_POWER = 0.52;
 const AO_DIRECT = 0.28;
 const TONE_FROM = 1.005;
@@ -28,7 +29,7 @@ const WET = 'vec3(0.35, 0.62, 0.68)';
 
 const TRANSLUCENCY: Partial<Record<Variant, string>> = { leaves: LEAF_TRANSLUCENCY, glass: GLASS_TRANSLUCENCY };
 
-function createBlockMaterial(map: DataArrayTexture, variant: Variant): MeshStandardMaterial {
+function createBlockMaterial(map: DataArrayTexture, variant: Variant, fade: FadeSide = 'all'): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     map,
     roughness: 1,
@@ -49,6 +50,7 @@ function createBlockMaterial(map: DataArrayTexture, variant: Variant): MeshStand
   const warm = `vec3(${WARM.r.toFixed(4)}, ${WARM.g.toFixed(4)}, ${WARM.b.toFixed(4)})`;
   material.onBeforeCompile = (shader) => {
     withFog(shader, 'vertex', 'max(skyOpen, uOpenness)');
+    if (fade !== 'all') withDetailFade(shader, fade);
     withSurface(shader, true);
     if (variant === 'leaves') withLeafSway(shader, LEAF_SWAY * POSITION_UNITS);
     withFaceUv(shader);
@@ -78,7 +80,7 @@ totalEmissiveRadiance += diffuseColor.rgb * ${warm} * (${BLOCK_LIGHT_STRENGTH.to
 ${TRANSLUCENCY[variant] ?? ''}`
       );
   };
-  material.customProgramCacheKey = () => `voxel-${variant}`;
+  material.customProgramCacheKey = () => `voxel-${variant}${fade === 'all' ? '' : '-fade'}`;
   return material;
 }
 
@@ -108,6 +110,7 @@ export const createBlockMaterials = (map: DataArrayTexture): Material[] => [
   createBlockMaterial(map, 'leaves'),
   createBlockMaterial(map, 'blend'),
   createLavaMaterial(map),
+  ...(LOW_END ? [] : (['solid', 'leaves'] as const).flatMap((variant) => [createBlockMaterial(map, variant, 'near'), createBlockMaterial(map, variant, 'far')])),
 ];
 
 export const createCutoutMaterials = (map: DataArrayTexture): Material[] => [createBlockMaterial(map, 'cutout'), createBlockMaterial(map, 'glass')];

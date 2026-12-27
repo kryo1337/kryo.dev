@@ -1,6 +1,8 @@
+import { type Mountain, mountainReach, mountainShape } from '../map/mountains';
 import { hash2, valueNoise } from '../map/noise';
 import type { Builder, Part, Vec3 } from './parts';
 import { ease, groundOf, mix, reshape } from './ribs';
+import { paveRoad } from './roads';
 
 interface Shape {
   name: string;
@@ -69,64 +71,49 @@ function bank(at: Builder, ground: (x: number, z: number) => number, cx: number,
   }
 }
 
-const TRAIL: Vec3 = [-87, 4, -47];
-const trailX = (z: number) => Math.round(0.32 * -z + 3 * Math.sin(z * 0.07));
+const ROAD = 3;
 
-function plate(at: Builder, ground: (x: number, z: number) => number, x: number, z: number) {
-  for (let dx = -2; dx <= 2; dx++) {
-    for (let dz = -1; dz <= 1; dz++) {
-      if (valueNoise(x + dx + 70, z + dz + 200, 3.5) + Math.abs(dx) * 0.08 > 0.86) continue;
-      const halves = Math.round(ground(x + dx, z + dz) * 2);
-      const level = halves >> 1;
-      at.fill([x + dx, level - 2, z + dz], [x + dx, level - 1, z + dz], 'floorSlab');
-      at.fill([x + dx, level, z + dz], [x + dx, level + 2, z + dz], null);
-      if (halves & 1) at.set(x + dx, level, z + dz, 'slabSand');
-    }
-  }
+function marker(at: Builder, x: number, z: number) {
+  at.fill([x - 2, -4, z - 2], [x + 2, 0, z + 2], 'sandstone');
+  at.fill([x - 1, 1, z - 1], [x + 1, 7, z + 1], 'plasterSand');
+  at.fill([x, 3, z - 1], [x, 6, z + 1], 'lampGlow');
+  at.fill([x, 8, z], [x, 9, z], 'sandstone');
 }
 
-function marker(at: Builder, ground: (x: number, z: number) => number, x: number, z: number) {
-  const y = Math.floor(ground(x, z));
-  at.fill([x - 2, y - 3, z - 2], [x + 2, y, z + 2], 'sandstone');
-  for (let k = 1; k <= 9; k++) {
-    const half = k < 8 ? 1 : 0;
-    at.fill([x - half, y + k, z - 1], [x + half, y + k, z + 1], k < 8 ? 'plasterSand' : 'sandstone');
-  }
-  at.fill([x, y + 3, z - 1], [x, y + 6, z + 1], null);
-  at.fill([x, y + 3, z], [x, y + 6, z], 'lampGlow');
-}
+const CORNER = -76;
 
 const trail: Part = {
   name: 'trail',
-  origin: TRAIL,
-  min: [-10, -8, -78],
-  max: [36, 18, 0],
+  origin: [-87, 4, -47],
+  min: [-10, -8, -86],
+  max: [10, 18, 0],
   build(at) {
-    const ground = groundOf(TRAIL);
-    for (let i = 0; i < 19; i++) {
-      const z = -3 - i * 4;
-      const x = trailX(z);
-      plate(at, ground, x, z);
-      if (i % 4 === 3 && i < 15) marker(at, ground, x + (i % 8 === 3 ? -6 : 6), z);
+    for (let z = CORNER; z <= 0; z++) for (let x = -ROAD; x <= ROAD; x++) paveRoad(at, x, z, Math.abs(x) === ROAD);
+    for (let x = ROAD; x <= 10; x++) for (let z = -ROAD; z <= ROAD; z++) paveRoad(at, x, CORNER + z, Math.abs(z) === ROAD);
+    for (let x = -6; x <= 6; x++) {
+      for (let z = -6; z <= 6; z++) {
+        const away = Math.max(Math.abs(x), Math.abs(z));
+        paveRoad(at, x, CORNER + z, away === 6);
+        if (away <= 2) at.set(x, -1, CORNER + z, 'floorStar');
+      }
+    }
+    for (const side of [-1, 1]) {
+      for (const z of [-6, 6]) {
+        at.set(side * 6, 0, CORNER + z, 'glyphStone');
+        at.set(side * 6, 1, CORNER + z, 'brazier');
+      }
+      for (const z of [-14, -28, -42, -56]) marker(at, side * 7, z);
     }
   },
 };
 
-const SOUTH_TRAIL: Vec3 = [-90, 4, 44];
-
 const southTrail: Part = {
   name: 'south-trail',
-  origin: SOUTH_TRAIL,
-  min: [-24, -8, 0],
-  max: [24, 20, 16],
+  origin: [-87, 4, 44],
+  min: [-10, -8, 0],
+  max: [10, 20, 16],
   build(at) {
-    const ground = groundOf(SOUTH_TRAIL);
-    const height = (x: number, z: number) => {
-      const valley = mix(1, ground(x, z), ease(9, 21, Math.abs(x)) ** 0.8);
-      return mix(ground(x, z), valley, ease(1, 8, z));
-    };
-    for (let x = -24; x <= 24; x++) for (let z = 3; z < 12; z++) reshape(at, x, z, ground(x, z), height(x, z));
-    for (const z of [7, 11]) plate(at, height, 0, z);
+    for (let z = 3; z <= 13; z++) for (let x = -ROAD; x <= ROAD; x++) paveRoad(at, x, z, Math.abs(x) === ROAD);
   },
 };
 
@@ -152,7 +139,7 @@ const ring: Part = {
       const y = Math.round(ground(14 + i, 5) + 1.4 * Math.sin((Math.PI * i) / 8));
       at.fill([13 + i, y - 2, 4], [13 + i, y, 7], 'masonry');
     }
-    bank(at, ground, -7, 0, 9, 3);
+    bank(at, ground, -7, 0, 9, 2.4);
   },
 };
 
@@ -190,11 +177,109 @@ const avenue: Part = {
   },
 };
 
+const ROOT = 10;
+
+function climbable(heights: Int16Array, size: number): Int16Array {
+  const tops = new Int16Array(heights.length);
+  const seen = new Uint8Array(heights.length);
+  const levels = new Map<number, number[]>();
+  const reach = (n: number, top: number) => {
+    tops[n] = top;
+    seen[n] = 1;
+    const level = levels.get(top);
+    if (level) level.push(n);
+    else levels.set(top, [n]);
+  };
+  heights.forEach((height, n) => {
+    if (n < size || n >= heights.length - size || n % size === 0 || n % size === size - 1) reach(n, height);
+  });
+  for (let level = Math.min(...levels.keys()); levels.size; ) {
+    const n = levels.get(level)?.pop();
+    if (n === undefined) {
+      levels.delete(level);
+      level++;
+      continue;
+    }
+    for (const next of [n - 1, n + 1, n - size, n + size]) {
+      if (next < 0 || next >= heights.length || seen[next]) continue;
+      reach(next, Math.max(heights[next], level - 1));
+      level = Math.min(level, tops[next]);
+    }
+  }
+  return tops;
+}
+
+function crag(name: string, mountain: Mountain): Part {
+  const { x: ox, z: oz, height } = mountain;
+  const reach = Math.ceil(mountainReach(mountain));
+  const shape = mountainShape(mountain);
+  return {
+    name,
+    origin: [ox, 4, oz],
+    min: [-reach, -ROOT, -reach],
+    max: [reach, Math.ceil(height * 1.15), reach],
+    build(at) {
+      const size = reach * 2 + 1;
+      const ground = groundOf([ox, 4, oz]);
+      const heights = Int16Array.from({ length: size * size }, (_, n) => {
+        const [x, z] = [Math.floor(n / size) - reach, (n % size) - reach];
+        return Math.max(Math.round(shape.top(ox + x, oz + z)), Math.floor(ground(x, z)));
+      });
+      const tops = climbable(heights, size);
+      for (let x = -reach; x <= reach; x++) {
+        for (let z = -reach; z <= reach; z++) {
+          const top = tops[(x + reach) * size + z + reach];
+          if (top < 1 || shape.top(ox + x, oz + z) < 1) continue;
+          const hollow = Math.round(shape.hollow(ox + x, oz + z));
+          const wander = 5 * valueNoise(Math.abs(x) + ox, z - oz, 17);
+          for (let y = hollow > 1 ? hollow : -ROOT; y < top; y++) at.set(x, y, z, hash2(Math.floor((y + wander) / 4), ox) > 0.66 ? 'rockDark' : 'rock');
+        }
+      }
+    },
+  };
+}
+
+function mushroom(name: string, [ox, oz]: [x: number, z: number], radius: number, height: number): Part {
+  const reach = Math.ceil(radius * 1.4);
+  const origin: Vec3 = [ox, 4, oz];
+  const foot = Math.floor(groundOf(origin)(0, 0));
+  const outline = (t: number) => (t < 0.3 ? mix(0.66, 0.46, t / 0.3) : t < 0.52 ? mix(0.46, 1, ease(0.3, 0.52, t)) : Math.sqrt(Math.max(0, 1 - ((t - 0.52) / 0.5) ** 2.4)));
+  return {
+    name,
+    origin,
+    min: [-reach, foot - 4, -reach],
+    max: [reach, foot + height, reach],
+    build(at) {
+      for (let y = -4; y <= height; y++) {
+        const t = Math.max(0, y / height);
+        for (let x = -reach; x <= reach; x++) {
+          for (let z = -reach; z <= reach; z++) {
+            const u = x - radius * 0.24 * t;
+            const angle = Math.atan2(z, u);
+            const bulge = valueNoise(Math.cos(angle) * 9 + ox, Math.sin(angle) * 9 + y * 0.5, 4.5);
+            if (Math.hypot(u, z) > radius * outline(t) * (0.86 + 0.32 * bulge)) continue;
+            at.set(x, foot + y, z, hash2(Math.floor((y + 3 * bulge) / 3), oz) > 0.6 ? 'rockDark' : 'rock');
+          }
+        }
+      }
+    },
+  };
+}
+
 export const rocks: Part[] = [
-  { name: 'sun-rock', at: [150, -102] as [number, number], radius: 26, height: 46, long: 1.3, turn: 0.5 },
-  { name: 'needle-rock', at: [104, -132] as [number, number], radius: 13, height: 34 },
-  { name: 'shade-rock', at: [-92, 104] as [number, number], radius: 24, height: 38, long: 1.4, turn: -0.6 },
-  { name: 'south-rock', at: [92, 122] as [number, number], radius: 20, height: 30, long: 1.5, turn: 0.2 },
-  { name: 'court-boulder', at: [-116, -66] as [number, number], radius: 6, height: 6, long: 1.4, turn: 0.9 },
-  { name: 'low-boulder', at: [-150, 56] as [number, number], radius: 4, height: 4, long: 1.3 },
-].map(rock).concat(trail, southTrail, ring, avenue);
+  crag('sun-rock', { kind: 'massif', x: 146, z: -112, long: 34, wide: 19, height: 50, turn: 0.5 }),
+  crag('needle-rock', { kind: 'spires', x: 96, z: -138, long: 20, wide: 13, height: 42, turn: -0.3 }),
+  crag('shade-rock', { kind: 'temple', x: -87, z: 105, long: 40, wide: 26, height: 44 }),
+  crag('south-rock', { kind: 'domes', x: 104, z: 134, long: 30, wide: 17, height: 32, turn: 0.3 }),
+  crag('sand-arch', { kind: 'arch', x: -8, z: 146, long: 27, wide: 7, height: 30, turn: 0.4 }),
+  crag('west-table', { kind: 'mesa', x: -176, z: 116, long: 17, wide: 11, height: 26, turn: 0.9 }),
+  rock({ name: 'court-boulder', at: [-116, -66], radius: 6, height: 6, long: 1.4, turn: 0.9 }),
+  rock({ name: 'low-boulder', at: [-150, 56], radius: 4, height: 4, long: 1.3 }),
+  mushroom('tall-mushroom', [-168, 34], 8, 14),
+  mushroom('trail-mushroom', [-126, -84], 6, 10),
+  mushroom('dune-mushroom', [40, 122], 9, 15),
+  trail,
+  southTrail,
+  ring,
+  avenue,
+];

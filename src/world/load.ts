@@ -3,6 +3,7 @@ import { openMesher } from './render/mesh-client';
 import { buildMeshes, takeReleased } from './render/sectors';
 import { advance, chunkState, FRONTIER, GENERATED, MESHED, paintChunk, runSliced } from './map/chunks';
 import { fillWorld, finishWorld, indexWorld } from './map/world-data';
+import { loadScenery } from './scene/scenery-client';
 
 const BAKED =
   process.env.NODE_ENV === 'production' ||
@@ -32,6 +33,7 @@ async function generate() {
   const { generateWorld } = await import('./worldgen/generate');
   function* steps(): Generator<void, void> {
     yield* generateWorld();
+    loadScenery();
     yield* paintRest();
     yield* buildMeshes(FRONTIER, meshed);
   }
@@ -49,6 +51,7 @@ async function loadBaked() {
   try {
     bake = await download();
     fillWorld(decodeWorld(new Uint8Array(bake)));
+    loadScenery();
     await runSliced(indexWorld());
     finishWorld();
   } catch (error) {

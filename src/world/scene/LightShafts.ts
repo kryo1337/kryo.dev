@@ -41,6 +41,25 @@ float shaftLight(vec3 p, vec4 opening, float slotted) {
   return max(circle, slot) * bars * exp(-run * 0.012);
 }
 
+vec2 beamSpan(vec3 ray, vec4 opening, float slotted) {
+  vec3 sun = ${v3(SUN_DIR)};
+  vec2 from = uEye.yz + sun.yz * ((opening.x - uEye.x) / sun.x) - opening.yz;
+  vec2 along = ray.yz - sun.yz * (ray.x / sun.x);
+  vec2 span = vec2(1e6, -1e6);
+  float a = max(dot(along, along), 1e-8);
+  float b = dot(from, along);
+  float inside = b * b - a * (dot(from, from) - opening.w * opening.w);
+  if (inside > 0.0) span = (vec2(-sqrt(inside), sqrt(inside)) - b) / a;
+  if (slotted > 0.5) {
+    vec2 walls = (vec2(-1.5, 1.5) - from.y) / along.y;
+    float floorAt = -from.x / along.x;
+    float enter = max(min(walls.x, walls.y), along.x > 0.0 ? floorAt : -1e6);
+    float leave = min(max(walls.x, walls.y), along.x > 0.0 ? 1e6 : floorAt);
+    if (leave > enter) span = vec2(min(span.x, enter), max(span.y, leave));
+  }
+  return clamp(span, -1e6, 1e6);
+}
+
 float roomHaze(vec3 ray, float reach, vec3 low, vec3 high, vec4 opening, float slotted) {
   vec3 a = (low - uEye) / ray;
   vec3 b = (high - uEye) / ray;
@@ -51,8 +70,11 @@ float roomHaze(vec3 ray, float reach, vec3 low, vec3 high, vec4 opening, float s
   if (end <= start) return 0.0;
   float size = (end - start) / ${STEPS.toFixed(1)};
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec2 lit = beamSpan(ray, opening, slotted);
+  int first = max(0, int(ceil((max(lit.x, start) - start) / size - jitter)));
+  int last = min(${STEPS - 1}, int(floor((min(lit.y, end) - start) / size - jitter)));
   float sum = 0.0;
-  for (int i = 0; i < ${STEPS}; i++) {
+  for (int i = first; i <= last; i++) {
     vec3 p = uEye + ray * (start + (float(i) + jitter) * size);
     sum += shaftLight(p, opening, slotted) * (0.55 + 0.9 * shaftNoise(p * 0.45 + vec3(uTime * 0.05, -uTime * 0.02, uTime * 0.03)));
   }

@@ -1,7 +1,7 @@
 import type { BlockId } from '../map/blocks';
 import { hash2, valueNoise } from '../map/noise';
 import type { Builder, Part } from './parts';
-import { palm, plantBed, sandDrift, stairs } from './shapes';
+import { palm, plantBed, stairs } from './shapes';
 
 const AXIS_Y = 8;
 const RING = { from: 10.5, to: 17.5, depth: [1, 1, 2, 2, 3, 3, 3] };
@@ -42,7 +42,7 @@ function lintel(at: Builder) {
   at.fill([4, LINTEL + 1, -18], [4, LINTEL + 1, 18], 'stairSandWI');
   at.fill([4, LINTEL + 2, -18], [4, LINTEL + 2, 18], 'plasterSand');
   for (let z = -17; z <= 17; z++) {
-    const hang = Math.floor(9 * valueNoise(z + 40, 7, 4) * Math.min(1, Math.max(0, Math.abs(z) - 5) / 6));
+    const hang = Math.floor(9 * valueNoise(Math.abs(z) + 40, 7, 4) * Math.min(1, Math.max(0, Math.abs(z) - 5) / 6));
     for (let k = 1; k <= hang; k++) if (!at.get(4, LINTEL + 1 - k, z)) at.set(4, LINTEL + 1 - k, z, 'ivyE');
   }
 }
@@ -115,7 +115,7 @@ function gardens(at: Builder) {
     bed(at, side, x0, x1, 14, 18, 3, 'ribbedStone');
     bed(at, side, x0, x1, 10, 13, 1, 'plasterSand');
     for (let x = x0; x <= x1; x++) {
-      const hang = Math.round(2.4 * valueNoise(x + 5, side * 30, 3));
+      const hang = Math.round(2.4 * valueNoise(x + 5, 30, 3));
       for (let k = 0; k < hang; k++) if (!at.get(x, 2 - k, side * 13)) at.set(x, 2 - k, side * 13, `ivy${axis}`);
       for (let k = 0; k <= hang; k++) if (x >= 14) at.set(x, 5 - k, side * 18, `ivy${axis}`);
     }
@@ -148,7 +148,7 @@ function fangs(at: Builder) {
         if (y % 2 === 0) at.set(x, y, side * (outer + 1), `steep${axis}`);
       }
     }
-    at.fill([from, 3, side * 20], [from, 9, side * 20], 'glyphStone');
+    for (let y = 3; y <= 9; y++) at.set(from, y, side * Math.floor((inside(y) + outside(y)) / 2), 'glyphStone');
   }
 }
 
@@ -192,7 +192,7 @@ function drifts(at: Builder) {
     for (let z = -28; z <= 28; z++) {
       const far = Math.abs(x - 41) / 14;
       const pile = Math.min(1, (28 - Math.abs(z)) / 9) * (1 - far);
-      const top = SAND - 1 + (4.4 * valueNoise(x + 70, z + 90, 9) + 1.7) * pile;
+      const top = SAND - 1 + (0.7 * valueNoise(x + 70, Math.abs(z) + 90, 9) + 1) * pile;
       for (let y = SAND - 2; y < top; y++) {
         const below = at.get(x, y - 1, z);
         const here = at.get(x, y, z);
@@ -207,25 +207,16 @@ function drifts(at: Builder) {
   }
 }
 
-function dust(at: Builder) {
-  for (let x = 5; x <= EDGE; x++) {
-    for (let z = -20; z <= 20; z++) {
-      const a = Math.abs(z);
-      const corner = x < 12 ? Math.max(0, a - 12) / 5 : (Math.max(0, x - 22) / 8) * (Math.max(0, a - 5) / 11);
-      sandDrift(at, x, 0, z, 9 * valueNoise(x + 30, z + 60, 4) * Math.min(1, corner) - 1);
-    }
-  }
-}
-
 function oasis(at: Builder) {
-  for (const [x, z, height] of [[48, 17, 8], [46, -18, 9]]) {
+  for (const { side } of SIDES) {
+    const [x, away] = [47, 17];
     let y = SAND - 2;
-    while (at.get(x, y, z)) y++;
-    at.set(x, y - 1, z, 'sand');
-    palm(at, x, y, z, height);
+    while (at.get(x, y, side * away)) y++;
+    at.set(x, y - 1, side * away, 'sand');
+    palm(at, x, y, side * away, 9);
     for (let k = 0; k < 9; k++) {
       const px = x + Math.round(5 * hash2(k, x) - 2.5);
-      const pz = z + Math.round(5 * hash2(z + 40, k) - 2.5);
+      const pz = side * (away + Math.round(5 * hash2(away + 40, k) - 2.5));
       let py = SAND - 2;
       while (at.get(px, py, pz)) py++;
       const ground = at.get(px, py - 1, pz);
@@ -255,7 +246,6 @@ export const court: Part = {
     passages(at);
     descent(at);
     drifts(at);
-    dust(at);
     oasis(at);
   },
 };

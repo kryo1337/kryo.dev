@@ -35,7 +35,7 @@ float cascadeWeight(vec4 coord, float band) {
   return smoothstep(0.0, band, min(e.x, e.y));
 }
 float sunShadow() {
-  float nearWeight = cascadeWeight(vDirectionalShadowCoord[ 0 ], 0.1);
+  float nearWeight = cascadeWeight(vDirectionalShadowCoord[ 0 ], 0.02) * (1.0 - smoothstep(34.0, 50.0, length(vFogRay)));
   float shadow = 1.0;
 #if NUM_DIR_LIGHT_SHADOWS > 1
   float farWeight = cascadeWeight(vDirectionalShadowCoord[ 1 ], 0.02);
@@ -94,6 +94,25 @@ export function withFog(shader: Shader, lampsPer: 'vertex' | 'fragment' = 'verte
     .replace('#include <lights_fragment_begin>', LIGHTS_WITH_SUN_SHADOW)
     .replace('#include <fog_pars_fragment>', `varying vec3 vFogRay;\nuniform float uOpenness;\n${SKY_GLSL}`)
     .replace('#include <fog_fragment>', `gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogRay, ${open});`);
+}
+
+export type FadeSide = 'near' | 'far' | 'all';
+
+const KEEPS: Record<FadeSide, number> = { near: 1, far: -1, all: 0 };
+export const FADE_FROM = 120;
+export const FADE_TO = 170;
+
+export function withDetailFade(shader: Shader, side: FadeSide, also = '0.0') {
+  shader.uniforms.uKeep = { value: KEEPS[side] };
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uKeep;').replace(
+    '#include <clipping_planes_fragment>',
+    `#include <clipping_planes_fragment>
+if (uKeep != 0.0) {
+  float coarse = max(smoothstep(${FADE_FROM.toFixed(1)}, ${FADE_TO.toFixed(1)}, length(vFogRay)), ${also});
+  float speck = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (uKeep > 0.0 ? speck < (coarse - 0.4) / 0.6 : speck >= coarse / 0.6) discard;
+}`
+  );
 }
 
 function withWind(shader: Shader) {

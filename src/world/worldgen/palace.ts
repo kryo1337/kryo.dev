@@ -102,8 +102,9 @@ export function planter(at: Builder, [x0, za]: [number, number], [x1, zb]: [numb
   at.fill([x0, y, z0], [x1, y, z1], 'sandstone');
   for (let x = x0 + 1; x < x1; x++) {
     for (let z = z0 + 1; z < z1; z++) {
-      const thick = valueNoise(x + 60, z + 220, 4);
-      const pick = hash2(x * 5 + 1, z * 3 + y);
+      const away = Math.abs(z);
+      const thick = valueNoise(x + 60, away + 220, 4);
+      const pick = hash2(x * 5 + 1, away * 3 + y);
       at.set(x, y, z, thick > 0.35 ? 'grassFull' : 'coarseDirt');
       if (thick > 0.6 && pick < 0.45) at.set(x, y + 1, z, pick < 0.3 ? 'leaves' : 'shrub');
       else if (pick > 0.97) at.set(x, y + 1, z, 'agave');
@@ -227,7 +228,7 @@ function dish(at: Builder) {
         const crown: BlockId = y === rim - 1 || y < 69 ? 'sandstone' : 'glyphStone';
         at.set(x, y, z, y === under ? face : y > 67 ? crown : body);
       }
-      const along = edge === half - Math.abs(z) ? x : z;
+      const along = edge === half - Math.abs(z) ? x : Math.abs(z);
       const row = edge === 4 || edge === 7 || edge === 10;
       if (row && hash2(Math.floor((along + edge * 3) / 9), edge) > 0.45 && (along + edge * 3 + 900) % 9 > 1) at.set(x, rim - 1, z, null);
     }
@@ -251,8 +252,7 @@ function drifts(at: Builder) {
       const away = Math.max(x0 - 2 - x, x - x1 - 2, Math.abs(z) - half - 2);
       const onFlight = Math.abs(z) >= half && FLIGHTS.some((flight) => x >= flight - 1 && x <= flight + 7);
       if (away < -1 || away > 11 || onFlight || (x < x0 && Math.abs(z) < 27) || (x > x1 && Math.abs(z) < COURT_HALF)) continue;
-      const swell = Math.min(4.4, 13 * Math.max(0, valueNoise(x + 90, z + 170, 22) - 0.4));
-      const pile = swell * (1 - Math.max(0, away) / 12) ** 1.4 + 0.5 * valueNoise(x, z, 5) - 0.3;
+      const pile = 2.4 * Math.max(0, valueNoise(x + 90, Math.abs(z) + 170, 22) - 0.5) * (1 - Math.max(0, away) / 12) ** 1.4;
       if (pile > 0.1) heap(at, x, z, duneHeight(x + 0.5, z + 0.5) - PALACE_ORIGIN[1] + pile);
     }
   }
