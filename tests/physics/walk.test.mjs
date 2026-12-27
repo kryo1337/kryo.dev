@@ -1,18 +1,16 @@
 const W = new URL('../../src/world', import.meta.url).pathname;
-const { WORLD, SPAWN, X0, Y0, Z0, SIZE_X, SIZE_Y, SIZE_Z, fillWorld, finishWorld, indexWorld } = await import(W + '/map/index.ts');
+const { WORLD, SPAWN, X0, Y0, Z0, SIZE_X, SIZE_Y, SIZE_Z, blockAt } = await import(W + '/map/index.ts');
 const { PHYSICS_WORLD } = await import(W + '/physics/world.ts');
-const { BLUEPRINT } = await import(W + '/worldgen/blueprint.ts');
-const { buildParts } = await import(W + '/worldgen/parts.ts');
+const { generateWorld } = await import(W + '/worldgen/generate.ts');
 
-fillWorld(buildParts(BLUEPRINT));
-for (const indexing = indexWorld(); !indexing.next().done; );
-finishWorld();
+for (const steps = generateWorld(); !steps.next().done; );
 
 const JUMP = 1.2;
 const TALL = 1.8;
 const DOOR = 2;
 const EDGE = 4;
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const RISE = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] };
 
 let pass = 0, fail = 0;
 const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
@@ -31,12 +29,28 @@ const columnOf = (x, z) => {
   return gaps;
 };
 
+const rampAt = (x, z, floor) => {
+  for (const [kind, y] of [['steep', Math.ceil(floor) - 2], ['slope', Math.ceil(floor) - 1]]) {
+    const id = blockAt(x, y, z);
+    if (id?.length === 6 && id.startsWith(kind)) return { low: y, rise: RISE[id[5]] };
+  }
+  return null;
+};
+
 const columns = Array.from({ length: SIZE_X * SIZE_Z }, (_, i) => columnOf(Math.floor(i / SIZE_Z) + X0, (i % SIZE_Z) + Z0));
 const first = new Int32Array(columns.length + 1);
 columns.forEach((gaps, i) => { first[i + 1] = first[i] + gaps.length; });
-const nodes = columns.flatMap((gaps, i) => gaps.map(([floor, roof]) => ({ x: Math.floor(i / SIZE_Z) + X0, z: (i % SIZE_Z) + Z0, floor, roof })));
+const nodes = columns.flatMap((gaps, i) => gaps.map(([floor, roof]) => {
+  const x = Math.floor(i / SIZE_Z) + X0, z = (i % SIZE_Z) + Z0;
+  return { x, z, floor, roof, ramp: rampAt(x, z, floor) };
+}));
 const inside = (x, z) => x >= X0 + EDGE && z >= Z0 + EDGE && x < X0 + SIZE_X - EDGE && z < Z0 + SIZE_Z - EDGE;
-const canStep = (a, b, headroom) => b.floor - a.floor <= JUMP && Math.min(a.roof, b.roof) - Math.max(a.floor, b.floor) >= headroom;
+const footOf = ({ floor, ramp }, x, z) => {
+  if (!ramp) return floor;
+  const along = x * ramp.rise[0] + z * ramp.rise[1];
+  return along > 0 ? ramp.low + 0.25 : along < 0 ? floor : ramp.low + JUMP;
+};
+const canStep = (a, b, headroom) => footOf(b, b.x - a.x, b.z - a.z) - a.floor <= JUMP && Math.min(a.roof, b.roof) - Math.max(a.floor, b.floor) >= headroom;
 
 function flood(start, backwards, headroom) {
   const seen = new Uint8Array(nodes.length);

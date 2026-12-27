@@ -1,5 +1,5 @@
 import type { BlockId } from '../map/blocks';
-import type { MachineSpot, PlantKind, WorldContent } from '../map/layout';
+import { decorSupportY, type MachineSpot, type PlantKind, type WorldContent } from '../map/layout';
 import { hash2 } from '../map/noise';
 import { createVoxels, setVoxel, voxelAt, voxelIndex, type Voxels } from '../map/voxels';
 import { machineBox, machineCells } from './machines';
@@ -87,5 +87,12 @@ export function buildParts({ ground, parts }: Blueprint): WorldContent {
   };
   ground(world.voxels);
   for (const part of parts) part.build(builderOf(part, world));
+  for (const spots of Object.values(world.decor)) {
+    const open = spots.filter((spot) => {
+      const y = decorSupportY(spot);
+      return voxelAt(world.voxels, spot.x, y, spot.z) && !voxelAt(world.voxels, spot.x, y + 1, spot.z);
+    });
+    spots.splice(0, spots.length, ...open);
+  }
   return world;
 }

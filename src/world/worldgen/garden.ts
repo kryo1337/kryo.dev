@@ -142,9 +142,10 @@ function oasis(at: Builder, cx: number, cz: number) {
     for (let z = cz - 3; z <= cz + 3; z++) {
       const away = Math.hypot(x - cx, z - cz);
       const pick = hash2(x * 5 + 1, z * 3);
-      if (away > 2.2 + 1.4 * valueNoise(x, z, 3) || at.get(x, 0, z) === 'palmTrunk') continue;
+      if (away > 2.2 + 1.4 * valueNoise(x, z, 3)) continue;
       at.fill([x, -2, z], [x, -1, z], 'grassFull');
       at.set(x, 0, z, null);
+      if (away === 0) continue;
       if (pick < 0.09) at.set(x, 0, z, 'shrub');
       else if (pick > 0.98) at.set(x, 0, z, 'agave');
       else at.plant(pick > 0.85 ? 'flowers' : 'tufts', x, 0, z);
@@ -245,6 +246,7 @@ function furnish(at: Builder, side: number) {
   at.fill([EAST, 0, side * 7], [EAST, 0, side * 18], 'slabSand');
   at.fill([30, 0, side * 17], [31, 1, side * 18], 'sandstone');
   at.set(30, 2, side * 17, 'brazier');
+  at.set(-51, -1, side * 14, 'sand');
   at.set(-51, 0, side * 14, 'brazier');
   for (const x of [CROSS.x0, CROSS.x1]) at.set(x, 0, side * 26, 'brazier');
   for (const x of [0, 6]) {
@@ -297,8 +299,8 @@ export const garden: Part = {
       lookout(at, side);
       gate(at, side);
     }
-    for (const [x, z, height] of PALMS) palm(at, x, surface(at, x, z), z, height);
     for (const [x, z] of PALMS) if (x < BEDS[0].x0) oasis(at, x, z);
+    for (const [x, z, height] of PALMS) palm(at, x, surface(at, x, z), z, height);
     for (const side of [-1, 1]) {
       grow(at, side);
       furnish(at, side);

@@ -182,6 +182,18 @@ function leaf(at: Builder) {
   }
 }
 
+function crumbs(at: Builder) {
+  for (let y = 16; y <= 36; y++) {
+    for (let x = LEAF.rim + 1; x <= LEAF.to; x++) {
+      for (let z = -20; z <= 20; z++) {
+        if (!at.get(x, y, z) || at.get(x, y - 1, z)) continue;
+        const held = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => at.get(x + dx, y, z + dz)).length;
+        if (held < 2) at.set(x, y, z, null);
+      }
+    }
+  }
+}
+
 const ringDepth = (r: number) => (r > 5.6 ? 0 : r > 4.6 ? 2 : r > 3.5 ? 1 : r > 2.3 ? 3 : 2);
 
 function sunTarget(at: Builder) {
@@ -238,8 +250,8 @@ function drifts(at: Builder) {
 export const sanctuary: Part = {
   name: 'sanctuary',
   origin: ORIGIN,
-  min: [-48, -6, -48],
-  max: [48, 44, 48],
+  min: [-26, -6, -48],
+  max: [48, 38, 30],
   build(at) {
     terrain(at);
     neckMass(at);
@@ -248,6 +260,7 @@ export const sanctuary: Part = {
     passage(at);
     chamber(at);
     leaf(at);
+    crumbs(at);
     sunTarget(at);
     niche(at);
     floors(at);

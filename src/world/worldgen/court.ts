@@ -221,6 +221,7 @@ function oasis(at: Builder) {
   for (const [x, z, height] of [[48, 17, 8], [46, -18, 9]]) {
     let y = SAND - 2;
     while (at.get(x, y, z)) y++;
+    at.set(x, y - 1, z, 'sand');
     palm(at, x, y, z, height);
     for (let k = 0; k < 9; k++) {
       const px = x + Math.round(5 * hash2(k, x) - 2.5);

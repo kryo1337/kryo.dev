@@ -116,13 +116,17 @@ function rimWalk(at: Builder) {
     at.fill([side * 79, top, -71], [side * 79, RIM, 71], 'sandstone');
     for (const c of BAYS_X) {
       at.fill([c - 2, top, side * 59], [c + 2, top, side * 70], 'plasterSand');
-      at.fill([c - 3, RIM, side * 71], [c + 3, RIM, side * 71], 'slabSand');
-      at.set(c, RIM, side * 71, 'plasterSand');
+      at.fill([c - 3, top, side * 71], [c + 3, top, side * 71], 'plasterSand');
+      at.fill([c - 3, RIM, side * 71], [c + 3, RIM, side * 71], null);
+      at.fill([c - 3, RIM, side * 72], [c + 3, RIM, side * 72], 'plasterSand');
+      at.fill([c - 2, RIM, side * 72], [c + 2, RIM, side * 72], side > 0 ? 'slopeN' : 'slopeS');
     }
     for (const c of BAYS_Z) {
       at.fill([side * 67, top, c - 2], [side * 78, top, c + 2], 'plasterSand');
-      at.fill([side * 79, RIM, c - 3], [side * 79, RIM, c + 3], 'slabSand');
-      at.set(side * 79, RIM, c, 'plasterSand');
+      at.fill([side * 79, top, c - 3], [side * 79, top, c + 3], 'plasterSand');
+      at.fill([side * 79, RIM, c - 3], [side * 79, RIM, c + 3], null);
+      at.fill([side * 80, RIM, c - 3], [side * 80, RIM, c + 3], 'plasterSand');
+      at.fill([side * 80, RIM, c - 2], [side * 80, RIM, c + 2], side > 0 ? 'slopeW' : 'slopeE');
     }
     at.fill([-3, top, side * 65], [3, top, side * 69], 'floorStar');
     for (const end of SIDES) {
@@ -133,7 +137,7 @@ function rimWalk(at: Builder) {
       at.set(end * 76, RIM + 1, side * 68, 'brazier');
     }
   }
-  at.fill([79, RIM, -6], [79, RIM, 6], 'slabSand');
+  at.fill([79, RIM, -6], [79, RIM, 6], 'slopeW');
   at.fill([79, RIM, -1], [79, RIM, 1], 'plasterSand');
   at.fill([-79, -2, -1], [-67, RIM, 1], null);
   at.fill([-70, -1, -1], [-66, -1, 1], 'floorSlab');
@@ -239,8 +243,9 @@ function pylons(at: Builder) {
       at.fill([shelf, top - 1, side * (z0 + 1)], [69, top - 1, side * (z1 - 1)], null);
       at.fill([shelf + 2, top - 1, side * (z0 + 3)], [67, top - 1, side * (z1 - 3)], 'sandstone');
       for (let z = z0 + 2; z < z1; z += 4) at.fill([70, 11, side * z], [70, top - 4, side * z], 'rockDark');
-      at.fill([x0 + 5, 8, side * (z0 + 4)], [x0 + 12, 13, side * (z0 + 4)], null);
-      at.fill([x0 + 9, 8, side * (z0 + 4)], [x0 + 12, 13, side * (z0 + 4)], 'rockDark');
+      const lid = Math.min(15, top - 1);
+      at.fill([x0 + 5, 10, side * (z0 + 4)], [x0 + 12, lid, side * (z0 + 4)], null);
+      at.fill([x0 + 9, 10, side * (z0 + 4)], [x0 + 12, lid, side * (z0 + 4)], 'rockDark');
     }
     at.fill([58, 0, side * 25], [70, 11, side * 26], 'rockDark');
     at.fill([57, 0, side * 7], [66, 1, side * 15], 'sandstone');
@@ -358,8 +363,8 @@ function drifts(at: Builder) {
 export const roof: Part = {
   name: 'roof',
   origin: [28, 68, 0],
-  min: [-79, -3, -71],
-  max: [79, 19, 71],
+  min: [-80, -3, -72],
+  max: [80, 19, 72],
   build(at) {
     paving(at);
     rimBeds(at);
