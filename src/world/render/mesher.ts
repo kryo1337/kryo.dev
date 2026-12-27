@@ -1,28 +1,35 @@
-import { BLOCK_IDS, BlockId, CODES, Facing, FACINGS, FALLING, LIQUID_KIND, LIQUID_LEVEL, NON_OCCLUDING, OPAQUE, PANE_IDS, SHAPE_MATERIALS, SOLID, WALL_POST_IDS } from '../map/blocks';
-import { hash2 } from '../map/noise';
+import { BLOCK_IDS, BlockId, CODES, Facing, FACINGS, FALLING, LIQUID_KIND, LIQUID_LEVEL, NON_OCCLUDING, OPAQUE, type ModelId, PANE_IDS, SAND_LAYER_IDS, SHAPE_MATERIALS, SOLID, WALL_POST_IDS } from '../map/blocks';
+import { hash2, valueNoise } from '../map/noise';
 import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
 import { blockAt, WORLD } from '../map/world-data';
-import { DIRS, LIGHT } from './grid';
+import { DUNE_CELL, isDune, sandNormal, sandTone, sandTop, SANDY, slopeSand } from './dunes';
+import { CORNERS, DIRS, LIGHT, SKY, SKY_FULL } from './grid';
+import { DEAD, mergeFlat, simplify } from './merge';
+import { isModel, modelAt, modelBoxes, type ModelCell } from './models';
 import {
   BLOCK_NORMAL_UNITS,
   BYTES,
   COLOR_AT,
   FLOW_UNITS,
+  GROWN_AT,
   LIGHT_AT,
   LIGHT_UNITS,
   POSITION_UNITS,
   SHADE_UNITS,
   SHORTS,
+  SIDE_AT,
+  SKY_UNITS,
   SURFACE_AT,
-  UV_AT,
+  TONE_FLOOR,
+  TONE_STEPS,
   UV_UNITS,
   WATER_NORMAL_AT,
   WATER_NORMAL_UNITS,
   WATER_SHORTS,
   WATER_UV_AT,
 } from './packing';
-import { FACE_SURFACES, SURFACE_GROUPS, WATER_GROUP } from './surfaces';
-import { CHUNK, CHUNKS } from '../map/chunks';
+import { FACE_SURFACES, LEAVES_GROUP, SURFACE_GROUPS, WATER_GROUP } from './surfaces';
+import { CHUNK, CHUNKS, SECTOR } from '../map/chunks';
 
 export { WATER_GROUP };
 
@@ -30,15 +37,24 @@ export type Box = readonly [number, number, number, number, number, number];
 
 export interface ChunkMesh {
   groups: Int32Array;
+  slots: Int32Array;
   shorts: Int16Array;
   bytes: Int8Array;
   water: Int16Array;
   flips: Uint8Array;
 }
 
-interface MeshGroup {
+export interface Range {
   start: number;
   count: number;
+}
+
+export interface Detail {
+  near: Range;
+  far: Range;
+}
+
+interface MeshGroup extends Range {
   material: number;
 }
 
@@ -47,6 +63,7 @@ export interface MeshBuffers {
   bytes: Int8Array<ArrayBuffer> | null;
   indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   groups: MeshGroup[];
+  details: Detail[];
   center: [number, number, number];
   radius: number;
 }
@@ -128,6 +145,7 @@ export const SHAPES: Partial<Record<BlockId, Box[]>> = {
   plateFinish: PLATE,
   ...Object.fromEntries(WALL_POST_IDS.map((id) => [id, WALL_POST])),
   chain: [[0.4375, 0, 0.4375, 0.5625, 1, 0.5625]],
+  ...Object.fromEntries(SAND_LAYER_IDS.map((id, i) => [id, [[0, 0, 0, 1, (i + 1) / 8, 1]]])),
 };
 
 type Span = [number, number];
@@ -201,17 +219,9 @@ export function drawBoxes(id: BlockId, x: number, y: number, z: number): Box[] {
   if (PANES.has(id)) return paneDrawBoxes(x, y, z);
   if (id === 'fenceWood') return fenceDrawBoxes(x, y, z);
   if (id === 'chain') return CHAIN_PLANES;
+  if (isModel(id)) return modelBoxes(id, x, y, z);
   return SHAPES[id] ?? FULL;
 }
-
-const CORNERS = [
-  [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]],
-  [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]],
-  [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]],
-  [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]],
-  [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]],
-  [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]],
-] as const;
 
 const AO_CURVE = [0.18, 0.33, 0.58, 1].map((brightness) => Math.round(brightness * SHADE_UNITS));
 
@@ -290,21 +300,41 @@ function opaqueAt(x: number, y: number, z: number): number {
   return i >= 0 ? OPAQUE[WORLD.voxels.codes[i]] : i === OUTSIDE ? 1 : 0;
 }
 
-const LEAFY = Uint8Array.of(0, ...BLOCK_IDS.map((id) => (id.startsWith('leaves') ? 1 : 0)));
+const LEAFY = Uint8Array.of(0, ...BLOCK_IDS.map((id, i) => (OPAQUE[i + 1] && SURFACE_GROUPS[FACE_SURFACES[id].side] === LEAVES_GROUP ? 1 : 0)));
 const STILL = OPAQUE.map((opaque, code) => (LEAFY[code] ? 0 : opaque));
 
-function lightAt(x: number, y: number, z: number): number {
-  const i = cellAt(x, y, z);
-  if (i === ABOVE) return 0;
-  if (i === OUTSIDE || OPAQUE[WORLD.voxels.codes[i]]) return -1;
-  return LIGHT[i];
+function blocksAt(x: number, y: number, z: number, sandy: boolean): number {
+  const code = codeAt(x, y, z);
+  return OPAQUE[code] && !(sandy && SANDY[code]) ? 1 : 0;
 }
+
+let lightSum = 0;
+let skySum = 0;
+let lightCount = 0;
+
+function addLight(x: number, y: number, z: number) {
+  const i = cellAt(x, y, z);
+  if (i === OUTSIDE || (i >= 0 && OPAQUE[WORLD.voxels.codes[i]])) return;
+  lightSum += i === ABOVE ? 0 : LIGHT[i];
+  skySum += i === ABOVE ? SKY_FULL : SKY[i];
+  lightCount++;
+}
+
+export const PARTS = { near: 0, far: 1, both: 2 };
+const SPLIT_GROUPS = LEAVES_GROUP + 1;
+const SPLIT_SLOTS = SPLIT_GROUPS * 2;
+const SLOTS = SPLIT_SLOTS + WATER_GROUP - SPLIT_GROUPS;
+
+let part = PARTS.both;
+const packedLight = () =>
+  lightCount ? Math.floor((lightSum * LIGHT_UNITS) / (lightCount * 15)) + SKY_UNITS * Math.floor((skySum * LIGHT_UNITS) / (lightCount * SKY_FULL)) : 0;
 
 let quads = 0;
 let waterQuads = 0;
 let sShorts = new Int16Array(0);
 let sBytes = new Int8Array(0);
 let sFlips = new Uint8Array(0);
+let sParts = new Uint8Array(0);
 let sWater = new Int16Array(0);
 let sWaterFlips = new Uint8Array(0);
 
@@ -324,6 +354,8 @@ function addQuad(water: boolean): number {
   sShorts = grown(sShorts, (quads + 1) * 4 * SHORTS);
   sBytes = grown(sBytes, (quads + 1) * 4 * BYTES);
   sFlips = grown(sFlips, quads + 1);
+  sParts = grown(sParts, quads + 1);
+  sParts[quads] = part;
   return quads++;
 }
 
@@ -339,14 +371,12 @@ function writeVertex(surface: number, v: number, x: number, y: number, z: number
   at[i] = Math.round((x + p[0]) * POSITION_UNITS);
   at[i + 1] = Math.round((y + p[1]) * POSITION_UNITS);
   at[i + 2] = Math.round((z + p[2]) * POSITION_UNITS);
-  const u = Math.round((d === 0 ? 1 - p[2] : d === 1 ? p[2] : d === 5 ? 1 - p[0] : p[0]) * UV_UNITS);
-  const w = Math.round((d === 2 ? 1 - p[2] : d === 3 ? p[2] : p[1]) * UV_UNITS);
   if (water) {
     sWater[i + WATER_NORMAL_AT] = Math.round(nx * WATER_NORMAL_UNITS);
     sWater[i + WATER_NORMAL_AT + 1] = Math.round(ny * WATER_NORMAL_UNITS);
     sWater[i + WATER_NORMAL_AT + 2] = Math.round(nz * WATER_NORMAL_UNITS);
-    sWater[i + WATER_UV_AT] = u;
-    sWater[i + WATER_UV_AT + 1] = w;
+    sWater[i + WATER_UV_AT] = Math.round((d === 0 ? 1 - p[2] : d === 1 ? p[2] : d === 5 ? 1 - p[0] : p[0]) * UV_UNITS);
+    sWater[i + WATER_UV_AT + 1] = Math.round((d === 2 ? 1 - p[2] : d === 3 ? p[2] : p[1]) * UV_UNITS);
     return;
   }
   const j = v * BYTES;
@@ -354,11 +384,11 @@ function writeVertex(surface: number, v: number, x: number, y: number, z: number
   sBytes[j + 1] = Math.round(ny * BLOCK_NORMAL_UNITS);
   sBytes[j + 2] = Math.round(nz * BLOCK_NORMAL_UNITS);
   sBytes[j + SURFACE_AT] = surface;
-  sBytes[j + UV_AT] = u;
-  sBytes[j + UV_AT + 1] = w;
+  sBytes[j + SIDE_AT] = d;
+  sBytes[j + GROWN_AT] = 0;
 }
 
-function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: number, shaded: boolean) {
+function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: number, shaded: boolean, sandy = false) {
   const water = isWater(surface);
   const q = addQuad(water);
   const axis = d >> 1;
@@ -379,7 +409,10 @@ function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: n
     p[0] = corner[0] ? b[3] : b[0];
     p[1] = corner[1] ? b[4] : b[1];
     p[2] = corner[2] ? b[5] : b[2];
-    writeVertex(surface, v, x, y, z, d, n[0], n[1], n[2]);
+    if (sandy) {
+      slopeSand(x + p[0], y + p[1], z + p[2], d);
+      writeVertex(surface, v, x, y, z, d, sandNormal[0], sandNormal[1], sandNormal[2]);
+    } else writeVertex(surface, v, x, y, z, d, n[0], n[1], n[2]);
     if (!shaded) continue;
     const s1 = side(p[t1]);
     const s2 = side(p[t2]);
@@ -389,45 +422,71 @@ function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: n
     const cx = s2 * u2[0];
     const cy = s2 * u2[1];
     const cz = s2 * u2[2];
-    const o1 = s1 ? opaqueAt(bx + ax, by + ay, bz + az) : 0;
-    const o2 = s2 ? opaqueAt(bx + cx, by + cy, bz + cz) : 0;
-    const o3 = s1 && s2 ? opaqueAt(bx + ax + cx, by + ay + cy, bz + az + cz) : 0;
+    const o1 = s1 ? blocksAt(bx + ax, by + ay, bz + az, sandy) : 0;
+    const o2 = s2 ? blocksAt(bx + cx, by + cy, bz + cz, sandy) : 0;
+    const o3 = s1 && s2 ? blocksAt(bx + ax + cx, by + ay + cy, bz + az + cz, sandy) : 0;
     const level = o1 && o2 ? 0 : 3 - (o1 + o2 + o3);
     ao[k] = level;
-    sBytes[v * BYTES + COLOR_AT] = AO_CURVE[level];
+    sBytes[v * BYTES + COLOR_AT] = AO_CURVE[sandy && axis !== 1 ? 3 : level];
     sBytes[v * BYTES + COLOR_AT + 1] = deep || (wet && p[1] === b[1]) ? 0 : SHADE_UNITS;
-    let sum = 0;
-    let count = 0;
-    let l = lightAt(bx, by, bz);
-    if (l >= 0) {
-      sum += l;
-      count++;
-    }
-    if (s1) {
-      l = lightAt(bx + ax, by + ay, bz + az);
-      if (l >= 0) {
-        sum += l;
-        count++;
-      }
-    }
-    if (s2) {
-      l = lightAt(bx + cx, by + cy, bz + cz);
-      if (l >= 0) {
-        sum += l;
-        count++;
-      }
-    }
-    if (s1 && s2 && !(o1 && o2)) {
-      l = lightAt(bx + ax + cx, by + ay + cy, bz + az + cz);
-      if (l >= 0) {
-        sum += l;
-        count++;
-      }
-    }
-    sShorts[v * SHORTS + LIGHT_AT] = count ? (sum * LIGHT_UNITS) / (count * 15) : 0;
+    lightSum = skySum = lightCount = 0;
+    addLight(bx, by, bz);
+    if (s1) addLight(bx + ax, by + ay, bz + az);
+    if (s2) addLight(bx + cx, by + cy, bz + cz);
+    if (s1 && s2 && !(o1 && o2)) addLight(bx + ax + cx, by + ay + cy, bz + az + cz);
+    sShorts[v * SHORTS + LIGHT_AT] = packedLight();
   }
   (water ? sWaterFlips : sFlips)[q] = shaded && ao[0] + ao[2] < ao[1] + ao[3] ? 1 : 0;
 }
+
+const toneByte = (tone: number) => SHADE_UNITS + 1 + Math.round(Math.min(1, Math.max(0, (tone - TONE_FLOOR) / (1 - TONE_FLOOR))) * TONE_STEPS);
+
+function paintTone(tone: number) {
+  const value = toneByte(tone);
+  for (let k = 0; k < 4; k++) {
+    const at = ((quads - 1) * 4 + k) * BYTES + COLOR_AT + 1;
+    if (sBytes[at]) sBytes[at] = value;
+  }
+}
+
+function meshModel(c: number, id: ModelId, x: number, y: number, z: number) {
+  part = PARTS.near;
+  meshModelCells(modelAt(id, x, y, z), c, id, x, y, z, false);
+  part = PARTS.far;
+  meshModelCells(modelAt(id, x, y, z, true), c, id, x, y, z, true);
+  part = PARTS.both;
+}
+
+function meshModelCells(cells: ModelCell[], c: number, id: ModelId, x: number, y: number, z: number, coarse: boolean) {
+  for (const { offset, quads: faces } of cells) {
+    const cx = x + offset[0];
+    const cy = y + offset[1];
+    const cz = z + offset[2];
+    if (opaqueAt(cx, cy, cz)) continue;
+    for (const { box, dir, material, shade, joined } of faces) {
+      if (onBoundary(box, dir)) {
+        const [dx, dy, dz] = DIRS[dir];
+        if (opaqueAt(cx + dx, cy + dy, cz + dz) && !LEAFY[codeAt(cx + dx, cy + dy, cz + dz)]) continue;
+        if (codeAt(x + dx, y + dy, z + dz) === c && (joined || coveredAcross(modelBoxes(id, x + dx, y + dy, z + dz, coarse), box, dir))) continue;
+      }
+      const surfaces = FACE_SURFACES[material];
+      const surface = dir === 2 ? surfaces.top : dir === 3 ? surfaces.bottom : surfaces.side;
+      if (coarse && SURFACE_GROUPS[surface] > LEAVES_GROUP) continue;
+      emitFace(surface, cx, cy, cz, box, dir, true);
+      if (shade < 1) paintTone(shade);
+    }
+  }
+}
+
+function bondSurface(id: BlockId, x: number, y: number, z: number, d: number): number {
+  const along = (d < 2 ? z : x) + (y & 1);
+  const across = d < 2 ? x : z;
+  const left = ((along & 1) === 0) === (d === 1 || d === 4);
+  paintedTone = 0.8 + 0.2 * hash2((along >> 1) * 7 + across * 3, y * 13 + across);
+  return left ? FACE_SURFACES[id].side : FACE_SURFACES[id].bond!;
+}
+
+let paintedTone = 1;
 
 function lavaTop(x: number, y: number, z: number): number {
   for (let k = y + 1; k >= y - 4; k--) if (kindAt(x, k, z) === LAVA) return k;
@@ -588,6 +647,13 @@ function meshCell(c: number, i: number, x: number, y: number, z: number) {
     meshFlow(kind, x, y, z);
     return;
   }
+  if (isModel(id)) {
+    meshModel(c, id, x, y, z);
+    return;
+  }
+  const sandy = SANDY[c] === 1;
+  const patchy = id === 'rock' || id === 'rockDark';
+  const patch = sandy ? sandTone(x, y, z) : patchy ? 0.8 + 0.2 * valueNoise(x + y * 3, z - y * 2, 5) : 1;
   const liquid = kind !== 0;
   const covered = liquid && kindAt(x, y + 1, z) === kind;
   const boxes = liquid ? (covered ? FULL : WATER_LOW) : drawBoxes(id, x, y, z);
@@ -607,8 +673,12 @@ function meshCell(c: number, i: number, x: number, y: number, z: number) {
           continue;
         }
         if (!liquid && next === c && coveredAcross(drawBoxes(id, x + dx, y + dy, z + dz), b, d)) continue;
+        if (sandy && SANDY[next] && coveredAcross(drawBoxes(BLOCK_IDS[next - 1], x + dx, y + dy, z + dz), b, d)) continue;
       }
-      emitFace(d === 2 ? faces.top : d === 3 ? faces.bottom : faces.side, x, y, z, b, d, !liquid);
+      paintedTone = patch;
+      const sideSurface = faces.bond !== undefined && d !== 2 && d !== 3 ? bondSurface(id, x, y, z, d) : faces.side;
+      emitFace(d === 2 ? faces.top : d === 3 ? faces.bottom : sideSurface, x, y, z, b, d, !liquid, sandy && d !== 3);
+      if (paintedTone < 1) paintTone(paintedTone);
       if (kind === LAVA) paintFlow(x, y, z);
     }
   }
@@ -666,31 +736,116 @@ function mergeStillTops(x0: number, z0: number) {
   }
 }
 
+const DUNE_SURFACE = FACE_SURFACES.sand.top;
+const SKIRT = 1.5;
+const SIDES = [0, 1, 4, 5];
+const SECTOR_BLOCKS = SECTOR * CHUNK;
+
+function duneVertex(v: number, x: number, z: number, drop: number, d: number): number {
+  let height = 0;
+  let tone = 0;
+  let count = 0;
+  lightSum = skySum = lightCount = 0;
+  for (let k = 0; k < 4; k++) {
+    const cx = x - (k & 1);
+    const cz = z - (k >> 1);
+    if (cellAt(cx, Y0, cz) === OUTSIDE) continue;
+    const top = sandTop(cx, cz);
+    height += top;
+    tone += sandTone(cx, Math.ceil(top) - 1, cz);
+    addLight(cx, Math.floor(top), cz);
+    count++;
+  }
+  height /= count;
+  slopeSand(x, height, z, 2);
+  p[0] = p[1] = p[2] = 0;
+  writeVertex(DUNE_SURFACE, v, x, height - drop, z, d, sandNormal[0], sandNormal[1], sandNormal[2]);
+  sBytes[v * BYTES + COLOR_AT] = SHADE_UNITS;
+  sBytes[v * BYTES + COLOR_AT + 1] = toneByte(tone / count);
+  sShorts[v * SHORTS + LIGHT_AT] = packedLight();
+  return height;
+}
+
+function emitDune(cx: number, cz: number) {
+  const x = cx + X0;
+  const z = cz + Z0;
+  const q = addQuad(false);
+  const [h0, h1, h2, h3] = CORNERS[2].map((corner, k) => duneVertex(q * 4 + k, x + corner[0] * DUNE_CELL, z + corner[2] * DUNE_CELL, 0, 2));
+  sFlips[q] = Math.abs(h0 - h2) > Math.abs(h1 - h3) ? 1 : 0;
+  for (const d of SIDES) {
+    const [dx, , dz] = DIRS[d];
+    const nx = cx + dx * DUNE_CELL;
+    const nz = cz + dz * DUNE_CELL;
+    if (nx < 0 || nz < 0 || nx >= SIZE_X || nz >= SIZE_Z) continue;
+    const border = Math.floor(nx / SECTOR_BLOCKS) !== Math.floor(cx / SECTOR_BLOCKS) || Math.floor(nz / SECTOR_BLOCKS) !== Math.floor(cz / SECTOR_BLOCKS);
+    if (!border && isDune(nx, nz)) continue;
+    const s = addQuad(false);
+    CORNERS[d].forEach((corner, k) => duneVertex(s * 4 + k, x + corner[0] * DUNE_CELL, z + corner[2] * DUNE_CELL, corner[1] ? 0 : SKIRT, d));
+    sFlips[s] = 0;
+  }
+}
+
+function emitDuneBank(cx: number, cz: number) {
+  const x = cx + X0;
+  const z = cz + Z0;
+  for (const d of SIDES) {
+    const [dx, , dz] = DIRS[d];
+    if (!isDune(cx + dx, cz + dz)) continue;
+    const top = Math.min(sandTop(x, z), sandTop(x + dx, z + dz));
+    const q = addQuad(false);
+    sFlips[q] = 0;
+    CORNERS[d].forEach((corner, k) => {
+      const v = q * 4 + k;
+      duneVertex(v, x + corner[0], z + corner[2], 0, d);
+      sShorts[v * SHORTS + 1] = Math.round((top - (corner[1] ? 0 : SKIRT)) * POSITION_UNITS);
+    });
+  }
+}
+
+function splitDetail() {
+  const count = quads;
+  for (let q = 0; q < count; q++) {
+    if (sParts[q] !== PARTS.both || SURFACE_GROUPS[sBytes[q * 4 * BYTES + SURFACE_AT]] > LEAVES_GROUP) continue;
+    sParts[q] = PARTS.near;
+    part = PARTS.far;
+    const copy = addQuad(false);
+    sShorts.copyWithin(copy * 4 * SHORTS, q * 4 * SHORTS, (q + 1) * 4 * SHORTS);
+    sBytes.copyWithin(copy * 4 * BYTES, q * 4 * BYTES, (q + 1) * 4 * BYTES);
+    sFlips[copy] = simplify({ shorts: sShorts, bytes: sBytes, parts: sParts }, copy) ? 0 : sFlips[q];
+  }
+  part = PARTS.both;
+}
+
 function pack(): ChunkMesh {
-  const groupOf = (q: number) => SURFACE_GROUPS[sBytes[q * 4 * BYTES + SURFACE_AT]];
-  const groups = new Int32Array(WATER_GROUP + 2);
-  for (let q = 0; q < quads; q++) groups[groupOf(q) + 1]++;
-  groups[WATER_GROUP + 1] = waterQuads;
-  for (let g = 1; g < groups.length; g++) groups[g] += groups[g - 1];
-  const next = groups.slice(0, WATER_GROUP);
+  const slotOf = (q: number) => {
+    const group = SURFACE_GROUPS[sBytes[q * 4 * BYTES + SURFACE_AT]];
+    return group < SPLIT_GROUPS ? group * 2 + sParts[q] : SPLIT_SLOTS + group - SPLIT_GROUPS;
+  };
+  const starts = new Int32Array(SLOTS + 1);
+  for (let q = 0; q < quads; q++) if (sParts[q] !== DEAD) starts[slotOf(q) + 1]++;
+  for (let g = 1; g <= SLOTS; g++) starts[g] += starts[g - 1];
+  const total = starts[SLOTS];
+  const next = starts.slice();
   const mesh: ChunkMesh = {
-    groups,
-    shorts: new Int16Array(quads * 4 * SHORTS),
-    bytes: new Int8Array(quads * 4 * BYTES),
+    groups: Int32Array.of(0, starts[2], ...starts.subarray(SPLIT_SLOTS), total + waterQuads),
+    slots: Int32Array.of(...starts, total + waterQuads),
+    shorts: new Int16Array(total * 4 * SHORTS),
+    bytes: new Int8Array(total * 4 * BYTES),
     water: sWater.slice(0, waterQuads * 4 * WATER_SHORTS),
-    flips: new Uint8Array(quads + waterQuads),
+    flips: new Uint8Array(total + waterQuads),
   };
   for (let q = 0; q < quads; q++) {
-    const t = next[groupOf(q)]++;
+    if (sParts[q] === DEAD) continue;
+    const t = next[slotOf(q)]++;
     for (let k = 0; k < 4 * SHORTS; k++) mesh.shorts[t * 4 * SHORTS + k] = sShorts[q * 4 * SHORTS + k];
     for (let k = 0; k < 4 * BYTES; k++) mesh.bytes[t * 4 * BYTES + k] = sBytes[q * 4 * BYTES + k];
     mesh.flips[t] = sFlips[q];
   }
-  mesh.flips.set(sWaterFlips.subarray(0, waterQuads), quads);
+  mesh.flips.set(sWaterFlips.subarray(0, waterQuads), total);
   return mesh;
 }
 
-export function meshChunk(chunk: number): ChunkMesh | null {
+export function meshChunk(chunk: number, merged = true): ChunkMesh | null {
   const codes = WORLD.voxels.codes;
   const x0 = Math.floor(chunk / CHUNKS) * CHUNK;
   const z0 = (chunk % CHUNKS) * CHUNK;
@@ -704,6 +859,11 @@ export function meshChunk(chunk: number): ChunkMesh | null {
       if (lo === SIZE_Y) continue;
       let hi = SIZE_Y - 1;
       while (!codes[base + hi]) hi--;
+      const dune = isDune(sx, sz);
+      part = PARTS.far;
+      if (!dune) emitDuneBank(sx, sz);
+      else if (sx % DUNE_CELL === 0 && sz % DUNE_CELL === 0) emitDune(sx, sz);
+      part = dune ? PARTS.near : PARTS.both;
       const inner = sx > 0 && sx < SIZE_X - 1 && sz > 0 && sz < SIZE_Z - 1;
       for (let sy = lo; sy <= hi; sy++) {
         const i = base + sy;
@@ -729,33 +889,36 @@ export function meshChunk(chunk: number): ChunkMesh | null {
     }
   }
   if (waterQuads) mergeStillTops(x0 + X0, z0 + Z0);
+  splitDetail();
+  if (merged) mergeFlat({ shorts: sShorts, bytes: sBytes, parts: sParts }, quads);
+  part = PARTS.both;
   return quads || waterQuads ? pack() : null;
 }
 
 export function packChunks(meshes: readonly (ChunkMesh | null)[], chunks: readonly number[], water: boolean): MeshBuffers | null {
-  const from = water ? WATER_GROUP : 0;
-  const to = water ? WATER_GROUP + 1 : WATER_GROUP;
+  const from = water ? SLOTS : 0;
+  const to = water ? SLOTS + 1 : SLOTS;
   let total = 0;
   for (const chunk of chunks) {
     const mesh = meshes[chunk];
-    if (mesh) total += mesh.groups[to] - mesh.groups[from];
+    if (mesh) total += mesh.slots[to] - mesh.slots[from];
   }
   if (!total) return null;
   const size = 4 * (water ? WATER_SHORTS : SHORTS);
   const shorts = new Int16Array(total * size);
   const bytes = water ? null : new Int8Array(total * 4 * BYTES);
   const indices = total * 4 < 65536 ? new Uint16Array(total * 6) : new Uint32Array(total * 6);
-  const groups: MeshGroup[] = [];
+  const starts: number[] = [];
   let q = 0;
-  for (let g = from; g < to; g++) {
-    const start = q;
+  for (let slot = from; slot < to; slot++) {
+    starts.push(q);
     for (const chunk of chunks) {
       const mesh = meshes[chunk];
       if (!mesh) continue;
-      const a = mesh.groups[g];
-      const b = mesh.groups[g + 1];
+      const a = mesh.slots[slot];
+      const b = mesh.slots[slot + 1];
       if (a === b) continue;
-      const first = mesh.groups[from];
+      const first = mesh.slots[from];
       shorts.set((water ? mesh.water : mesh.shorts).subarray((a - first) * size, (b - first) * size), q * size);
       bytes?.set(mesh.bytes.subarray(a * 4 * BYTES, b * 4 * BYTES), q * 4 * BYTES);
       for (let k = a; k < b; k++, q++) {
@@ -778,7 +941,21 @@ export function packChunks(meshes: readonly (ChunkMesh | null)[], chunks: readon
         }
       }
     }
-    if (q > start) groups.push({ start: start * 6, count: (q - start) * 6, material: g - from });
+  }
+  starts.push(q);
+  const range = (a: number, b: number): Range => ({ start: starts[a] * 6, count: (starts[b] - starts[a]) * 6 });
+  const details: Detail[] = [];
+  const groups: MeshGroup[] = [];
+  if (water) groups.push({ ...range(0, 1), material: 0 });
+  for (let g = 0; !water && g < SPLIT_GROUPS; g++) {
+    const [near, far] = [range(g * 2, g * 2 + 1), range(g * 2 + 1, g * 2 + 2)];
+    if (!near.count && !far.count) continue;
+    details.push({ near, far });
+    groups.push({ ...near, material: g });
+  }
+  for (let slot = SPLIT_SLOTS; !water && slot < SLOTS; slot++) {
+    const { start, count } = range(slot, slot + 1);
+    if (count) groups.push({ start, count, material: slot - SPLIT_SLOTS + SPLIT_GROUPS });
   }
   const xs = chunks.map((chunk) => X0 + Math.floor(chunk / CHUNKS) * CHUNK);
   const zs = chunks.map((chunk) => Z0 + (chunk % CHUNKS) * CHUNK);
@@ -790,6 +967,7 @@ export function packChunks(meshes: readonly (ChunkMesh | null)[], chunks: readon
     bytes,
     indices,
     groups,
+    details,
     center: [middle(0), middle(1), middle(2)],
     radius: (Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2) * POSITION_UNITS,
   };

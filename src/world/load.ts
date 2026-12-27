@@ -1,10 +1,9 @@
 import { decodeWorld, WORLD_URL } from './worldgen/bake';
-import { collectParticles } from './scene/particles';
-import { LOW_END } from './quality';
 import { openMesher } from './render/mesh-client';
 import { buildMeshes, takeReleased } from './render/sectors';
 import { advance, chunkState, FRONTIER, GENERATED, MESHED, paintChunk, runSliced } from './map/chunks';
 import { fillWorld, finishWorld, indexWorld } from './map/world-data';
+import { loadScenery } from './scene/scenery-client';
 
 const BAKED =
   process.env.NODE_ENV === 'production' ||
@@ -33,13 +32,10 @@ function* paintRest(): Generator<void, void> {
 async function generate() {
   const { generateWorld } = await import('./worldgen/generate');
   function* steps(): Generator<void, void> {
-    for (const step of generateWorld(FRONTIER)) {
-      if (step?.stage === 'blocks') generated(step.chunk);
-      yield;
-    }
+    yield* generateWorld();
+    loadScenery();
     yield* paintRest();
     yield* buildMeshes(FRONTIER, meshed);
-    if (!LOW_END) yield* collectParticles();
   }
   await runSliced(steps());
 }
@@ -55,6 +51,7 @@ async function loadBaked() {
   try {
     bake = await download();
     fillWorld(decodeWorld(new Uint8Array(bake)));
+    loadScenery();
     await runSliced(indexWorld());
     finishWorld();
   } catch (error) {
@@ -63,10 +60,7 @@ async function loadBaked() {
     console.warn('The baked world did not load, generating it instead.', error);
     return generate();
   }
-  const particles = async () => {
-    if (!LOW_END) await runSliced(collectParticles());
-  };
-  await Promise.all([runSliced(paintRest()), particles(), mesh(bake, mesher)]);
+  await Promise.all([runSliced(paintRest()), mesh(bake, mesher)]);
 }
 
 async function mesh(bytes: ArrayBuffer, mesher = openMesher()) {

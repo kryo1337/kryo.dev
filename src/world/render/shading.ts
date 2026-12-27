@@ -1,13 +1,14 @@
 import { ShaderChunk, WebGLProgramParametersWithUniforms } from 'three';
 import { SKY_GLSL } from '../scene/sky';
-import { LAMP_BRDF_GLSL, LAMP_DIFFUSE_GLSL } from './lamps';
+import { LAMP_BRDF_GLSL, LAMP_DIFFUSE_GLSL, LAMPS } from './lamps';
 import { layerOf } from './layers';
-import { SHADE_UNITS, UV_UNITS } from './packing';
+import { POSITION_UNITS, SHADE_UNITS, UV_UNITS } from './packing';
 import { SURFACE_TABLE } from './textures';
 
 export type Shader = WebGLProgramParametersWithUniforms;
 
 export const TIME = { value: 0 };
+export const OPENNESS = { value: 1 };
 
 const WIND_GLSL = `
 uniform float uTime;
@@ -34,7 +35,7 @@ float cascadeWeight(vec4 coord, float band) {
   return smoothstep(0.0, band, min(e.x, e.y));
 }
 float sunShadow() {
-  float nearWeight = cascadeWeight(vDirectionalShadowCoord[ 0 ], 0.1);
+  float nearWeight = cascadeWeight(vDirectionalShadowCoord[ 0 ], 0.02) * (1.0 - smoothstep(34.0, 50.0, length(vFogRay)));
   float shadow = 1.0;
 #if NUM_DIR_LIGHT_SHADOWS > 1
   float farWeight = cascadeWeight(vDirectionalShadowCoord[ 1 ], 0.02);
@@ -81,7 +82,9 @@ function withFragmentLamps(shader: Shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${lampsDirect('1.0')}`);
 }
 
-export function withFog(shader: Shader, lampsPer: 'vertex' | 'fragment' = 'vertex', edgeFade = '0.0') {
+export function withFog(shader: Shader, lampsPer: 'vertex' | 'fragment' = 'vertex', open = '1.0') {
+  shader.uniforms.uOpenness = OPENNESS;
+  shader.uniforms.uLamps = LAMPS;
   (lampsPer === 'vertex' ? withVertexLamps : withFragmentLamps)(shader);
   shader.vertexShader = shader.vertexShader
     .replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nvarying vec3 vFogRay;')
@@ -89,8 +92,27 @@ export function withFog(shader: Shader, lampsPer: 'vertex' | 'fragment' = 'verte
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${SUN_SHADOW_GLSL}`)
     .replace('#include <lights_fragment_begin>', LIGHTS_WITH_SUN_SHADOW)
-    .replace('#include <fog_pars_fragment>', `varying vec3 vFogRay;\n${SKY_GLSL}`)
-    .replace('#include <fog_fragment>', `gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogRay, ${edgeFade});`);
+    .replace('#include <fog_pars_fragment>', `varying vec3 vFogRay;\nuniform float uOpenness;\n${SKY_GLSL}`)
+    .replace('#include <fog_fragment>', `gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogRay, ${open});`);
+}
+
+export type FadeSide = 'near' | 'far' | 'all';
+
+const KEEPS: Record<FadeSide, number> = { near: 1, far: -1, all: 0 };
+export const FADE_FROM = 120;
+export const FADE_TO = 170;
+
+export function withDetailFade(shader: Shader, side: FadeSide, also = '0.0') {
+  shader.uniforms.uKeep = { value: KEEPS[side] };
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uKeep;').replace(
+    '#include <clipping_planes_fragment>',
+    `#include <clipping_planes_fragment>
+if (uKeep != 0.0) {
+  float coarse = max(smoothstep(${FADE_FROM.toFixed(1)}, ${FADE_TO.toFixed(1)}, length(vFogRay)), ${also});
+  float speck = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (uKeep > 0.0 ? speck < (coarse - 0.4) / 0.6 : speck >= coarse / 0.6) discard;
+}`
+  );
 }
 
 function withWind(shader: Shader) {
@@ -131,19 +153,31 @@ export function withUpNormal(shader: Shader) {
   );
 }
 
-const sampleLayer = (uv: string, layer: string, repeat: boolean) =>
-  repeat ? `textureGrad(map, vec3(fract(${uv}), ${layer}), dFdx(${uv}), dFdy(${uv}))` : `texture(map, vec3(${uv}, ${layer}))`;
-
-function withLayerMap(shader: Shader, layer: string, repeat: boolean) {
+function withLayerMap(shader: Shader, layer: string, repeat = true) {
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <map_pars_fragment>', 'uniform sampler2DArray map;')
-    .replace('#include <map_fragment>', `vec4 sampledDiffuseColor = ${sampleLayer('vMapUv', layer, repeat)};\ndiffuseColor *= sampledDiffuseColor;`);
+    .replace('#include <map_fragment>', `vec4 sampledDiffuseColor = texture(map, vec3(${repeat ? 'vMapUv' : 'clamp(vMapUv, 0.0, 1.0)'}, ${layer}));\ndiffuseColor *= sampledDiffuseColor;`);
 }
 
-export const withLayer = (shader: Shader, path: string) => withLayerMap(shader, layerOf(path).toFixed(1), true);
+export const withLayer = (shader: Shader, path: string) => withLayerMap(shader, layerOf(path).toFixed(1));
 
 export function withPackedUv(shader: Shader) {
   shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv /= ${UV_UNITS.toFixed(1)};`);
+}
+
+const UV_INSET = 0.08;
+
+export function withFaceUv(shader: Shader) {
+  shader.vertexShader = shader.vertexShader.replace(
+    '#include <uv_vertex>',
+    `vec3 cellAt = position / ${POSITION_UNITS.toFixed(1)};
+vMapUv = vec2(
+  uv.x < 0.5 ? -cellAt.z : uv.x < 1.5 ? cellAt.z : uv.x > 4.5 ? -cellAt.x : cellAt.x,
+  uv.x < 1.5 || uv.x > 3.5 ? cellAt.y : uv.x < 2.5 ? -cellAt.z : cellAt.z
+);
+int corner = gl_VertexID & 3;
+vMapUv += vec2(corner == 1 || corner == 2 ? -1.0 : 1.0, corner > 1 ? -1.0 : 1.0) * (uv.y + ${UV_INSET.toFixed(2)}) / ${POSITION_UNITS.toFixed(1)};`
+  );
 }
 
 export function withPackedColor(shader: Shader) {

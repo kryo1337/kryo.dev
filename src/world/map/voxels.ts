@@ -41,14 +41,3 @@ export function setVoxel(v: Voxels, x: number, y: number, z: number, id: BlockId
   const i = voxelIndex(x, y, z);
   if (i >= 0) v.codes[i] = id === undefined ? 0 : CODES[id];
 }
-
-export function forEachVoxel(v: Voxels, fn: (x: number, y: number, z: number, id: BlockId) => void) {
-  for (let i = 0; i < v.codes.length; i++) {
-    const c = v.codes[i];
-    if (!c) continue;
-    const y = i % SIZE_Y;
-    const column = (i - y) / SIZE_Y;
-    const z = column % SIZE_Z;
-    fn((column - z) / SIZE_Z + X0, y + Y0, z + Z0, BLOCK_IDS[c - 1]);
-  }
-}

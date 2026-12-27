@@ -1,5 +1,5 @@
 import { Dispatch, SetStateAction, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { EDITS } from '../map';
+import { changedCells } from '../map';
 import { BUILD_ENABLED } from './input';
 import { getSettings } from './settings';
 import { TOUCH } from './touch';
@@ -163,7 +163,7 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
       if (document.pointerLockElement) e.preventDefault();
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      const unsaved = BUILD_ENABLED && EDITS.length > 0;
+      const unsaved = BUILD_ENABLED && changedCells() > 0;
       if (!document.pointerLockElement && !unsaved) return;
       e.preventDefault();
       e.returnValue = '';

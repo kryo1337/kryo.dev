@@ -4,10 +4,11 @@ import type { LineSegments, Mesh } from 'three';
 import { personalProjects } from '@/projects';
 import BlockHighlight from './build/BlockHighlight';
 import { PALETTE } from './build/palette';
+import ProblemsDialog from './build/ProblemsDialog';
 import SaveDialog from './build/SaveDialog';
 import { useBuildMode } from './build/useBuildMode';
 import LoadingOverlay from './LoadingOverlay';
-import { Cabinets, preloadScreen } from './machines/ArcadeMachine';
+import { preloadScreen } from './machines/HologramTable';
 import Machines from './machines/Machines';
 import ProjectPanel from './machines/ProjectPanel';
 import { mapVersions, resetWorld, WORLD } from './map';
@@ -15,13 +16,15 @@ import { resetChunks } from './map/chunks';
 import { installMouseLook } from './player/camera';
 import { installControls, isBound } from './player/controls';
 import { BUILD_ENABLED } from './player/input';
-import Player from './player/Player';
+import Player, { type Arrival } from './player/Player';
+import { useSettings } from './player/settings';
 import { TOUCH } from './player/touch';
 import { usePointerLock } from './player/usePointerLock';
 import { canvasDpr, LOW_END } from './quality';
 import VoxelMap from './render/VoxelMap';
 import AdaptiveResolution from './scene/AdaptiveResolution';
 import Atmosphere from './scene/Atmosphere';
+import Backdrop from './scene/Backdrop';
 import Decorations from './scene/Decorations';
 import Effects, { type Composer } from './scene/Effects';
 import Lanterns from './scene/Lanterns';
@@ -52,13 +55,14 @@ export default function World() {
   const [activeProject, setActiveProject] = useState<number | null>(null);
   const { canvasRef, locked, resumeHint, requestLock, releaseLock } = usePointerLock(activeProject, setActiveProject);
   const [started, setStarted] = useState(false);
-  const [respawns, setRespawns] = useState(0);
+  const [arrival, setArrival] = useState<Arrival | null>(null);
   if (locked && !started) setStarted(true);
   const [sun, setSun] = useState<Mesh | null>(null);
   const [composer, setComposer] = useState<Composer | null>(null);
   const [scale, setScale] = useState(1);
+  const { ultra } = useSettings();
   const [mounted, setMounted] = useState(false);
-  const { building, leaving, selected, pickBlock, leave } = useBuildMode(locked && !TOUCH);
+  const { building, dialog, selected, pickBlock, leave } = useBuildMode(locked && !TOUCH);
   const onMapChange = useCallback(() => setVersions(mapVersions()), []);
   const highlightRef = useRef<LineSegments>(null);
   const setSunRef = useCallback((m: Mesh | null) => setSun(m), []);
@@ -70,6 +74,11 @@ export default function World() {
     if (!locked || machine === null || activeProject !== null) return;
     setActiveProject(WORLD.machines[machine].projectIndex);
     releaseLock();
+  };
+
+  const arrive = (project: number | null) => {
+    setArrival({ project });
+    requestLock();
   };
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
@@ -87,7 +96,7 @@ export default function World() {
       <Canvas
         ref={canvasRef}
         shadows="percentage"
-        dpr={canvasDpr(scale)}
+        dpr={canvasDpr(scale, ultra)}
         gl={{ antialias: false, stencil: false, powerPreference: 'high-performance' }}
         camera={{ fov: 75, near: 0.1, far: 1000 }}
       >
@@ -99,15 +108,15 @@ export default function World() {
 
         <Suspense fallback={null}>
           <VoxelMap versions={versions} />
+          <Backdrop />
           <Decorations version={versions.decor} />
           <Lanterns version={versions.lanterns} />
           {!LOW_END && <Particles />}
-          <Cabinets />
           <Machines near={near} />
 
           <Player
             active={locked && activeProject === null}
-            respawns={respawns}
+            arrival={arrival}
             buildMode={building}
             selectedBlock={PALETTE[selected]}
             highlightRef={highlightRef}
@@ -143,7 +152,9 @@ export default function World() {
         />
       )}
 
-      {BUILD_ENABLED && leaving && (
+      {BUILD_ENABLED && dialog === 'problems' && <ProblemsDialog onBack={requestLock} />}
+
+      {BUILD_ENABLED && dialog === 'save' && (
         <SaveDialog
           onLeave={() => {
             leave();
@@ -154,15 +165,13 @@ export default function World() {
         />
       )}
 
-      {!locked && !leaving && activeProject === null && resumeHint && <ResumeHint onResume={requestLock} />}
+      {!locked && !dialog && activeProject === null && resumeHint && <ResumeHint onResume={requestLock} />}
 
-      {!locked && !leaving && activeProject === null && !resumeHint && (
+      {!locked && !dialog && activeProject === null && !resumeHint && (
         <PauseMenu
           onPlay={requestLock}
-          onSpawn={() => {
-            setRespawns((n) => n + 1);
-            requestLock();
-          }}
+          onSpawn={() => arrive(null)}
+          onTeleport={arrive}
           started={started}
         />
       )}

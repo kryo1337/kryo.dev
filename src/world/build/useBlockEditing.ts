@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 import type { Camera, Object3D, Vector3 } from 'three';
 import { blockAt, type BlockId, genericId } from '../map';
 import type { Box } from '../physics/types';
+import { pieceBounds } from '../physics/world';
 import { type RayTarget, raycastVoxel } from '../player/raycast';
 import { breakTarget, isTrapdoor, placeAtTarget, toggleTrapdoor } from './placement';
 
@@ -37,7 +38,7 @@ export function useBlockEditing({
     const t = target.current;
     if (!t || t.machine) return;
     let changed: boolean;
-    if (button === LEFT) changed = breakTarget(t);
+    if (button === LEFT) changed = breakTarget(t, playerBox());
     else if (isTrapdoor(t)) changed = !repeat && toggleTrapdoor(t);
     else changed = placeAtTarget(selectedBlock, t, lookDir.current, playerBox());
     if (changed) onMapChange();
@@ -89,7 +90,10 @@ export function useBlockEditing({
     if (!highlight) return;
     const t = target.current;
     highlight.visible = t !== null && !t.machine;
-    if (t) highlight.position.set(t.hit[0] + 0.5, t.hit[1] + 0.5, t.hit[2] + 0.5);
+    if (!t) return;
+    const { center, size } = pieceBounds(t.hit);
+    highlight.position.set(...center);
+    highlight.scale.set(...size);
   };
 
   return (camera: Camera, active: boolean) => {

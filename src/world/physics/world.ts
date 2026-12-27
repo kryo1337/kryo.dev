@@ -1,5 +1,6 @@
-import { BANNER_IDS, BlockId, blockAt, FLOW_IDS, hash2, isSolid, IVY_IDS, LADDER_IDS, PANE_IDS, PLATE_IDS, WALL_POST_IDS, WORLD, WORLD_EDGE } from '../map';
+import { BANNER_IDS, BlockId, blockAt, FLOW_IDS, hash2, isSolid, IVY_IDS, LADDER_IDS, mapVersions, type ModelId, PANE_IDS, PLATE_IDS, trackedCells, voxelCoords, voxelIndex, WALL_POST_IDS, WIDE_MODEL_IDS, WORLD, WORLD_EDGE } from '../map';
 import { fenceBoxes, FULL, paneBoxes, SHAPES } from '../render/mesher';
+import { isModel, modelAt, modelBoxes } from '../render/models';
 import { SIZE_Y, Y0 } from '../map/voxels';
 import type { BlockMaterial, Box, PhysicsWorld } from './types';
 
@@ -47,17 +48,102 @@ export function blockBoxes(id: BlockId, x: number, y: number, z: number, out: Bo
     out.push({ minX: x, minY: y, minZ: z, maxX: x + 1, maxY: y + 0.42 + hash2(x, z) * 0.3, maxZ: z + 1 });
     return;
   }
-  const shapes = PANES.has(id) ? paneBoxes(x, y, z) : id === 'fenceWood' ? fenceBoxes(x, y, z) : COLLISION[id];
-  for (const s of shapes ?? FULL) {
-    out.push({ minX: x + s[0], minY: y + s[1], minZ: z + s[2], maxX: x + s[3], maxY: y + s[4], maxZ: z + s[5] });
+  const shapes = isModel(id) ? modelBoxes(id, x, y, z) : PANES.has(id) ? paneBoxes(x, y, z) : id === 'fenceWood' ? fenceBoxes(x, y, z) : COLLISION[id];
+  for (const shape of shapes ?? FULL) out.push(placedAt(x, y, z, shape));
+}
+
+const placedAt = (x: number, y: number, z: number, [x0, y0, z0, x1, y1, z1]: Shape): Box => ({
+  minX: x + x0,
+  minY: y + y0,
+  minZ: z + z0,
+  maxX: x + x1,
+  maxY: y + y1,
+  maxZ: z + z1,
+});
+
+export type Cell = [number, number, number];
+
+interface WidePart {
+  anchor: number;
+  solid: boolean;
+  fillsCell: boolean;
+  boxes: Box[];
+}
+
+const WIDE = new Set<BlockId>(WIDE_MODEL_IDS);
+const LOOSE = /^(carpet|lampRing|palmCrown|agave)/;
+const NO_PARTS: readonly WidePart[] = [];
+
+export const isSolidPiece = (id: BlockId) => WIDE.has(id) && !LOOSE.test(id);
+
+const spanOf = (id: BlockId, [x, y, z]: Cell) => (WIDE.has(id) ? modelAt(id as ModelId, x, y, z) : []);
+
+export const wideCells = (id: BlockId, anchor: Cell) =>
+  spanOf(id, anchor).map(({ offset, boxes }) => {
+    const cell: Cell = [anchor[0] + offset[0], anchor[1] + offset[1], anchor[2] + offset[2]];
+    return { cell, boxes: boxes.map((box) => placedAt(...cell, box)) };
+  });
+
+export function pieceBounds(anchor: Cell): { center: Cell; size: Cell } {
+  const id = blockAt(...anchor);
+  const min: Cell = [0, 0, 0];
+  const max: Cell = [1, 1, 1];
+  for (const { offset } of id ? spanOf(id, anchor) : []) {
+    for (let a = 0; a < 3; a++) {
+      min[a] = Math.min(min[a], offset[a]);
+      max[a] = Math.max(max[a], offset[a] + 1);
+    }
   }
+  return { center: anchor.map((v, a) => v + (min[a] + max[a]) / 2) as Cell, size: max.map((v, a) => v - min[a]) as Cell };
+}
+
+const wide = { version: -1, ids: new Map<number, ModelId>(), parts: new Map<number, WidePart[]>() };
+
+function wideParts(): Map<number, WidePart[]> {
+  const { ids, parts } = wide;
+  const version = WORLD.generated ? mapVersions().edits : -1;
+  if (version === wide.version) return parts;
+  wide.version = version;
+  for (const [anchor, id] of ids) {
+    if (trackedCells(id).has(anchor)) continue;
+    ids.delete(anchor);
+    for (const { cell } of wideCells(id, voxelCoords(anchor))) {
+      const index = voxelIndex(...cell);
+      const rest = parts.get(index)?.filter((part) => part.anchor !== anchor);
+      if (rest?.length) parts.set(index, rest);
+      else parts.delete(index);
+    }
+  }
+  for (const id of WIDE_MODEL_IDS) {
+    const solid = isSolidPiece(id);
+    const fillsCell = id.startsWith('steep');
+    for (const anchor of trackedCells(id)) {
+      if (ids.has(anchor)) continue;
+      ids.set(anchor, id);
+      for (const { cell, boxes } of wideCells(id, voxelCoords(anchor))) {
+        const index = voxelIndex(...cell);
+        const part = { anchor, solid, fillsCell, boxes };
+        const there = parts.get(index);
+        if (there) there.push(part);
+        else parts.set(index, [part]);
+      }
+    }
+  }
+  return parts;
+}
+
+export function widePartsAt(x: number, y: number, z: number): readonly WidePart[] {
+  const index = voxelIndex(x, y, z);
+  return (index >= 0 && wideParts().get(index)) || NO_PARTS;
 }
 
 export const PHYSICS_WORLD: PhysicsWorld = {
   collectBoxes(minX, minY, minZ, maxX, maxY, maxZ, out) {
+    const spanning = wideParts();
     for (let x = Math.floor(minX); x <= Math.floor(maxX); x++) {
       for (let y = Math.floor(minY) - 1; y <= Math.floor(maxY); y++) {
         for (let z = Math.floor(minZ); z <= Math.floor(maxZ); z++) {
+          for (const part of spanning.get(voxelIndex(x, y, z)) ?? NO_PARTS) if (part.solid) out.push(...part.boxes);
           if (!isSolid(x, y, z)) continue;
           const id = blockAt(x, y, z);
           if (id) blockBoxes(id, x, y, z, out);

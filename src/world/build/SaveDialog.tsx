@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/ui/Button';
-import { checkpointWorld, EDITS, resetWorld } from '../map';
+import { changedCells, checkpointWorld, resetWorld } from '../map';
 import { MenuOverlay, MenuTitle } from '../ui/Menu';
-import { editExport, saveRows } from './saving';
+import { saveWorld } from './saving';
 
 export default function SaveDialog({
   onLeave,
@@ -15,7 +15,7 @@ export default function SaveDialog({
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const rows = editExport(EDITS);
+  const [changed] = useState(changedCells);
 
   useEffect(() => {
     if (!saving) return;
@@ -35,7 +35,7 @@ export default function SaveDialog({
     setError(null);
     const commit = checkpointWorld();
     try {
-      await saveRows(rows);
+      await saveWorld();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
@@ -54,7 +54,7 @@ export default function SaveDialog({
   return (
     <MenuOverlay>
       <div role="dialog" aria-modal="true" aria-label="Unsaved changes" className="my-auto flex flex-col items-center gap-9">
-        <MenuTitle note={`${rows.length} changed ${rows.length === 1 ? 'block' : 'blocks'}`}>Save changes?</MenuTitle>
+        <MenuTitle note={`${changed} changed ${changed === 1 ? 'block' : 'blocks'}`}>Save changes?</MenuTitle>
         <div className="flex w-[400px] max-w-full flex-col gap-2">
           <Button onClick={save} disabled={saving} autoFocus className="w-full">
             {saving ? 'Saving' : 'Save'}

@@ -2,9 +2,12 @@ import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { DirectionalLight } from 'three';
 import { CODES, LIQUID_KIND, OPAQUE } from '../map/blocks';
+import { duneHeight } from '../map/dunes';
 import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
 import { MapVersions, WORLD } from '../map/world-data';
 import { LOW_END } from '../quality';
+import { FADE, updateDetail } from '../render/sectors';
+import { SHADOWS } from './shadows';
 import { LIGHT_DISTANCE, lightBox, SHADOW_FAR, SHADOW_NEAR, SUN_COLOR, SUN_DIR, SUN_INTENSITY, WORLD_LIGHT_BOX } from './sky';
 
 const POSITION = SUN_DIR.clone().multiplyScalar(LIGHT_DISTANCE);
@@ -13,9 +16,11 @@ const NEAR_STEP = 16;
 const NEAR_SIZE = LOW_END ? 2048 : 4096;
 const FAR_SIZE = LOW_END ? 2048 : 4096;
 const HEIGHT_STEP = 16;
+const FAR_WAIT = 0.4;
+const DUNE_STEP = 8;
 
 const GROUND = Uint8Array.from(OPAQUE);
-for (const id of ['leaves', 'leavesOrange', 'leavesPine', 'leavesPink', 'log', 'logBirch'] as const) GROUND[CODES[id]] = 0;
+for (const id of ['leaves', 'leavesPine', 'leavesDry', 'log'] as const) GROUND[CODES[id]] = 0;
 for (let code = 0; code < GROUND.length; code++) if (LIQUID_KIND[code]) GROUND[code] = 1;
 
 function heightRange(cx: number, cz: number): [number, number] {
@@ -32,7 +37,15 @@ function heightRange(cx: number, cz: number): [number, number] {
       lo = Math.min(lo, y);
     }
   }
-  return [Y0 + Math.max(0, lo - 2), Y0 + Math.min(SIZE_Y, hi + 2)];
+  for (let x = cx - NEAR_HALF; x <= cx + NEAR_HALF; x += DUNE_STEP) {
+    for (let z = cz - NEAR_HALF; z <= cz + NEAR_HALF; z += DUNE_STEP) {
+      if (x >= X0 && x < X0 + SIZE_X && z >= Z0 && z < Z0 + SIZE_Z) continue;
+      const y = duneHeight(x, z) - Y0;
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
+    }
+  }
+  return [Y0 + Math.max(0, Math.floor(lo) - 2), Y0 + Math.min(SIZE_Y, Math.ceil(hi) + 2)];
 }
 
 function fitNear(light: DirectionalLight, cx: number, cz: number) {
@@ -53,21 +66,35 @@ function fitNear(light: DirectionalLight, cx: number, cz: number) {
 export default function SunLight({ versions }: { versions: MapVersions }) {
   const near = useRef<DirectionalLight>(null);
   const far = useRef<DirectionalLight>(null);
-  const cell = useRef({ x: NaN, z: NaN });
+  const cell = useRef({ x: NaN, z: NaN, farAt: 0 });
 
   useEffect(() => {
     cell.current.x = NaN;
-    far.current!.shadow.needsUpdate = true;
+    cell.current.farAt = 0;
+    SHADOWS.far = true;
   }, [versions]);
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, clock }) => {
     if (!WORLD.generated) return;
     const c = cell.current;
     const { x, z } = camera.position;
-    if (Math.abs(x - c.x) <= NEAR_STEP * 0.75 && Math.abs(z - c.z) <= NEAR_STEP * 0.75) return;
-    c.x = Math.round(x / NEAR_STEP) * NEAR_STEP;
-    c.z = Math.round(z / NEAR_STEP) * NEAR_STEP;
-    fitNear(near.current!, c.x, c.z);
+    if (updateDetail(camera.position)) {
+      SHADOWS.far = true;
+      if (!FADE) SHADOWS.near = true;
+    }
+    const still = Math.abs(x - c.x) <= NEAR_STEP * 0.75 && Math.abs(z - c.z) <= NEAR_STEP * 0.75;
+    if (!still) {
+      c.x = Math.round(x / NEAR_STEP) * NEAR_STEP;
+      c.z = Math.round(z / NEAR_STEP) * NEAR_STEP;
+    }
+    if (!still || SHADOWS.near) {
+      SHADOWS.near = false;
+      fitNear(near.current!, c.x, c.z);
+    } else if (SHADOWS.far && clock.elapsedTime - c.farAt > FAR_WAIT) {
+      SHADOWS.far = false;
+      c.farAt = clock.elapsedTime;
+      far.current!.shadow.needsUpdate = true;
+    }
   });
 
   return (

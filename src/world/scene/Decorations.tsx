@@ -19,7 +19,7 @@ import { useLayers } from '../render/textures';
 
 type DecorKind = keyof typeof PLANT_SURFACES;
 
-const SIZES: Record<DecorKind, number> = { tufts: 0.9, mushrooms: 0.55, rocks: 0.7, flowers: 0.7 };
+const SIZES: Record<DecorKind, number> = { tufts: 0.9, flowers: 0.7 };
 
 export function createPlantMaterial(map: DataArrayTexture) {
   const material = new MeshStandardMaterial({

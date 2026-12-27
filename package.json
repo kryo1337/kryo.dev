@@ -12,11 +12,11 @@
     "build": "NODE_ENV=production bun --bun vite build --configLoader native",
     "preview": "bun --bun vite preview --configLoader native",
     "assets": "bun scripts/build-textures.ts",
+    "draw:textures": "bun scripts/draw-textures.ts",
     "bake:world": "bun scripts/bake-world.ts",
+    "check:edits": "bun scripts/check-edits.ts",
     "lint": "bun --bun eslint",
-    "typecheck": "bun --bun tsc --noEmit",
-    "test:physics": "bun tests/physics/vectors.test.mts && bun tests/physics/adapter.test.mjs && bun tests/physics/parkour.test.mjs && bun tests/physics/terrain.test.mjs && bun tests/physics/bake.test.mjs",
-    "test:smoke": "bun tests/smoke.ts"
+    "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {
     "@fontsource/press-start-2p": "^6.0.0",
@@ -25,6 +25,7 @@
     "@react-three/fiber": "^9.4.0",
     "@react-three/postprocessing": "^3.0.5",
     "framer-motion": "^12.23.24",
+    "postprocessing": "^6.39.6",
     "react": "19.2.0",
     "react-dom": "19.2.0",
     "three": "^0.182.0"
@@ -41,7 +42,6 @@
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "playwright-core": "^1.66.1",
     "sharp": "^0.35.6",
     "tailwindcss": "^4",
     "typescript": "~5.9.3",

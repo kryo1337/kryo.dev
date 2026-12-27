@@ -132,7 +132,14 @@ body {
 }
 
 .hero-overlay {
-  background: rgba(17, 18, 20, 0.7);
+  background: rgb(92 66 50);
+  mix-blend-mode: multiply;
+}
+
+@media (width >= 64rem) {
+  .hero-overlay {
+    background: linear-gradient(90deg in oklab, rgb(78 56 44), rgb(92 66 48) calc(max(0px, 50% - 48rem) + 36rem), rgb(196 138 84) max(60%, 52rem), rgb(150 104 70));
+  }
 }
 
 .cursor-blink {
@@ -219,16 +226,31 @@ body {
     rgb(255 244 224 / calc(var(--glint) * 0.6)) 90%,
     transparent
   );
-  animation: glint 7.5s cubic-bezier(0.35, 0.1, 0.45, 1) 1.5s infinite backwards;
+  transform: translateX(420px) skewX(-20deg);
+  animation: glint 2.55s cubic-bezier(0.35, 0.1, 0.45, 1) backwards;
+  animation-delay: inherit;
 }
 
 @keyframes glint {
   from {
     transform: translateX(-420px) skewX(-20deg);
   }
-  34%,
-  to {
-    transform: translateX(420px) skewX(-20deg);
+}
+
+@property --wipe {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 395px;
+}
+
+.scene-in {
+  mask-image: linear-gradient(110deg, #000 calc(50% + var(--wipe) - 32px), transparent calc(50% + var(--wipe) + 32px));
+  animation: scene-in 2.55s cubic-bezier(0.35, 0.1, 0.45, 1);
+}
+
+@keyframes scene-in {
+  from {
+    --wipe: -395px;
   }
 }
 

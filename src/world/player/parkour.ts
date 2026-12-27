@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { blockAt, BlockId } from '../map';
 import { createPlayerState, HALF_WIDTH, HEIGHT as PLAYER_HEIGHT } from '../physics/mc189';
 import type { Box } from '../physics/types';
@@ -72,7 +73,7 @@ function touched(box: Box, id: BlockId): Mark | null {
   return null;
 }
 
-function floorAt(x: number, y: number, z: number): number | null {
+export function floorAt(x: number, y: number, z: number): number | null {
   const near: Box[] = [];
   const [minX, maxX, minZ, maxZ] = [x - HALF_WIDTH, x + HALF_WIDTH, z - HALF_WIDTH, z + HALF_WIDTH];
   PHYSICS_WORLD.collectBoxes(minX, y - ENTRY_DROP, minZ, maxX, y + ENTRY_RISE + PLAYER_HEIGHT, maxZ, near);
@@ -135,9 +136,9 @@ export function restartRun(run: Run): Pose | null {
   return run.entry;
 }
 
-export function flyAllowed(run: Run) {
-  return run.phase !== 'armed' && run.phase !== 'running';
-}
+export const isRacing = ({ phase }: Pick<Run, 'phase'>) => phase === 'armed' || phase === 'running';
+
+export const flyAllowed = (run: Run) => !isRacing(run);
 
 export function stepRun(run: Run, box: Box, yaw: number, pitch: number): Pose | null {
   if (box.minY < FALL_Y && run.phase !== 'finished') return restartRun(run);
@@ -193,6 +194,8 @@ export function subscribeRun(listener: () => void) {
 export function getRunView() {
   return view;
 }
+
+export const useRunView = () => useSyncExternalStore(subscribeRun, getRunView, () => null);
 
 export function formatTicks(ticks: number) {
   const cs = ticks * 5;

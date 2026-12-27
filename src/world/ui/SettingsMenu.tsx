@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Action, ACTION_LABELS, ACTIONS, DEFAULT_BINDS, getSettings, keyLabel, updateSettings, useSettings } from '../player/settings';
 import { TOUCH } from '../player/touch';
+import { LOW_END } from '../quality';
 import { Button } from '@/ui/Button';
 import Panel from '@/ui/Panel';
 import Slider from './Slider';
@@ -116,6 +117,14 @@ export default function SettingsMenu({ onBack }: { onBack: () => void }) {
           format={(value) => `${value}%`}
         />
       </Section>
+
+      {!LOW_END && (
+        <Section title="Graphics">
+          <Button aria-pressed={settings.ultra} onClick={() => updateSettings({ ultra: !settings.ultra })} className="w-full">
+            Ultra: {settings.ultra ? 'ON' : 'OFF'}
+          </Button>
+        </Section>
+      )}
 
       <Section title="Gameplay">
         <div className={TOUCH ? 'flex flex-col gap-2' : 'grid grid-cols-2 gap-2'}>

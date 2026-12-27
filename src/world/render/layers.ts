@@ -4,27 +4,12 @@ const plant = (name: string) => `/textures/${name}.png`;
 
 export const PLANT_TEXTURES = {
   tufts: ['grass1', 'grass2', 'grass4'].map(plant),
-  mushrooms: ['mushroom_red', 'mushroom_brown'].map(plant),
-  rocks: ['rock_moss'].map(plant),
-  flowers: [
-    'poppy',
-    'dandelion',
-    'blue_orchid',
-    'allium',
-    'cornflower',
-    'daisy',
-    'tulip_red',
-    'tulip_orange',
-    'tulip_pink',
-    'tulip_white',
-    'azure_bluet',
-    'lily',
-  ].map((name) => plant(`flower_${name}`)),
+  flowers: ['poppy', 'dandelion', 'daisy', 'tulip_red', 'tulip_white', 'lily'].map((name) => plant(`flower_${name}`)),
 };
 
 export const LAYERS = Array.from(
   new Set([
-    ...Object.values(BLOCK_DEFS).flatMap((def) => [def.top, def.side, def.bottom]),
+    ...Object.values(BLOCK_DEFS).flatMap((def) => [def.top, def.side, def.bottom, ...(def.bond ? [def.bond] : [])]),
     ...Object.values(PLANT_TEXTURES).flat(),
   ])
 );
