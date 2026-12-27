@@ -1116,7 +1116,7 @@ const yawOf = (d) => DIRS[d][2];
 
 {
   const { Vector3 } = await import('three');
-  const { placeAtTarget } = await import(W + '/build/placement.ts');
+  const { breakTarget, placeAtTarget } = await import(W + '/build/placement.ts');
   const { tappedTable } = await import(W + '/machines/tap.ts');
   const boxesIn = (x, y, z) => { const out = []; PHYSICS_WORLD.collectBoxes(x + 0.1, y + 0.1, z + 0.1, x + 0.9, y + 0.9, z + 0.9, out); return out.filter((b) => b.minX < x + 1 && b.maxX > x && b.minY < y + 1 && b.maxY > y && b.minZ < z + 1 && b.maxZ > z).length; };
   resetWorld();
@@ -1135,6 +1135,12 @@ const yawOf = (d) => DIRS[d][2];
   const onSand = { hit: [0, 46, 0], cell: [0, 46, 0], prev: [0, 47, 0], normalY: 1, yFrac: 0.3, machine: false };
   const nobody = { minX: 90, minY: 90, minZ: 90, maxX: 91, maxY: 92, maxZ: 91 };
   check('a block placed on a layer of sand takes its cell', placeAtTarget('sandstone', onSand, new Vector3(0, -1, 0.1), nobody) && blockAt(0, 46, 0) === 'sandstone' && blockAt(0, 47, 0) === undefined);
+  const kept = map.GENERATED.world;
+  map.GENERATED.world = { voxels: { codes: WORLD.voxels.codes.slice() } };
+  map.setVoxel(map.GENERATED.world.voxels, 0, 46, 0, 'sandLayer3');
+  const covered = breakTarget(onSand, nobody) && blockAt(0, 46, 0) === 'sandLayer3';
+  check('breaking it brings the layer back, and breaking the layer removes it', covered && breakTarget(onSand, nobody) && blockAt(0, 46, 0) === undefined);
+  map.GENERATED.world = kept;
 
   const { raycastVoxel } = await import(W + '/player/raycast.ts');
   const { pieceBounds } = await import(W + '/physics/world.ts');

@@ -9,6 +9,7 @@ const DEV = process.env.NODE_ENV === 'development';
 export interface GeneratedWorld {
   voxels: Voxels;
   machineCells: ReadonlySet<number>;
+  builders: Uint8Array;
   parts: readonly Part[];
   text: string;
   problems: readonly string[];

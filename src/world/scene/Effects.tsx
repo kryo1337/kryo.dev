@@ -9,6 +9,7 @@ import {
 } from '@react-three/postprocessing';
 import { Mesh, Vector2, WebGLRenderer } from 'three';
 import { LOW_END } from '../quality';
+import { LightShafts } from './LightShafts';
 
 const ADD = 0;
 const ACES_FILMIC = 6;
@@ -37,6 +38,7 @@ const Effects = memo(function Effects({ sun, onComposer }: { sun: Mesh; onCompos
   if (LOW_END) {
     return (
       <EffectComposer ref={onComposer} enabled={false} multisampling={0}>
+        <LightShafts />
         <Bloom mipmapBlur luminanceThreshold={2} luminanceSmoothing={0.5} intensity={0.4} radius={0.62} />
         <ToneMapping mode={ACES_FILMIC} />
         <Vignette offset={0.3} darkness={0.45} />
@@ -45,6 +47,7 @@ const Effects = memo(function Effects({ sun, onComposer }: { sun: Mesh; onCompos
   }
   return (
     <EffectComposer ref={onComposer} enabled={false} autoClear={false} multisampling={4}>
+      <LightShafts />
       <GodRays
         sun={sun}
         blendFunction={ADD}

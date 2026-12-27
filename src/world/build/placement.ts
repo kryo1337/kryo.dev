@@ -1,5 +1,5 @@
 import type { Vector3 } from 'three';
-import { AXIS_MODELS, blockAt, type BlockId, FACING_MODELS, type Facing, isFlowing, isMachineCell, isSlab, isStair, placeBlock, removeBlock, voxelIndex } from '../map';
+import { AXIS_MODELS, blockAt, type BlockId, FACING_MODELS, type Facing, GENERATED, isFlowing, isMachineCell, isSlab, isStair, placeBlock, removeBlock, voxelAt, voxelIndex } from '../map';
 import type { Box } from '../physics/types';
 import { blockBoxes, type Cell, isSolidPiece, wideCells, widePartsAt } from '../physics/world';
 import type { RayTarget } from '../player/raycast';
@@ -54,7 +54,11 @@ function fits(id: BlockId, anchor: Cell, buried: boolean, player: Box): boolean 
   return !boxes.some((box) => touches(box, player));
 }
 
-export const breakTarget = ({ hit }: Hit): boolean => removeBlock(...hit);
+export function breakTarget({ hit }: Hit, player: Box): boolean {
+  const sand = GENERATED.world ? voxelAt(GENERATED.world.voxels, ...hit) : undefined;
+  const buried = sand !== undefined && isSandLayer(sand) && blockAt(...hit) !== sand && fits(sand, hit, true, player);
+  return removeBlock(...hit) && (!buried || placeBlock(...hit, sand));
+}
 
 export function toggleTrapdoor({ hit }: Hit): boolean {
   const id = blockAt(...hit);

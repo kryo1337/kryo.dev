@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 process.env.NODE_ENV = 'development';
 const W = new URL('../../src/world', import.meta.url).pathname;
 const { CODES, GENERATED, WORLD, blockAt, changedCells, placeBlock, removeBlock, setVoxel, voxelAt, voxelIndex } = await import(W + '/map/index.ts');
-const { applyEdits, checkEdits, diffEdits, formatEdits, parseEdits } = await import(W + '/worldgen/edits.ts');
+const { applyEdits, checkEdits, diffEdits, formatEdits, mergeEdits, parseEdits } = await import(W + '/worldgen/edits.ts');
 const { generateWorld } = await import(W + '/worldgen/generate.ts');
 const { buildParts } = await import(W + '/worldgen/parts.ts');
 const { editsText } = await import(W + '/build/saving.ts');
@@ -185,6 +185,43 @@ const TEXT = formatEdits(SAVED);
   applyEdits(voxels, saved, PLAN.parts);
   const kept = formatEdits(diffEdits(base, voxels, covering, { saved }));
   check('a saved edit stays with its part when another box covers it', kept === TEXT);
+}
+
+{
+  const wing = ({ shift = 0, table = true } = {}) => ({
+    ground: PLAN.ground,
+    parts: [
+      { name: 'keep', origin: [shift, 1, 0], min: [-6, 0, -6], max: [6, 8, 6], build(at) { at.fill([-6, 0, -6], [6, 8, -6], 'brick'); if (table) at.set(-1, 0, 3, 'stoneTableN'); } },
+      { name: 'yard', origin: [0, 1, 0], min: [-12, 0, -12], max: [12, 10, 12], build(at) { at.set(10, 0, 10, 'barrel'); } },
+    ],
+  });
+  const plan = wing();
+  const built = buildParts(plan);
+  const save = (cells, saved) => {
+    const voxels = { codes: built.voxels.codes.slice() };
+    for (const [x, y, z, id] of cells) setVoxel(voxels, x, y, z, id);
+    return diffEdits(built.voxels, voxels, plan.parts, { saved, builders: built.builders });
+  };
+  const shelf = save([[2, 5, -5, 'planks'], [2, 5, -4, 'planks'], [2, 6, -4, 'lantern'], [6, 1, -6, undefined], [-10, 1, 8, 'barrel'], [10, 2, 10, 'lantern']]);
+  const expected = ['keep 2 4 -5 air > planks', 'keep 2 4 -4 air > planks', 'keep 2 5 -4 air > lantern', 'keep 6 0 -6 brick > air', 'yard -10 0 8 air > barrel', 'yard 10 1 10 air > lantern'];
+  check('an edit goes to the part that built what it hangs on, not to the last box around it', isDeepStrictEqual(lines(shelf), expected), show(lines(shelf)));
+  const moved = wing({ shift: 1 });
+  const after = buildParts(moved).voxels;
+  applyEdits(after, shelf, moved.parts);
+  check('so it moves with that part', voxelAt(after, 3, 5, -5) === 'planks' && voxelAt(after, 3, 6, -4) === 'lantern' && voxelAt(after, -10, 1, 8) === 'barrel' && fits(formatEdits(shelf), moved).length === 0, show(fits(formatEdits(shelf), moved)));
+
+  const onTable = save([[0, 2, 3, 'lantern']]);
+  const bare = fits(formatEdits(onTable), wing({ table: false }));
+  check('a wide piece holds a block over any of its cells, and the block is reported when the piece goes', lines(onTable).join() === 'keep 0 1 3 air > lantern' && fits(formatEdits(onTable), plan).length === 0 && bare.length === 1 && /hang/.test(bare[0]), `${show(lines(onTable))}; ${show(bare)}`);
+}
+
+{
+  const text = (...cells) => formatEdits(edited(cells));
+  const [a, b, c, d] = [[8, 4, 6, 'lantern'], [30, 1, 30, 'barrel'], [12, 2, 12, 'planks'], [40, 1, 40, 'cobble']];
+  check('a save on an unchanged file writes the text of the page', mergeEdits(text(a, b), text(a, b), text(b, c)) === text(b, c));
+  check('a save keeps what was added and removed in the file meanwhile', mergeEdits(text(b, d), text(a, b), text(a, b, c)) === text(b, c, d));
+  const clash = (() => { try { return mergeEdits(text(a, [30, 1, 30, 'cobble']), text(a, b), text(a, c, [30, 1, 30, 'urn'])); } catch (e) { return e.message; } })();
+  check('a cell changed on both sides is named and nothing is written', /same cells: world 30 1 30\./.test(clash), clash);
 }
 
 {
