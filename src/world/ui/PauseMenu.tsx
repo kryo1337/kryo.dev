@@ -28,7 +28,7 @@ export default function PauseMenu({
         <SettingsMenu onBack={() => setView('main')} />
       ) : (
         <div className="my-auto flex flex-col items-center gap-9 max-md:w-full max-md:gap-6 [@media(max-height:500px)]:grid [@media(max-height:500px)]:w-full [@media(max-height:500px)]:max-w-[800px] [@media(max-height:500px)]:grid-cols-2 [@media(max-height:500px)]:[&>:first-child]:self-end [@media(max-height:500px)]:content-center [@media(max-height:500px)]:justify-items-center [@media(max-height:500px)]:gap-x-6 [@media(max-height:500px)]:gap-y-5">
-          <MenuTitle note={started ? 'Game paused' : 'Walk up to a machine to see a project'}>kryo&apos;s world</MenuTitle>
+          <MenuTitle note={started ? 'Game paused' : 'Walk up to a table to see a project'}>kryo&apos;s world</MenuTitle>
 
           <div className="flex w-[400px] max-w-full flex-col gap-2">
             <Button onClick={onPlay} className={BUTTON}>

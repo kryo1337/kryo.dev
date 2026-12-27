@@ -888,7 +888,14 @@ const yawOf = (d) => DIRS[d][2];
   const { SURFACES, LAVA_GROUP } = await import(W + '/render/surfaces.ts');
   const grid = await import(W + '/render/grid.ts');
   const { WATER_GROUP, WATER_TOP } = mesher;
-  const { POSITION_UNITS, UV_UNITS, SHADE_UNITS, LIGHT_UNITS } = packing;
+  const { POSITION_UNITS, UV_UNITS, SHADE_UNITS, LIGHT_UNITS, SKY_UNITS, TONE_STEPS } = packing;
+  const faceOf = ([a, b, c]) => {
+    const u = b.position.map((n, i) => n - a.position[i]), v = c.position.map((n, i) => n - a.position[i]);
+    const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    return cross.map((n) => n / Math.hypot(...cross));
+  };
+  const toned = (n) => n === 0 || (n >= SHADE_UNITS && n <= SHADE_UNITS + 1 + TONE_STEPS);
+  const lit = (n) => n >= 0 && n % SKY_UNITS <= LIGHT_UNITS && Math.floor(n / SKY_UNITS) <= LIGHT_UNITS;
   const whole = (n) => Math.abs(n - Math.round(n)) < 1e-9;
   const fits = (n, units, limit) => whole(n * units) && Math.abs(n * units) <= limit;
   const inexact = new Set();
@@ -913,7 +920,8 @@ const yawOf = (d) => DIRS[d][2];
     if (!m) continue;
     for (let q = 0; q < m.flips.length; q++) {
       const corners = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
-      const { normal } = corners[0];
+      const slope = q < m.groups[LAVA_GROUP] && corners.some(({ normal }) => normal.filter((n) => n === 0).length !== 2);
+      const normal = slope ? faceOf(corners) : corners[0].normal;
       const axis = normal.findIndex((n) => Math.abs(n) === 1);
       const flat = axis >= 0 && normal.every((n, a) => a === axis || n === 0);
       if (!flat && q < m.groups[WATER_GROUP]) {
@@ -924,6 +932,7 @@ const yawOf = (d) => DIRS[d][2];
       const cell = centre.map(Math.floor);
       const id = blockAt(...cell);
       if (id === 'hedge') continue;
+      if (slope && !(id.startsWith('sand') && corners.every((corner) => Math.abs(Math.hypot(...corner.normal) - 1) < 0.02))) bad.normal.add(id);
       const wet = liquid(id);
       const shapes = wet ? [[0, 0, 0, 1, WATER_TOP, 1], [0, WATER_TOP, 0, 1, 1, 1]] : mesher.drawBoxes(id, ...cell);
       for (const { position, uv, color, light } of corners) {
@@ -937,12 +946,23 @@ const yawOf = (d) => DIRS[d][2];
           const want = axis === 0 ? [normal[0] > 0 ? 1 - p[2] : p[2], p[1]] : axis === 1 ? [p[0], normal[1] > 0 ? 1 - p[2] : p[2]] : [normal[2] > 0 ? p[0] : 1 - p[0], p[1]];
           if (!want.every((n, i) => (wet ? Math.abs(mod(n - uv[i] + 0.5) - 0.5) <= 0.5 / UV_UNITS + 1e-9 : same(n, uv[i])))) bad.uv.add(id);
         }
-        if (!wet && !(AO.has(Math.fround(color[0] / SHADE_UNITS)) && [0, SHADE_UNITS].includes(color[1]) && light >= 0 && light <= LIGHT_UNITS)) bad.shade.add(id);
+        if (!wet && !(AO.has(Math.fround(color[0] / SHADE_UNITS)) && toned(color[1]) && lit(light))) bad.shade.add(id);
       }
     }
   }
   const failures = Object.entries(bad).filter(([, ids]) => ids.size).map(([kind, ids]) => `${kind}: ${[...ids].slice(0, 5).join(' ')}`);
   check('packed vertices: the meshed world decodes to exact box corners, uvs, axis normals and the four AO values', failures.length === 0 && vertices > 2e6 && SURFACES.length <= 128, `${vertices} vertices, ${sloped} on liquid slopes, ${SURFACES.length} surfaces ${failures.join('; ')}`);
+
+  const { modelAt, modelBoxes } = await import(W + '/render/models.ts');
+  const inCell = (box) => box.every((n) => n >= 0 && n <= 1 && whole(n * 16)) && [0, 1, 2].every((a) => box[a] < box[a + 3]);
+  const loose = map.MODEL_IDS.filter((id) => {
+    for (let x = 0; x < 6; x++) for (let y = 0; y < 6; y++) {
+      const cells = modelAt(id, x, y, x);
+      if (!cells.length || !cells.every(({ quads, boxes }) => quads.length && quads.every(({ box, shade }) => inCell(box) && shade > 0 && shade <= 1) && boxes.every(inCell)) || !modelBoxes(id, x, y, x).every(inCell)) return true;
+    }
+    return false;
+  });
+  check(`small-cube models: all ${map.MODEL_IDS.length} are made of eighths of a block and stay inside their cells`, loose.length === 0, loose.join(' '));
 
   const tops = [], corners = new Set();
   let area = 0, backwards = 0;
@@ -972,6 +992,35 @@ const yawOf = (d) => DIRS[d][2];
     });
   }
   check('merged water tops: they cover the still water once, face up, and no corner lies inside an edge of another triangle (no T-junctions)', backwards === 0 && junctions === 0 && area >= cells * 0.99 && tops.length < cells / 2, `${cells} open water cells, area ${area}, ${tops.length} triangles, ${junctions} T-junctions, ${backwards} backwards`);
+}
+
+{
+  const { Vector3 } = await import('three');
+  const { placeAtTarget } = await import(W + '/build/placement.ts');
+  const { tappedTable } = await import(W + '/machines/tap.ts');
+  const boxesIn = (x, y, z) => { const out = []; PHYSICS_WORLD.collectBoxes(x + 0.1, y + 0.1, z + 0.1, x + 0.9, y + 0.9, z + 0.9, out); return out.filter((b) => b.minX < x + 1 && b.maxX > x && b.minY < y + 1 && b.maxY > y && b.minZ < z + 1 && b.maxZ > z).length; };
+  resetWorld();
+  placeBlock(0, 60, 0, 'sunRingS');
+  placeBlock(0, 40, 0, 'stoneTableN');
+  const solid = boxesIn(8, 60, 0) > 0 && boxesIn(1, 40, 0) > 0 && boxesIn(0, 60, 0) === 0;
+  removeBlock(0, 60, 0);
+  check('wide pieces are solid in every cell they cover, and stop being solid when they are broken', solid && boxesIn(8, 60, 0) === 0);
+
+  map.layerPositions('lantern', 1);
+  placeBlock(0, 50, 0, 'lantern');
+  check('a new lantern is in the list of lamps for every caller', map.layerPositions('lantern', 1).some(([x, y, z]) => x === 0 && y === 50 && z === 0));
+
+  placeBlock(0, 45, 0, 'stone');
+  placeBlock(0, 46, 0, 'sandLayer3');
+  const onSand = { hit: [0, 46, 0], prev: [0, 47, 0], normalY: 1, yFrac: 0.3, machine: false };
+  const nobody = { minX: 90, minY: 90, minZ: 90, maxX: 91, maxY: 92, maxZ: 91 };
+  check('a block placed on a layer of sand takes its cell', placeAtTarget('sandstone', onSand, new Vector3(0, -1, 0.1), nobody) && blockAt(0, 46, 0) === 'sandstone' && blockAt(0, 47, 0) === undefined);
+
+  const table = WORLD.machines[0];
+  const eye = new Vector3(table.x + 0.5, table.y + 1.62, table.z + 5);
+  const towards = (up, across = 0) => new Vector3(table.x + 0.5 + across, table.y + up, table.z + 0.5).sub(eye).normalize();
+  check('a tap on the hologram finds its table, a tap beside it does not', tappedTable(eye, towards(2.5), 8) === 0 && tappedTable(eye, towards(2.5, 2.5), 8) === null && tappedTable(eye, towards(2.5), 2) === null);
+  resetWorld();
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -72,9 +72,6 @@ vec3 waterSurfaceNormal(vec3 wp, vec3 n, float dist) {
 }
 `;
 
-export const SEA_EDGE = 200;
-const SEA_FADE = 150;
-
 export function createWaterMaterial(map: DataArrayTexture): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     map,
@@ -128,8 +125,7 @@ vec3 waterR = reflect(-waterV, waterN);
 waterR.y = abs(waterR.y);
 outgoingLight += diffuseColor.rgb * 0.2;
 outgoingLight += skyColor(normalize(waterR)) * waterF * 0.85;
-float waterEdge = smoothstep(${SEA_FADE.toFixed(1)}, ${(SEA_EDGE - 2).toFixed(1)}, max(abs(vWaterPos.x), abs(vWaterPos.z)));
-diffuseColor.a = mix(mix(0.62, 0.97, waterF), 1.0, max(waterEdge, waterFall * 0.6));
+diffuseColor.a = mix(mix(0.62, 0.97, waterF), 1.0, waterFall * 0.6);
 #include <opaque_fragment>`
       );
     withLayer(shader, '/textures/water.png');

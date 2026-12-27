@@ -1,10 +1,12 @@
 import type { Vector3 } from 'three';
-import { blockAt, type BlockId, type Facing, isFlowing, isSlab, isStair, placeBlock, removeBlock } from '../map';
+import { AXIS_MODELS, blockAt, type BlockId, FACING_MODELS, type Facing, isFlowing, isSlab, isStair, placeBlock, removeBlock } from '../map';
 import type { Box } from '../physics/types';
 import { blockBoxes } from '../physics/world';
 import type { RayTarget } from '../player/raycast';
 
 type Hit = NonNullable<RayTarget>;
+
+const isSandLayer = (id: BlockId | undefined) => id?.startsWith('sandLayer') ?? false;
 
 const OPPOSITE: Record<Facing, Facing> = { N: 'S', S: 'N', E: 'W', W: 'E' };
 
@@ -26,6 +28,8 @@ function orientBlock(id: BlockId, target: Hit, look: Vector3): BlockId | null {
   if (isSlab(id)) return topHalf ? `${id}Top` : id;
   if (isStair(id)) return `${id}${facing}${topHalf ? 'I' : ''}`;
   if (id === 'ladder' || id === 'ivy' || id === 'banner') return face && `${id}${face}`;
+  if ((AXIS_MODELS as readonly string[]).includes(id)) return `${id}${facing === 'E' || facing === 'W' ? (id === 'carpet' ? 'X' : 'Z') : id === 'carpet' ? 'Z' : 'X'}` as BlockId;
+  if ((FACING_MODELS as readonly string[]).includes(id)) return `${id}${face ?? OPPOSITE[facing]}` as BlockId;
   if (id === 'trapdoor') return `trapdoor${face ?? OPPOSITE[facing]}${topHalf ? 'T' : ''}`;
   return id;
 }
@@ -53,8 +57,11 @@ export function toggleTrapdoor({ hit }: Hit): boolean {
 export const isTrapdoor = ({ hit }: Hit) => blockAt(...hit)?.startsWith('trapdoor') ?? false;
 
 export function placeAtTarget(selected: BlockId, target: Hit, look: Vector3, player: Box): boolean {
-  const { prev } = target;
-  if (blockAt(...prev) !== undefined && !isFlowing(...prev)) return false;
   const id = orientBlock(selected, target, look);
-  return id !== null && !overlaps(id, prev, player) && placeBlock(...prev, id);
+  const { hit, prev } = target;
+  const buried = target.normalY === 1 && isSandLayer(blockAt(...hit)) && !isSandLayer(selected);
+  const cell = buried ? hit : prev;
+  if (id === null || overlaps(id, cell, player)) return false;
+  if (buried) return removeBlock(...cell) && placeBlock(...cell, id);
+  return (blockAt(...cell) === undefined || isFlowing(...cell)) && placeBlock(...cell, id);
 }

@@ -1,4 +1,4 @@
-import { BLOCK_IDS, BlockId, CODES, LIQUID_KIND, LIQUID_LEVEL, OPAQUE, SOLID } from './blocks';
+import { BLOCK_IDS, BlockId, CODES, LIQUID_LEVEL, type ModelId, OPAQUE, SOLID, WIDE_MODEL_IDS } from './blocks';
 import { FLUID_CAP, settleFluids } from './fluids';
 import { DecorSpot, decorSupportY, PlantKind, WorldContent } from './layout';
 import type { Part } from '../worldgen/parts';
@@ -32,8 +32,8 @@ const globalStore = globalThis as unknown as {
 
 export const WORLD = DEV ? (globalStore.__kryoVoxelWorld ??= createWorld()) : createWorld();
 
-export const SPAWN: [number, number, number] = [0.5, 1, -4.6];
-export const SPAWN_YAW = Math.PI;
+export const SPAWN: [number, number, number] = [-30.5, 4.6, 0.5];
+export const SPAWN_YAW = Math.PI / 2;
 
 export function isSolid(x: number, y: number, z: number): boolean {
   return SOLID[voxelCode(WORLD.voxels, x, y, z)] === 1;
@@ -91,12 +91,13 @@ const NEIGHBOUR_OFFSETS: [number, number, number][] = [
   [0, 0, -1],
 ];
 
-export type TrackedId = 'glowstone' | 'lamp' | 'lantern';
+export const TRACKED = ['glowstone', 'lamp', 'lantern', 'lampGlow', 'lampRing', 'lampGlobe', 'brazier'] as const satisfies readonly BlockId[];
 
-const TRACKED: TrackedId[] = ['glowstone', 'lamp', 'lantern'];
-const tracked = new Map<number, Set<number>>(TRACKED.map((id) => [CODES[id], new Set()]));
+export type TrackedId = (typeof TRACKED)[number];
 
-export const trackedCells = (id: TrackedId): ReadonlySet<number> => tracked.get(CODES[id])!;
+const tracked = new Map<number, Set<number>>([...new Set<BlockId>([...TRACKED, ...WIDE_MODEL_IDS])].map((id) => [CODES[id], new Set()]));
+
+export const trackedCells = (id: TrackedId | ModelId): ReadonlySet<number> => tracked.get(CODES[id])!;
 
 export function* indexWorld(): Generator<undefined, void> {
   const codes = WORLD.voxels.codes;
@@ -138,6 +139,7 @@ function applyCell(x: number, y: number, z: number, id: BlockId | undefined) {
   setVoxel(WORLD.voxels, x, y, z, id);
   if (id !== undefined) tracked.get(CODES[id])?.add(i);
   changes.push(i);
+  positionCache.clear();
   editVersion++;
   if (prev === 'lantern' || id === 'lantern' || NEIGHBOUR_OFFSETS.some(([dx, dy, dz]) => blockAt(x + dx, y + dy, z + dz) === 'lantern')) {
     lanternVersion++;
@@ -173,23 +175,6 @@ export function layerPositions(id: TrackedId, version: number): [number, number,
   }
   positionCache.set(id, { version, positions });
   return positions;
-}
-
-export function blocksNear(id: BlockId, half: number): [number, number, number][] {
-  const codes = WORLD.voxels.codes;
-  const code = CODES[id];
-  const kind = LIQUID_KIND[code];
-  const out: [number, number, number][] = [];
-  for (let x = -half; x <= half; x++) {
-    for (let z = -half; z <= half; z++) {
-      const base = voxelIndex(x, Y0, z);
-      for (let y = 0; y < SIZE_Y; y++) {
-        const c = codes[base + y];
-        if (c === code || (kind && LIQUID_KIND[c] === kind)) out.push([x, y + Y0, z]);
-      }
-    }
-  }
-  return out;
 }
 
 export function isFlowing(x: number, y: number, z: number): boolean {

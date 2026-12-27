@@ -24,7 +24,7 @@ export const PLANT_TEXTURES = {
 
 export const LAYERS = Array.from(
   new Set([
-    ...Object.values(BLOCK_DEFS).flatMap((def) => [def.top, def.side, def.bottom]),
+    ...Object.values(BLOCK_DEFS).flatMap((def) => [def.top, def.side, def.bottom, ...(def.bond ? [def.bond] : [])]),
     ...Object.values(PLANT_TEXTURES).flat(),
   ])
 );

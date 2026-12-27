@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { type Camera, MathUtils, type Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { useBlockEditing } from '../build/useBlockEditing';
+import { tappedTable } from '../machines/tap';
 import { type BlockId, SPAWN, WORLD } from '../map';
 import { createPlayerState, eyePosition, fovMultiplier, TICK_SECONDS, viewBob } from '../physics/mc189';
 import { PHYSICS_WORLD } from '../physics/world';
@@ -117,7 +118,9 @@ export default function Player({
       camera.updateMatrixWorld();
       tapDir.current.set(tap.x, tap.y, 0.5).unproject(camera).sub(camera.position).normalize();
       const target = raycastVoxel(camera.position, tapDir.current, TAP_REACH);
-      const machine = target?.machine ? nearestMachine(target.hit[0] + 0.5, target.hit[1], target.hit[2] + 0.5, INTERACT_RANGE) : null;
+      const machine =
+        tappedTable(camera.position, tapDir.current, TAP_REACH) ??
+        (target?.machine ? nearestMachine(target.hit[0] + 0.5, target.hit[1], target.hit[2] + 0.5, INTERACT_RANGE) : null);
       if (machine !== null) onInspect(machine);
     }
 

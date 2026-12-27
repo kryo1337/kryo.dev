@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { RootState, useFrame, useThree } from '@react-three/fiber';
-import { Camera, DirectionalLight, Material, Mesh, Object3D, Scene, Texture, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Camera, DirectionalLight, Material, Mesh, Object3D, Scene, ShaderMaterial, Texture, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { Composer, drawFrame } from './Effects';
 import { createStandIns, StandIns } from './standIns';
 import { advanceFrontier, DRAWN } from '../map/chunks';
@@ -109,7 +109,8 @@ function compilePasses(gl: WebGLRenderer, composer: Composer, scene: Scene) {
 function materialTextures(materials: Iterable<Material>): Texture[] {
   const out = new Set<Texture>();
   for (const material of materials) {
-    for (const value of Object.values(material)) {
+    const uniforms = Object.values((material as ShaderMaterial).uniforms ?? {}).map((uniform) => uniform.value);
+    for (const value of [...Object.values(material), ...uniforms]) {
       if (value instanceof Texture) out.add(value);
     }
   }

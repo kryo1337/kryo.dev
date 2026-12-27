@@ -1,6 +1,6 @@
 import { CODES, LIQUID_KIND, OPAQUE } from '../map/blocks';
 import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
-import { trackedCells, WORLD } from '../map/world-data';
+import { TRACKED, trackedCells, WORLD } from '../map/world-data';
 import { CHUNK, CHUNKS } from '../map/chunks';
 
 export const DIRS = [
@@ -16,28 +16,28 @@ const ROW = SIZE_Y * SIZE_Z;
 const RADIUS = 14;
 
 const SOURCE = new Uint8Array(OPAQUE.length);
-for (const id of ['glowstone', 'lamp', 'lantern'] as const) SOURCE[CODES[id]] = 1;
+for (const id of TRACKED) SOURCE[CODES[id]] = 1;
 const LAVA = LIQUID_KIND.map((kind) => (kind === LIQUID_KIND[CODES.lava] ? 1 : 0));
 for (let code = 0; code < LAVA.length; code++) if (LAVA[code]) SOURCE[code] = 1;
 
 export const LIGHT = new Uint8Array(SIZE_X * SIZE_Y * SIZE_Z);
 
-function flood(buckets: number[][], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+function spread(grid: Uint8Array, buckets: number[][], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
   const codes = WORLD.voxels.codes;
-  for (let level = 15; level > 1; level--) {
+  for (let level = buckets.length - 1; level > 1; level--) {
     const list = buckets[level];
     const next = buckets[level - 1];
     const lit = level - 1;
     for (let k = 0; k < list.length; k++) {
       const i = list[k];
-      if (LIGHT[i] !== level) continue;
+      if (grid[i] !== level) continue;
       const y = i % SIZE_Y;
       const column = (i - y) / SIZE_Y;
       const z = column % SIZE_Z;
       const x = (column - z) / SIZE_Z;
       const visit = (n: number) => {
-        if (LIGHT[n] < lit && !OPAQUE[codes[n]]) {
-          LIGHT[n] = lit;
+        if (grid[n] < lit && !OPAQUE[codes[n]]) {
+          grid[n] = lit;
           next.push(n);
         }
       };
@@ -51,12 +51,67 @@ function flood(buckets: number[][], x0: number, x1: number, y0: number, y1: numb
   }
 }
 
+export const SKY_REACH = 30;
+export const SKY = new Uint8Array(SIZE_X * SIZE_Y * SIZE_Z);
+
+const roofs = new Uint8Array(SIZE_X * SIZE_Z);
+
+function openSky(x0: number, x1: number, z0: number, z1: number) {
+  const codes = WORLD.voxels.codes;
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) {
+      const column = x * SIZE_Z + z;
+      const base = column * SIZE_Y;
+      let y = SIZE_Y;
+      while (y > 0 && !OPAQUE[codes[base + y - 1]]) y--;
+      roofs[column] = y;
+      SKY.fill(0, base, base + y);
+      SKY.fill(SKY_REACH, base + y, base + SIZE_Y);
+    }
+  }
+}
+
+export function spreadSky(x0 = 0, x1 = SIZE_X - 1, z0 = 0, z1 = SIZE_Z - 1) {
+  const codes = WORLD.voxels.codes;
+  openSky(x0, x1, z0, z1);
+  const buckets: number[][] = Array.from({ length: SKY_REACH + 1 }, () => []);
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) {
+      const column = x * SIZE_Z + z;
+      const base = column * SIZE_Y;
+      const reach = (inside: boolean, neighbour: number) => {
+        if (!inside) return;
+        for (let y = roofs[column]; y < roofs[neighbour]; y++) {
+          if (OPAQUE[codes[neighbour * SIZE_Y + y]]) continue;
+          buckets[SKY_REACH].push(base + y);
+        }
+      };
+      reach(x < x1, column + SIZE_Z);
+      reach(x > x0, column - SIZE_Z);
+      reach(z < z1, column + 1);
+      reach(z > z0, column - 1);
+      const edge = (outside: boolean, neighbour: number) => {
+        if (!outside) return;
+        for (let y = 0; y < SIZE_Y; y++) {
+          const i = neighbour * SIZE_Y + y;
+          if (SKY[i] > 1) buckets[SKY[i]].push(i);
+        }
+      };
+      edge(x === x0 && x0 > 0, column - SIZE_Z);
+      edge(x === x1 && x1 < SIZE_X - 1, column + SIZE_Z);
+      edge(z === z0 && z0 > 0, column - 1);
+      edge(z === z1 && z1 < SIZE_Z - 1, column + 1);
+    }
+  }
+  spread(SKY, buckets, x0, x1, 0, SIZE_Y - 1, z0, z1);
+}
+
 const emptyBuckets = (): number[][] => Array.from({ length: 16 }, () => []);
 
 export function lightWorld() {
   LIGHT.fill(0);
   const buckets = emptyBuckets();
-  for (const id of ['glowstone', 'lamp', 'lantern'] as const) {
+  for (const id of TRACKED) {
     for (const i of trackedCells(id)) {
       LIGHT[i] = 15;
       buckets[15].push(i);
@@ -68,7 +123,8 @@ export function lightWorld() {
     LIGHT[i] = 15;
     buckets[15].push(i);
   }
-  flood(buckets, 0, SIZE_X - 1, 0, SIZE_Y - 1, 0, SIZE_Z - 1);
+  spread(LIGHT, buckets, 0, SIZE_X - 1, 0, SIZE_Y - 1, 0, SIZE_Z - 1);
+  spreadSky();
 }
 
 export function relight(
@@ -120,7 +176,7 @@ export function relight(
       if (z === z1 && z1 < SIZE_Z - 1) for (let y = y0; y <= y1; y++) seed(base + SIZE_Y + y);
     }
   }
-  flood(buckets, x0, x1, y0, y1, z0, z1);
+  spread(LIGHT, buckets, x0, x1, y0, y1, z0, z1);
   k = 0;
   for (let x = x0; x <= x1; x++) {
     for (let z = z0; z <= z1; z++) {
@@ -132,6 +188,26 @@ export function relight(
       if (changed) markChunks(x - 1, x + 1, z - 1, z + 1, dirty);
     }
   }
+}
+
+export function resky(minX: number, maxX: number, minZ: number, maxZ: number, dirty: Set<number>) {
+  const x0 = Math.max(0, minX - X0 - SKY_REACH);
+  const x1 = Math.min(SIZE_X - 1, maxX - X0 + SKY_REACH);
+  const z0 = Math.max(0, minZ - Z0 - SKY_REACH);
+  const z1 = Math.min(SIZE_Z - 1, maxZ - Z0 + SKY_REACH);
+  const rows: Uint8Array[] = [];
+  for (let x = x0; x <= x1; x++) rows.push(SKY.slice((x * SIZE_Z + z0) * SIZE_Y, (x * SIZE_Z + z1 + 1) * SIZE_Y));
+  spreadSky(x0, x1, z0, z1);
+  rows.forEach((row, k) => {
+    const x = x0 + k;
+    for (let z = z0; z <= z1; z++) {
+      const from = (z - z0) * SIZE_Y;
+      const base = (x * SIZE_Z + z) * SIZE_Y;
+      let y = 0;
+      while (y < SIZE_Y && row[from + y] === SKY[base + y]) y++;
+      if (y < SIZE_Y) markChunks(x - 1, x + 1, z - 1, z + 1, dirty);
+    }
+  });
 }
 
 export function markChunks(x0: number, x1: number, z0: number, z1: number, dirty: Set<number>) {

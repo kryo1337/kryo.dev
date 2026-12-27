@@ -2,7 +2,7 @@ import { Color, Vector3 } from 'three';
 import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
 
 const ELEVATION = (14 * Math.PI) / 180;
-const BEARING = Math.atan2(-28, 40);
+const BEARING = (-11 * Math.PI) / 180;
 
 export const SUN_DIR = new Vector3(
   Math.cos(ELEVATION) * Math.cos(BEARING),
@@ -10,10 +10,10 @@ export const SUN_DIR = new Vector3(
   Math.cos(ELEVATION) * Math.sin(BEARING)
 );
 
-export const SUN_COLOR = new Color().setRGB(1, 0.74, 0.55);
-export const SUN_INTENSITY = 3.9;
+export const SUN_COLOR = new Color().setRGB(1, 0.5, 0.2);
+export const SUN_INTENSITY = 5.6;
 export const SUN_DISTANCE = 900;
-export const SUN_HALF_ANGLE = 0.065;
+export const SUN_HALF_ANGLE = 0.056;
 
 const SUN_X = new Vector3().crossVectors(new Vector3(0, 1, 0), SUN_DIR).normalize();
 const SUN_Y = new Vector3().crossVectors(SUN_DIR, SUN_X);
@@ -50,8 +50,6 @@ export const v3 = (v: { x: number; y: number; z: number } | [number, number, num
 export const SKY_GLSL = `
 const vec3 SKY_SUN = ${v3(SUN_DIR)};
 const vec2 SKY_SUN_H = ${`vec2(${(SUN_DIR.x / Math.hypot(SUN_DIR.x, SUN_DIR.z)).toFixed(5)}, ${(SUN_DIR.z / Math.hypot(SUN_DIR.x, SUN_DIR.z)).toFixed(5)})`};
-const vec3 SKY_SUN_X = ${v3(SUN_X)};
-const vec3 SKY_SUN_Y = ${v3(SUN_Y)};
 
 vec3 skyColor(vec3 d) {
   float y = clamp(d.y, 0.0, 1.0);
@@ -59,22 +57,15 @@ vec3 skyColor(vec3 d) {
   vec2 hd = d.xz / max(length(d.xz), 1e-4);
   float side = dot(hd, SKY_SUN_H) * 0.5 + 0.5;
   float s2 = side * side;
-  vec3 horizon = mix(${v3([0.14, 0.14, 0.3])}, ${v3([0.85, 0.15, 0.03])}, s2 * s2);
-  vec3 band = mix(${v3([0.16, 0.12, 0.3])}, ${v3([0.62, 0.07, 0.04])}, s2);
-  vec3 high = mix(${v3([0.06, 0.07, 0.2])}, ${v3([0.2, 0.045, 0.16])}, s2);
-  vec3 col = mix(horizon, band, smoothstep(0.0, 0.16, y));
-  col = mix(col, high, smoothstep(0.08, 0.45, y));
-  col = mix(col, ${v3([0.025, 0.04, 0.13])}, smoothstep(0.3, 0.9, y));
+  vec3 horizon = mix(${v3([0.3, 0.07, 0.008])}, ${v3([0.86, 0.16, 0.004])}, s2);
+  vec3 middle = mix(${v3([0.2, 0.044, 0.007])}, ${v3([0.52, 0.096, 0.004])}, s2);
+  vec3 high = mix(${v3([0.115, 0.026, 0.006])}, ${v3([0.2, 0.04, 0.005])}, s2);
+  vec3 col = mix(horizon, middle, smoothstep(0.0, 0.3, y));
+  col = mix(col, high, smoothstep(0.18, 0.62, y));
+  col = mix(col, ${v3([0.06, 0.015, 0.006])}, smoothstep(0.5, 1.0, y));
   float m = max(mu, 0.0);
-  col += ${v3([0.5, 0.06, 0.015])} * pow(m, 6.0) + ${v3([0.75, 0.17, 0.025])} * pow(m, 40.0);
+  col += ${v3([0.42, 0.075, 0.0])} * pow(m, 10.0) + ${v3([0.5, 0.13, 0.004])} * pow(m, 70.0) + ${v3([0.7, 0.26, 0.02])} * pow(m, 600.0);
   return col;
-}
-
-float sunSquare(vec3 d, float size) {
-  float mu = dot(d, SKY_SUN);
-  if (mu <= 0.0) return 0.0;
-  vec2 p = vec2(dot(d, SKY_SUN_X), dot(d, SKY_SUN_Y)) / mu;
-  return 1.0 - smoothstep(size * 0.9, size, max(abs(p.x), abs(p.y)));
 }
 
 float fogAmount(vec3 ray) {
@@ -84,7 +75,7 @@ float fogAmount(vec3 ray) {
   float hs = cameraPosition.y + rdy * 18.0;
   float b = 0.035;
   float k = b * rdy * t;
-  float depth = 0.0032 * exp(-b * max(hs, -4.0)) * (abs(k) > 1e-4 ? (1.0 - exp(-k)) / (b * rdy) : t) + 0.0011 * t;
+  float depth = 0.0042 * exp(-b * max(hs, -4.0)) * (abs(k) > 1e-4 ? (1.0 - exp(-k)) / (b * rdy) : t) + 0.0014 * t;
   return max(1.0 - exp(-depth), smoothstep(380.0, 880.0, d));
 }
 
@@ -95,8 +86,7 @@ vec3 fogTint(vec3 ray) {
   return skyColor(normalize(dir));
 }
 
-vec3 applyFog(vec3 color, vec3 ray, float extra) {
-  float f = max(fogAmount(ray), extra);
-  return mix(color, fogTint(ray), f);
+vec3 applyFog(vec3 color, vec3 ray, float open) {
+  return mix(color, fogTint(ray), fogAmount(ray) * mix(0.1, 1.0, open));
 }
 `;

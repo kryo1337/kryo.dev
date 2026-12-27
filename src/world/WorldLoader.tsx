@@ -15,7 +15,7 @@ function hints({ binds, toggleSprint }: Settings): Hint[] {
       ? ['Press', keyLabel(binds.sprint), 'to toggle sprint on and off']
       : ['Hold', keyLabel(binds.sprint), 'to sprint'],
     ['Hold', keyLabel(binds.sneak), 'to sneak and stay on ledges'],
-    ['Walk up to a machine and press', keyLabel(binds.interact), 'to inspect it'],
+    ['Walk up to a table and press', keyLabel(binds.interact), 'to open the project'],
     ['Press', 'Esc', 'to pause and rebind your keys'],
   ];
 }
@@ -23,7 +23,7 @@ function hints({ binds, toggleSprint }: Settings): Hint[] {
 const TOUCH_HINTS: Hint[] = [
   ['Push the stick', 'far forward', 'to sprint'],
   ['Tap', 'Sneak', 'to sneak and stay on ledges'],
-  ['Walk up to a machine and tap', 'Inspect', 'to look closer'],
+  ['Walk up to a table and tap', 'Inspect', 'to open the project'],
   ['Tap', 'Jump', 'twice to fly'],
 ];
 

@@ -1,8 +1,9 @@
-import { BLOCK_IDS, BlockId, CODES, Facing, FACINGS, FALLING, LIQUID_KIND, LIQUID_LEVEL, NON_OCCLUDING, OPAQUE, PANE_IDS, SHAPE_MATERIALS, SOLID, WALL_POST_IDS } from '../map/blocks';
-import { hash2 } from '../map/noise';
+import { BLOCK_IDS, BlockId, CODES, Facing, FACINGS, FALLING, LIQUID_KIND, LIQUID_LEVEL, NON_OCCLUDING, OPAQUE, type ModelId, PANE_IDS, SAND_LAYER_IDS, SHAPE_MATERIALS, SOLID, WALL_POST_IDS } from '../map/blocks';
+import { hash2, valueNoise } from '../map/noise';
 import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
 import { blockAt, WORLD } from '../map/world-data';
-import { DIRS, LIGHT } from './grid';
+import { DIRS, LIGHT, SKY, SKY_REACH } from './grid';
+import { isModel, modelAt, modelBoxes } from './models';
 import {
   BLOCK_NORMAL_UNITS,
   BYTES,
@@ -13,7 +14,10 @@ import {
   POSITION_UNITS,
   SHADE_UNITS,
   SHORTS,
+  SKY_UNITS,
   SURFACE_AT,
+  TONE_FLOOR,
+  TONE_STEPS,
   UV_AT,
   UV_UNITS,
   WATER_NORMAL_AT,
@@ -128,6 +132,7 @@ export const SHAPES: Partial<Record<BlockId, Box[]>> = {
   plateFinish: PLATE,
   ...Object.fromEntries(WALL_POST_IDS.map((id) => [id, WALL_POST])),
   chain: [[0.4375, 0, 0.4375, 0.5625, 1, 0.5625]],
+  ...Object.fromEntries(SAND_LAYER_IDS.map((id, i) => [id, [[0, 0, 0, 1, (i + 1) / 8, 1]]])),
 };
 
 type Span = [number, number];
@@ -201,6 +206,7 @@ export function drawBoxes(id: BlockId, x: number, y: number, z: number): Box[] {
   if (PANES.has(id)) return paneDrawBoxes(x, y, z);
   if (id === 'fenceWood') return fenceDrawBoxes(x, y, z);
   if (id === 'chain') return CHAIN_PLANES;
+  if (isModel(id)) return modelBoxes(id, x, y, z);
   return SHAPES[id] ?? FULL;
 }
 
@@ -293,11 +299,61 @@ function opaqueAt(x: number, y: number, z: number): number {
 const LEAFY = Uint8Array.of(0, ...BLOCK_IDS.map((id) => (id.startsWith('leaves') ? 1 : 0)));
 const STILL = OPAQUE.map((opaque, code) => (LEAFY[code] ? 0 : opaque));
 
-function lightAt(x: number, y: number, z: number): number {
+const SANDY = Uint8Array.of(0, ...BLOCK_IDS.map((id) => (id.startsWith('sand') && id !== 'sandstone' ? 1 : 0)));
+const NO_SAND = -1000;
+const SAND_TOPS = new Float32Array(SIZE_X * SIZE_Z);
+const SAND_KNOWN = new Uint8Array(SIZE_X * SIZE_Z);
+const SAND_SOFT = 0.85;
+
+export const forgetSand = () => SAND_KNOWN.fill(0);
+
+function sandTop(x: number, z: number): number {
+  const cx = x - X0;
+  const cz = z - Z0;
+  if (cx < 0 || cz < 0 || cx >= SIZE_X || cz >= SIZE_Z) return NO_SAND;
+  const column = cx * SIZE_Z + cz;
+  if (SAND_KNOWN[column]) return SAND_TOPS[column];
+  const codes = WORLD.voxels.codes;
+  const base = column * SIZE_Y;
+  let y = SIZE_Y - 1;
+  while (y >= 0 && !SANDY[codes[base + y]]) y--;
+  const box = y < 0 ? null : (SHAPES[BLOCK_IDS[codes[base + y] - 1]] ?? FULL)[0];
+  SAND_KNOWN[column] = 1;
+  return (SAND_TOPS[column] = box ? y + Y0 + box[4] : NO_SAND);
+}
+
+const sandNormal = [0, 1, 0];
+
+function slopeSand(x: number, y: number, z: number, d: number) {
+  const top = (cx: number, cz: number) => {
+    const h = sandTop(cx, cz);
+    return h === NO_SAND || Math.abs(h - y) > 4 ? y : h;
+  };
+  const gx = (top(x + 1, z) + top(x + 1, z - 1) - top(x - 2, z) - top(x - 2, z - 1)) / 6;
+  const gz = (top(x, z + 1) + top(x - 1, z + 1) - top(x, z - 2) - top(x - 1, z - 2)) / 6;
+  const soft = SAND_SOFT / Math.hypot(gx, 1, gz);
+  const [nx, ny, nz] = DIRS[d];
+  sandNormal[0] = -gx * soft + nx * (1 - SAND_SOFT);
+  sandNormal[1] = soft + ny * (1 - SAND_SOFT);
+  sandNormal[2] = -gz * soft + nz * (1 - SAND_SOFT);
+  const length = Math.hypot(sandNormal[0], sandNormal[1], sandNormal[2]);
+  for (let a = 0; a < 3; a++) sandNormal[a] /= length;
+}
+
+function blocksAt(x: number, y: number, z: number, sandy: boolean): number {
+  return opaqueAt(x, y, z) && !(sandy && SANDY[codeAt(x, y, z)]) ? 1 : 0;
+}
+
+let lightSum = 0;
+let skySum = 0;
+let lightCount = 0;
+
+function addLight(x: number, y: number, z: number) {
   const i = cellAt(x, y, z);
-  if (i === ABOVE) return 0;
-  if (i === OUTSIDE || OPAQUE[WORLD.voxels.codes[i]]) return -1;
-  return LIGHT[i];
+  if (i === OUTSIDE || (i >= 0 && OPAQUE[WORLD.voxels.codes[i]])) return;
+  lightSum += i === ABOVE ? 0 : LIGHT[i];
+  skySum += i === ABOVE ? SKY_REACH : SKY[i];
+  lightCount++;
 }
 
 let quads = 0;
@@ -358,7 +414,7 @@ function writeVertex(surface: number, v: number, x: number, y: number, z: number
   sBytes[j + UV_AT + 1] = w;
 }
 
-function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: number, shaded: boolean) {
+function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: number, shaded: boolean, sandy = false) {
   const water = isWater(surface);
   const q = addQuad(water);
   const axis = d >> 1;
@@ -379,7 +435,10 @@ function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: n
     p[0] = corner[0] ? b[3] : b[0];
     p[1] = corner[1] ? b[4] : b[1];
     p[2] = corner[2] ? b[5] : b[2];
-    writeVertex(surface, v, x, y, z, d, n[0], n[1], n[2]);
+    if (sandy) {
+      slopeSand(x + p[0], y + p[1], z + p[2], d);
+      writeVertex(surface, v, x, y, z, d, sandNormal[0], sandNormal[1], sandNormal[2]);
+    } else writeVertex(surface, v, x, y, z, d, n[0], n[1], n[2]);
     if (!shaded) continue;
     const s1 = side(p[t1]);
     const s2 = side(p[t2]);
@@ -389,45 +448,61 @@ function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: n
     const cx = s2 * u2[0];
     const cy = s2 * u2[1];
     const cz = s2 * u2[2];
-    const o1 = s1 ? opaqueAt(bx + ax, by + ay, bz + az) : 0;
-    const o2 = s2 ? opaqueAt(bx + cx, by + cy, bz + cz) : 0;
-    const o3 = s1 && s2 ? opaqueAt(bx + ax + cx, by + ay + cy, bz + az + cz) : 0;
+    const o1 = s1 ? blocksAt(bx + ax, by + ay, bz + az, sandy) : 0;
+    const o2 = s2 ? blocksAt(bx + cx, by + cy, bz + cz, sandy) : 0;
+    const o3 = s1 && s2 ? blocksAt(bx + ax + cx, by + ay + cy, bz + az + cz, sandy) : 0;
     const level = o1 && o2 ? 0 : 3 - (o1 + o2 + o3);
     ao[k] = level;
-    sBytes[v * BYTES + COLOR_AT] = AO_CURVE[level];
+    sBytes[v * BYTES + COLOR_AT] = AO_CURVE[sandy && axis !== 1 ? 3 : level];
     sBytes[v * BYTES + COLOR_AT + 1] = deep || (wet && p[1] === b[1]) ? 0 : SHADE_UNITS;
-    let sum = 0;
-    let count = 0;
-    let l = lightAt(bx, by, bz);
-    if (l >= 0) {
-      sum += l;
-      count++;
-    }
-    if (s1) {
-      l = lightAt(bx + ax, by + ay, bz + az);
-      if (l >= 0) {
-        sum += l;
-        count++;
-      }
-    }
-    if (s2) {
-      l = lightAt(bx + cx, by + cy, bz + cz);
-      if (l >= 0) {
-        sum += l;
-        count++;
-      }
-    }
-    if (s1 && s2 && !(o1 && o2)) {
-      l = lightAt(bx + ax + cx, by + ay + cy, bz + az + cz);
-      if (l >= 0) {
-        sum += l;
-        count++;
-      }
-    }
-    sShorts[v * SHORTS + LIGHT_AT] = count ? (sum * LIGHT_UNITS) / (count * 15) : 0;
+    lightSum = skySum = lightCount = 0;
+    addLight(bx, by, bz);
+    if (s1) addLight(bx + ax, by + ay, bz + az);
+    if (s2) addLight(bx + cx, by + cy, bz + cz);
+    if (s1 && s2 && !(o1 && o2)) addLight(bx + ax + cx, by + ay + cy, bz + az + cz);
+    sShorts[v * SHORTS + LIGHT_AT] = lightCount
+      ? Math.floor((lightSum * LIGHT_UNITS) / (lightCount * 15)) + SKY_UNITS * Math.floor((skySum * LIGHT_UNITS) / (lightCount * SKY_REACH))
+      : 0;
   }
   (water ? sWaterFlips : sFlips)[q] = shaded && ao[0] + ao[2] < ao[1] + ao[3] ? 1 : 0;
 }
+
+function paintTone(tone: number) {
+  const value = SHADE_UNITS + 1 + Math.round(Math.min(1, Math.max(0, (tone - TONE_FLOOR) / (1 - TONE_FLOOR))) * TONE_STEPS);
+  for (let k = 0; k < 4; k++) {
+    const at = ((quads - 1) * 4 + k) * BYTES + COLOR_AT + 1;
+    if (sBytes[at]) sBytes[at] = value;
+  }
+}
+
+function meshModel(c: number, id: ModelId, x: number, y: number, z: number) {
+  for (const { offset, quads: faces } of modelAt(id, x, y, z)) {
+    const cx = x + offset[0];
+    const cy = y + offset[1];
+    const cz = z + offset[2];
+    if (opaqueAt(cx, cy, cz)) continue;
+    for (const { box, dir, material, shade } of faces) {
+      if (onBoundary(box, dir)) {
+        const [dx, dy, dz] = DIRS[dir];
+        if (opaqueAt(cx + dx, cy + dy, cz + dz)) continue;
+        if (codeAt(cx + dx, cy + dy, cz + dz) === c && coveredAcross(drawBoxes(id, cx + dx, cy + dy, cz + dz), box, dir)) continue;
+      }
+      const surfaces = FACE_SURFACES[material];
+      emitFace(dir === 2 ? surfaces.top : dir === 3 ? surfaces.bottom : surfaces.side, cx, cy, cz, box, dir, true);
+      if (shade < 1) paintTone(shade);
+    }
+  }
+}
+
+function bondSurface(id: BlockId, x: number, y: number, z: number, d: number): number {
+  const along = (d < 2 ? z : x) + (y & 1);
+  const across = d < 2 ? x : z;
+  const left = ((along & 1) === 0) === (d === 1 || d === 4);
+  paintedTone = 0.8 + 0.2 * hash2((along >> 1) * 7 + across * 3, y * 13 + across);
+  return left ? FACE_SURFACES[id].side : FACE_SURFACES[id].bond!;
+}
+
+let paintedTone = 1;
 
 function lavaTop(x: number, y: number, z: number): number {
   for (let k = y + 1; k >= y - 4; k--) if (kindAt(x, k, z) === LAVA) return k;
@@ -588,6 +663,13 @@ function meshCell(c: number, i: number, x: number, y: number, z: number) {
     meshFlow(kind, x, y, z);
     return;
   }
+  if (isModel(id)) {
+    meshModel(c, id, x, y, z);
+    return;
+  }
+  const sandy = SANDY[c] === 1;
+  const patchy = sandy || id === 'rock' || id === 'rockDark';
+  const patch = patchy ? 0.8 + 0.2 * valueNoise(x + y * 3, z - y * 2, sandy ? 13 : 5) : 1;
   const liquid = kind !== 0;
   const covered = liquid && kindAt(x, y + 1, z) === kind;
   const boxes = liquid ? (covered ? FULL : WATER_LOW) : drawBoxes(id, x, y, z);
@@ -607,8 +689,12 @@ function meshCell(c: number, i: number, x: number, y: number, z: number) {
           continue;
         }
         if (!liquid && next === c && coveredAcross(drawBoxes(id, x + dx, y + dy, z + dz), b, d)) continue;
+        if (sandy && SANDY[next] && coveredAcross(drawBoxes(BLOCK_IDS[next - 1], x + dx, y + dy, z + dz), b, d)) continue;
       }
-      emitFace(d === 2 ? faces.top : d === 3 ? faces.bottom : faces.side, x, y, z, b, d, !liquid);
+      paintedTone = patch;
+      const sideSurface = faces.bond !== undefined && d !== 2 && d !== 3 ? bondSurface(id, x, y, z, d) : faces.side;
+      emitFace(d === 2 ? faces.top : d === 3 ? faces.bottom : sideSurface, x, y, z, b, d, !liquid, sandy && d !== 3);
+      if (paintedTone < 1) paintTone(paintedTone);
       if (kind === LAVA) paintFlow(x, y, z);
     }
   }

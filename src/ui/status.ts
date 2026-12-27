@@ -10,8 +10,3 @@ const PRIVATE: Status = { label: 'private', color: '#b14dff', soft: '#ae66f3' };
 export function statusLabels(project: Project): Status[] {
   return [project.isOpenSource ? OPEN : CLOSED, ...(project.wip ? [WIP] : []), ...(project.isPrivate ? [PRIVATE] : [])];
 }
-
-export function marquee(project: Project): Status {
-  const labels = statusLabels(project);
-  return labels[labels.length - 1];
-}
