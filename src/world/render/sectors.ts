@@ -2,8 +2,8 @@ import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAt
 import { takeChanges, voxelCoords, X0, Z0 } from '../map';
 import { drain, FRONTIER } from '../map/chunks';
 import { cutoutGeometry, sectorGeometry } from './geometry';
-import { markChunks, relight } from './grid';
-import { meshChunk } from './mesher';
+import { markChunks, relight, resky } from './grid';
+import { forgetSand, meshChunk } from './mesher';
 import { chunkMeshes, meshWorld, packSector, SECTOR_CHUNKS, SectorBuffers, sectorOf } from './meshes';
 
 export { chunkMeshes };
@@ -78,6 +78,8 @@ export function updateMeshes(): Set<number> {
     markChunks(cell[0] - X0 - 2, cell[0] - X0 + 2, cell[2] - Z0 - 2, cell[2] - Z0 + 2, dirty);
   }
   relight(min[0], max[0], min[1], max[1], min[2], max[2], dirty);
+  resky(min[0], max[0], min[2], max[2], dirty);
+  forgetSand();
   for (const chunk of dirty) chunkMeshes[chunk] = meshChunk(chunk);
   sectors = sectors.slice();
   for (const s of new Set([...dirty].map(sectorOf))) setSector(s, packSector(s));

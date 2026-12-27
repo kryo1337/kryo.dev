@@ -1,6 +1,6 @@
 import { CHUNKS } from '../map/chunks';
 import { lightWorld } from './grid';
-import { ChunkMesh, MeshBuffers, meshChunk, packChunks } from './mesher';
+import { ChunkMesh, forgetSand, MeshBuffers, meshChunk, packChunks } from './mesher';
 
 const SECTOR = 5;
 const SECTORS = CHUNKS / SECTOR;
@@ -37,6 +37,7 @@ export function* meshWorld(
   onSector: (sector: number, buffers: SectorBuffers) => void
 ): Generator<void, void> {
   lightWorld();
+  forgetSand();
   yield;
   const left = new Int32Array(SECTOR_CHUNKS.length);
   for (const chunk of order) left[sectorOf(chunk)]++;

@@ -68,7 +68,7 @@ function groupOf(path: string, alpha: BlockDef['alpha']) {
 
 export const SURFACES: Surface[] = [];
 
-export const FACE_SURFACES = {} as Record<BlockId, { top: number; side: number; bottom: number }>;
+export const FACE_SURFACES = {} as Record<BlockId, { top: number; side: number; bottom: number; bond?: number }>;
 
 for (const id of Object.keys(BLOCK_DEFS) as BlockId[]) {
   const def = BLOCK_DEFS[id];
@@ -78,7 +78,7 @@ for (const id of Object.keys(BLOCK_DEFS) as BlockId[]) {
     const found = SURFACES.findIndex((s) => s.path === path && s.tint === def.tint && s.glow === glow && s.group === group);
     return found >= 0 ? found : SURFACES.push({ path, grade: GRADES[path] ?? PLAIN, tint: def.tint, glow, group }) - 1;
   };
-  FACE_SURFACES[id] = { top: indexOf(def.top), side: indexOf(def.side), bottom: indexOf(def.bottom) };
+  FACE_SURFACES[id] = { top: indexOf(def.top), side: indexOf(def.side), bottom: indexOf(def.bottom), ...(def.bond && { bond: indexOf(def.bond) }) };
 }
 
 export const surfaceOf = (path: string) => SURFACES.findIndex((s) => s.path === path);

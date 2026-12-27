@@ -1,5 +1,6 @@
 import { BANNER_IDS, BlockId, blockAt, FLOW_IDS, hash2, isSolid, IVY_IDS, LADDER_IDS, PANE_IDS, PLATE_IDS, WALL_POST_IDS, WORLD, WORLD_EDGE } from '../map';
 import { fenceBoxes, FULL, paneBoxes, SHAPES } from '../render/mesher';
+import { isModel, modelBoxes } from '../render/models';
 import { SIZE_Y, Y0 } from '../map/voxels';
 import type { BlockMaterial, Box, PhysicsWorld } from './types';
 
@@ -47,7 +48,7 @@ export function blockBoxes(id: BlockId, x: number, y: number, z: number, out: Bo
     out.push({ minX: x, minY: y, minZ: z, maxX: x + 1, maxY: y + 0.42 + hash2(x, z) * 0.3, maxZ: z + 1 });
     return;
   }
-  const shapes = PANES.has(id) ? paneBoxes(x, y, z) : id === 'fenceWood' ? fenceBoxes(x, y, z) : COLLISION[id];
+  const shapes = isModel(id) ? modelBoxes(id, x, y, z) : PANES.has(id) ? paneBoxes(x, y, z) : id === 'fenceWood' ? fenceBoxes(x, y, z) : COLLISION[id];
   for (const s of shapes ?? FULL) {
     out.push({ minX: x + s[0], minY: y + s[1], minZ: z + s[2], maxX: x + s[3], maxY: y + s[4], maxZ: z + s[5] });
   }

@@ -1,6 +1,6 @@
 import { ShaderChunk, WebGLProgramParametersWithUniforms } from 'three';
 import { SKY_GLSL } from '../scene/sky';
-import { LAMP_BRDF_GLSL, LAMP_DIFFUSE_GLSL } from './lamps';
+import { LAMP_BRDF_GLSL, LAMP_DIFFUSE_GLSL, LAMPS } from './lamps';
 import { layerOf } from './layers';
 import { SHADE_UNITS, UV_UNITS } from './packing';
 import { SURFACE_TABLE } from './textures';
@@ -8,6 +8,7 @@ import { SURFACE_TABLE } from './textures';
 export type Shader = WebGLProgramParametersWithUniforms;
 
 export const TIME = { value: 0 };
+export const OPENNESS = { value: 1 };
 
 const WIND_GLSL = `
 uniform float uTime;
@@ -81,7 +82,9 @@ function withFragmentLamps(shader: Shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${lampsDirect('1.0')}`);
 }
 
-export function withFog(shader: Shader, lampsPer: 'vertex' | 'fragment' = 'vertex', edgeFade = '0.0') {
+export function withFog(shader: Shader, lampsPer: 'vertex' | 'fragment' = 'vertex', open = '1.0') {
+  shader.uniforms.uOpenness = OPENNESS;
+  shader.uniforms.uLamps = LAMPS;
   (lampsPer === 'vertex' ? withVertexLamps : withFragmentLamps)(shader);
   shader.vertexShader = shader.vertexShader
     .replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\nvarying vec3 vFogRay;')
@@ -89,8 +92,8 @@ export function withFog(shader: Shader, lampsPer: 'vertex' | 'fragment' = 'verte
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${SUN_SHADOW_GLSL}`)
     .replace('#include <lights_fragment_begin>', LIGHTS_WITH_SUN_SHADOW)
-    .replace('#include <fog_pars_fragment>', `varying vec3 vFogRay;\n${SKY_GLSL}`)
-    .replace('#include <fog_fragment>', `gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogRay, ${edgeFade});`);
+    .replace('#include <fog_pars_fragment>', `varying vec3 vFogRay;\nuniform float uOpenness;\n${SKY_GLSL}`)
+    .replace('#include <fog_fragment>', `gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogRay, ${open});`);
 }
 
 function withWind(shader: Shader) {
@@ -150,8 +153,8 @@ export function withPackedColor(shader: Shader) {
   shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\nvColor /= ${SHADE_UNITS.toFixed(1)};`);
 }
 
-export function withSurface(shader: Shader, repeat = false) {
-  withLayerMap(shader, 'vTint.w', repeat);
+export function withSurface(shader: Shader) {
+  withLayerMap(shader, 'vTint.w', false);
   shader.uniforms.surfaceTable = { value: SURFACE_TABLE };
   shader.vertexShader = shader.vertexShader
     .replace(
