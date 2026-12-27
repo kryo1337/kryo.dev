@@ -2,6 +2,7 @@ import type { Voxels } from './voxels';
 
 export interface MachineSpot {
   x: number;
+  y: number;
   z: number;
   rotationY: number;
   projectIndex: number;

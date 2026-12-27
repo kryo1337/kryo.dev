@@ -1,7 +1,7 @@
 import { BLOCK_IDS, BlockId, CODES, LIQUID_KIND, LIQUID_LEVEL, OPAQUE, SOLID } from './blocks';
 import { FLUID_CAP, settleFluids } from './fluids';
 import { DecorSpot, decorSupportY, PlantKind, WorldContent } from './layout';
-import { createVoxels, setVoxel, SIZE_Y, SIZE_Z, voxelAt, voxelCode, voxelIndex, X0, Y0, Z0 } from './voxels';
+import { createVoxels, setVoxel, SIZE_Y, SIZE_Z, voxelAt, voxelCode, voxelIndex, type Voxels, X0, Y0, Z0 } from './voxels';
 
 const DEV = process.env.NODE_ENV === 'development';
 
@@ -17,8 +17,8 @@ const createWorld = (): WorldContent & { generated: boolean } => ({
 
 const globalStore = globalThis as unknown as {
   __kryoVoxelWorld?: ReturnType<typeof createWorld>;
-  __kryoVoxelEdits?: WorldEdit[];
   __kryoVoxelHistory?: CellHistory[];
+  __kryoGeneratedVoxels?: { voxels: Voxels | null };
 };
 
 export const WORLD = DEV ? (globalStore.__kryoVoxelWorld ??= createWorld()) : createWorld();
@@ -54,15 +54,11 @@ export function visibleDecor(version: number): DecorGroups {
   return decorCache.spots;
 }
 
-export interface WorldEdit {
-  op: 'place' | 'remove';
-  x: number;
-  y: number;
-  z: number;
-  id?: BlockId;
-}
+export const GENERATED: { voxels: Voxels | null } = DEV ? (globalStore.__kryoGeneratedVoxels ??= { voxels: null }) : { voxels: null };
 
-export const EDITS: WorldEdit[] = DEV ? (globalStore.__kryoVoxelEdits ??= []) : [];
+export function keepGenerated({ codes }: Voxels) {
+  if (DEV) GENERATED.voxels = { codes: codes.slice() };
+}
 
 interface CellHistory {
   x: number;
@@ -203,8 +199,6 @@ function settle(index: number, code: number): boolean {
     const id = c.code ? BLOCK_IDS[c.code - 1] : undefined;
     history.push({ x, y, z, prev });
     applyCell(x, y, z, id);
-    if (prev !== undefined) EDITS.push({ op: 'remove', x, y, z });
-    if (id !== undefined) EDITS.push({ op: 'place', x, y, z, id });
   }
   return true;
 }
@@ -226,14 +220,22 @@ export function resetWorld() {
     applyCell(h.x, h.y, h.z, h.prev);
   }
   history.length = 0;
-  EDITS.length = 0;
+}
+
+export function changedCells(): number {
+  const before = new Map<number, BlockId | undefined>();
+  for (const { x, y, z, prev } of history) {
+    const i = voxelIndex(x, y, z);
+    if (!before.has(i)) before.set(i, prev);
+  }
+  let changed = 0;
+  for (const [i, prev] of before) if (blockAt(...voxelCoords(i)) !== prev) changed++;
+  return changed;
 }
 
 export function checkpointWorld(): () => void {
-  const edits = EDITS.length;
   const steps = history.length;
   return () => {
-    EDITS.splice(0, edits);
     history.splice(0, steps);
   };
 }

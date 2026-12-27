@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
-import { type BlockId, EDITS } from '../map';
+import { type BlockId, changedCells } from '../map';
 import { BUILD_ENABLED } from '../player/input';
 import { PALETTE } from './palette';
-import { editExport } from './saving';
 
 export function useBuildMode(locked: boolean) {
   const [building, setBuilding] = useState(false);
@@ -21,7 +20,7 @@ export function useBuildMode(locked: boolean) {
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (!locked || e.code !== 'KeyB' || e.repeat) return;
-    if (building && editExport(EDITS).length > 0) {
+    if (building && changedCells() > 0) {
       setLeaving(true);
       document.exitPointerLock();
     } else {

@@ -59,7 +59,7 @@ export const createScreenMaterial = (map: Texture) => displayMaterial(new MeshBa
 
 const machinePosition = (m: MachineSpot): [number, number, number] => [
   m.x + 0.5 + Math.sin(m.rotationY) * MACHINE_FORWARD,
-  1,
+  m.y,
   m.z + 0.5 + Math.cos(m.rotationY) * MACHINE_FORWARD,
 ];
 

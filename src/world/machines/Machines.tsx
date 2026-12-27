@@ -16,7 +16,7 @@ export default function Machines({ near }: { near: number | null }) {
         <NameTag
           key={`tag${i}`}
           text={personalProjects[m.projectIndex].title}
-          position={[m.x + 0.5, 4.45, m.z + 0.5]}
+          position={[m.x + 0.5, m.y + 3.45, m.z + 0.5]}
         />
       ))}
     </>

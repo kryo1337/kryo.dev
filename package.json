@@ -13,6 +13,7 @@
     "preview": "bun --bun vite preview --configLoader native",
     "assets": "bun scripts/build-textures.ts",
     "bake:world": "bun scripts/bake-world.ts",
+    "check:edits": "bun scripts/check-edits.ts",
     "lint": "bun --bun eslint",
     "typecheck": "bun --bun tsc --noEmit",
     "test:physics": "bun tests/physics/vectors.test.mts && bun tests/physics/adapter.test.mjs && bun tests/physics/parkour.test.mjs && bun tests/physics/terrain.test.mjs && bun tests/physics/bake.test.mjs",
