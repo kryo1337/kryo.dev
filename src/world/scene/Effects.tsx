@@ -4,7 +4,6 @@ import {
   Bloom,
   BrightnessContrast,
   GodRays,
-  HueSaturation,
   ToneMapping,
   Vignette,
 } from '@react-three/postprocessing';
@@ -59,7 +58,6 @@ const Effects = memo(function Effects({ sun, onComposer }: { sun: Mesh; onCompos
       />
       <Bloom mipmapBlur luminanceThreshold={2} luminanceSmoothing={0.5} intensity={0.4} radius={0.62} />
       <ToneMapping mode={ACES_FILMIC} />
-      <HueSaturation saturation={0.12} />
       <BrightnessContrast contrast={0.04} />
       <Vignette offset={0.3} darkness={0.45} />
     </EffectComposer>
