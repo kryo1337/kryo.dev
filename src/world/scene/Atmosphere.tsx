@@ -5,7 +5,6 @@ import { layerPositions, MapVersions, TRACKED, WORLD } from '../map';
 import { lightNearest } from '../render/lamps';
 import { OPENNESS, TIME } from '../render/shading';
 import Backdrop from './Backdrop';
-import LightShafts from './LightShafts';
 import { skyShare } from './openness';
 import SkyDome from './SkyDome';
 import SunLight from './SunLight';
@@ -20,11 +19,12 @@ function useSurroundings(version: number) {
     const last = seen.current;
     const first = last.share < 0;
     if (last.version !== version || last.at.distanceTo(camera.position) > MOVED) {
-      const { x, y, z } = last.at.copy(camera.position);
+      last.at.copy(camera.position);
       last.version = version;
       last.share = skyShare(camera.position);
-      lightNearest(TRACKED.flatMap((id) => layerPositions(id, version)), x, y, z);
     }
+    const { x, y, z } = camera.position;
+    lightNearest(TRACKED.flatMap((id) => layerPositions(id, version)), x, y, z);
     OPENNESS.value = first ? last.share : OPENNESS.value + (last.share - OPENNESS.value) * (1 - Math.exp(-delta * ADAPT));
   });
 }
@@ -42,7 +42,6 @@ export default function Atmosphere({ versions, onSun }: { versions: MapVersions;
       <hemisphereLight args={['#ffb68c', '#8a4426', 0.72]} />
       <SunLight versions={versions} />
       <Backdrop />
-      <LightShafts />
     </>
   );
 }

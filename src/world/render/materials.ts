@@ -56,7 +56,7 @@ function createBlockMaterial(map: DataArrayTexture, variant: Variant): MeshStand
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float blockLight;\nvarying float vBlockLight;\nvarying float vSkyLight;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-float skyPacked = floor(blockLight / ${SKY_UNITS.toFixed(1)});
+float skyPacked = floor((blockLight + 0.5) / ${SKY_UNITS.toFixed(1)});
 vSkyLight = skyPacked / ${LIGHT_UNITS.toFixed(1)};
 vBlockLight = (blockLight - skyPacked * ${SKY_UNITS.toFixed(1)}) / ${LIGHT_UNITS.toFixed(1)};`);
     shader.fragmentShader = shader.fragmentShader
