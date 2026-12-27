@@ -4,137 +4,126 @@ import { valueNoise } from '../map/noise';
 import type { Builder, Part } from './parts';
 
 const LENGTH = 40;
-const BACK = 46;
-const CEILING = 20;
-const TOP = 46;
-const AXIS_HALF = 3;
-const COURT = -46;
-const DAIS = { x0: 21, x1: 39, half: 6 };
+const BACK = 50;
+const CEILING = 22;
+const SLOT_TOP = 20;
+const PORCH = -26;
+const DAIS = { x0: 21, x1: 39, half: 5 };
 const TABLE = 27;
-const PIERS = [0, 8, 16, 24, 32];
-const OPEN_PIERS = new Set([16, 24]);
+const SIDES = [-1, 1] as const;
 
-const layer = (depth: number): BlockId | null => (depth >= 8 ? 'sand' : depth >= 1 ? SAND_LAYER_IDS[Math.floor(depth) - 1] : null);
-
-interface Tier {
-  from: number;
-  to: number;
-  half: number;
-  lean: number;
-  x0: number;
-  x1: number;
-  block: BlockId;
-}
-
-const TIERS: Tier[] = [
-  { from: 0, to: 15, half: 26, lean: 0.34, x0: -8, x1: 50, block: 'masonry' },
-  { from: 16, to: 17, half: 19, lean: 0, x0: -4, x1: 46, block: 'sandstone' },
-  { from: 18, to: 30, half: 23, lean: 0.5, x0: -7, x1: 49, block: 'plasterSand' },
-  { from: 31, to: 32, half: 14, lean: 0, x0: 1, x1: 42, block: 'sandstone' },
-  { from: 33, to: TOP - 1, half: 18, lean: 0.45, x0: -2, x1: 45, block: 'plasterSand' },
+const RIBS = [
+  { x0: 0, x1: 1, core: 0 },
+  { x0: 8, x1: 10, core: 9 },
+  { x0: 18, x1: 20, core: 19 },
+  { x0: 28, x1: 30, core: 29 },
 ];
-const FINS = [-3, 9, 21, 33];
+const PANELS = [14, 24];
+const EXIT = { x0: 34, x1: 36, near: 12, far: 14, height: 5 };
 
-const tierAt = (y: number) => TIERS.find(({ to }) => y <= to)!;
-const leaning = (y: number, { from, half, lean }: Tier) => half - Math.floor((y - from) * lean);
+const PASSAGE = [
+  { x0: -26, x1: -25, half: 5, top: 13, frame: true },
+  { x0: -24, x1: -22, half: 6, top: 13, frame: false },
+  { x0: -21, x1: -20, half: 5, top: 12, frame: true },
+  { x0: -19, x1: -17, half: 6, top: 13, frame: false },
+  { x0: -16, x1: -15, half: 5, top: 11, frame: true },
+  { x0: -14, x1: -12, half: 6, top: 13, frame: false },
+  { x0: -11, x1: -10, half: 5, top: 10, frame: true },
+  { x0: -9, x1: -7, half: 6, top: 12, frame: false },
+  { x0: -6, x1: -3, half: 5, top: 9, frame: true },
+  { x0: -2, x1: -2, half: 6, top: 10, frame: true },
+  { x0: -1, x1: -1, half: 7, top: 11, frame: true },
+];
 
-function pierAt(x: number): number | null {
-  const pier = PIERS.find((start) => x === start || x === start + 1);
-  return pier ?? (x === LENGTH - 1 ? x : null);
+const out = (side: number) => (side < 0 ? 'N' : 'S');
+const layer = (depth: number): BlockId | null => (depth >= 8 ? 'sand' : depth >= 1 ? SAND_LAYER_IDS[Math.floor(depth) - 1] : null);
+const ribAt = (x: number) => RIBS.find(({ x0, x1 }) => x >= x0 && x <= x1);
+
+function ribHalf(x: number, core: number, y: number): number {
+  if (y >= CEILING - 1) return -1;
+  return Math.min(bayHalf(x, y), Math.max(1, Math.min(9, 1 + Math.floor((17 - y) / 2))) + (x === core ? 0 : 1));
 }
 
-function innerHalf(x: number, y: number, z: number): number {
-  const pier = pierAt(x);
-  if (pier !== null) {
-    if (y > 9) return Math.max(1, 7 - Math.floor((y - 9) / 1.7));
-    if (z < 0 || !OPEN_PIERS.has(pier)) return 7;
-    if (y > 7) return 7 + (9 - y);
-  }
-  if (y <= 9) return 9;
-  if (y === 10) return 8;
-  return 9 - Math.floor((y - 10) / 2.6);
+function bayHalf(x: number, y: number): number {
+  const wall = x < 8 ? (y < 7 ? 9 : 8) : x > 30 || y < 8 ? 10 : 9;
+  return Math.min(wall, CEILING - y);
 }
 
-const inWindow = (y: number, z: number) => Math.hypot(y - WINDOW.y, z) <= WINDOW.radius || (Math.abs(z) <= 1 && y > WINDOW.y && y < CEILING);
+const inWindow = (y: number, z: number) =>
+  Math.hypot(y - WINDOW.y, z) <= WINDOW.radius || (Math.abs(z) <= 1 && y > WINDOW.y && y < SLOT_TOP);
 
-function shell(at: Builder) {
-  at.fill([-18, -3, -26], [BACK + 4, -1, 26], 'sandstone');
-  for (let y = 0; y < TOP; y++) {
-    const tier = tierAt(y);
-    const half = leaning(y, tier);
-    const rise = Math.floor((y - tier.from) * 0.3);
-    at.fill([tier.x0 + rise, y, -half], [tier.x1 - rise, y, half], tier.block);
-    if (y < 18) at.fill([BACK + 1, y, -14], [BACK + 6, y, 14], null);
-    if (y < 34) at.fill([BACK - 6, y, -13], [BACK, y, 13], y > 17 ? 'plasterSand' : 'masonry');
-  }
-  for (let y = 21; y < 29; y++) {
-    const half = leaning(y, tierAt(y));
-    for (let x = 2; x < 44; x += 4) {
-      for (const side of [-1, 1]) at.fill([x, y, side * (half - 1)], [x, y, side * 24], null);
-    }
-  }
-  for (const z of [-9, -5, 4, 8]) at.fill([44, 21, z], [52, 40, z + 1], null);
-  for (let y = 0; y < 38; y++) {
-    const reach = 34 - Math.floor(y * 0.62);
-    for (const x of FINS) at.fill([x, y, -reach], [x + 3, y, reach], 'plasterSand');
-    for (const side of [-1, 1]) {
-      at.fill([BACK - 4, y, side * 14], [BACK + 13 - Math.floor(y * 0.45), y, side * 19], 'plasterSand');
-      if (y > 4 && y < 30) at.fill([BACK + 2, y, side * 16], [BACK + 14, y, side * 17], null);
-    }
+function skin(at: Builder, x: number, y: number, z: number, id: BlockId) {
+  if (at.get(x, y, z)) at.set(x, y, z, id);
+}
+
+function lean(at: Builder, x: number, half: (y: number) => number, top: number) {
+  for (let y = 2; y <= top; y++) {
+    const below = half(y - 1);
+    if (half(y) >= below || half(y - 2) !== below) continue;
+    for (const side of SIDES) at.set(x, y - 2, side * below, `steepTop${out(side)}`);
   }
 }
 
-function facade(at: Builder) {
-  for (const side of [-1, 1]) {
-    for (let y = 0; y < TOP - 3; y++) {
-      const out = 19 - Math.floor(y * 0.28);
-      const wide = 18 - Math.floor(y * 0.12);
-      at.fill([-out, y, side * 7], [0, y, side * wide], 'plasterSand');
-      if (y > 3 && y < 34) at.fill([-out - 1, y, side * 11], [3 - out, y, side * 12], null);
-    }
-  }
-  for (let y = 16; y < 30; y++) {
-    const out = 8 + Math.min(6, Math.floor((y - 15) * 0.8));
-    at.fill([-out, y, -6], [0, y, 6], y % 3 === 0 ? 'sandstone' : 'plasterSand');
-  }
-  at.fill([-14, 24, -1], [-9, 29, 1], null);
-  for (let z = -6; z <= 6; z++) at.set(-11, 18, z, 'friezeW');
-}
-
-function portal(at: Builder) {
-  for (let x = -14; x < 0; x++) {
-    const step = x < -7 ? 2 : x < -5 ? 1 : 0;
-    for (let y = 0; y <= 12 + step; y++) {
-      const half = AXIS_HALF + step - Math.max(0, Math.floor((y - 7 - step) / 2));
-      if (half >= 0) at.fill([x, y, -half], [x, y, half], null);
+function porch(at: Builder) {
+  for (const { x0, x1, half, top, frame } of PASSAGE) {
+    const span = (y: number) => Math.min(half, 1 + Math.floor((top - y) / 2));
+    for (let x = x0; x <= x1; x++) {
+      for (let y = 0; y <= top + 1; y++) {
+        const open = y > top ? -1 : span(y);
+        for (let z = open + 1; z <= half + 3; z++) for (const side of SIDES) skin(at, x, y, side * z, frame ? 'sandstone' : 'ribbedStone');
+        if (open >= 0) at.fill([x, y, -open], [x, y, open], null);
+        if (frame || y === 0 || y > top || open === span(y - 1)) continue;
+        for (const side of SIDES) at.set(x, y - 1, side * span(y - 1), `stairSand${out(side)}I`);
+      }
+      if (frame) lean(at, x, span, top);
     }
   }
 }
 
 function interior(at: Builder) {
   for (let x = 0; x < LENGTH; x++) {
+    const rib = ribAt(x);
+    const half = (y: number) => (rib ? ribHalf(x, rib.core, y) : bayHalf(x, y));
     for (let y = 0; y <= CEILING; y++) {
-      for (const side of [-1, 1]) {
-        const half = innerHalf(x, y, side);
-        at.fill([x, y, 0], [x, y, side * half], null);
-        const pier = pierAt(x) !== null;
-        const wall: BlockId = pier || y === 10 || y === 0 ? 'sandstone' : y < 10 ? (side < 0 ? 'ribbedStone' : 'plasterSand') : 'masonry';
-        at.set(x, y, side * (half + 1), wall);
-        if (pier && y < 10) at.set(x, y, side * (half + 2), wall);
+      const open = half(y);
+      const wall: BlockId = rib || y === 0 ? 'sandstone' : y < 8 ? 'plasterSand' : 'ribbedStone';
+      for (const side of SIDES) {
+        for (let z = open + 1; z <= Math.min(11, open + 4); z++) at.set(x, y, side * z, wall);
+      }
+      if (open >= 0) at.fill([x, y, -open], [x, y, open], null);
+    }
+    if (rib) lean(at, x, half, CEILING);
+    else {
+      for (let y = 7; y < CEILING; y++) {
+        if (half(y + 1) < half(y) && half(y) > 0) for (const side of SIDES) at.set(x, y, side * half(y), `stairSand${out(side)}I`);
       }
     }
   }
 }
 
-function lightWells(at: Builder) {
-  for (const x of [4, 12, 20, 28]) {
-    for (let k = 0; k < 20; k++) at.fill([x, 14 + k, -6 - k], [x + 1, 15 + k, -6 - k], null);
+function sideDoors(at: Builder) {
+  for (const side of SIDES) {
+    const deep = side * 9;
+    at.fill([2, 5, deep], [2, 6, deep], 'sandstone');
+    at.fill([7, 5, deep], [7, 6, deep], 'sandstone');
+    at.fill([3, 0, side * 10], [6, 4, side * 11], null);
+    at.fill([2, 7, deep], [7, 13, deep], 'sandstone');
+    at.fill([3, 9, side * 10], [6, 11, side * 10], 'plasterSand');
+    at.fill([3, 9, deep], [6, 10, deep], null);
+    at.fill([4, 11, deep], [5, 11, deep], null);
+    for (const [x, y] of [[2, 3], [3, 5], [3, 9]]) {
+      at.set(x, y, deep, 'steepTopW');
+      at.set(9 - x, y, deep, 'steepTopE');
+    }
   }
 }
 
-function sunWindow(at: Builder) {
-  for (let y = 0; y < CEILING; y++) {
-    for (let z = -8; z <= 8; z++) {
+function eastEnd(at: Builder) {
+  for (let y = 0; y <= CEILING; y++) {
+    for (let z = -11; z <= 11; z++) at.set(LENGTH, y, z, y === 0 || y === 7 ? 'sandstone' : 'plasterSand');
+  }
+  for (let y = 0; y < SLOT_TOP; y++) {
+    for (let z = -10; z <= 10; z++) {
       if (!inWindow(y, z)) continue;
       at.fill([LENGTH, y, z], [BACK, y, z], null);
       at.set(WINDOW.x, y, z, 'latticeGridZ');
@@ -144,77 +133,74 @@ function sunWindow(at: Builder) {
   at.set(BACK + 1, WINDOW.y, 0, 'sunRingE');
 }
 
-function floors(at: Builder) {
-  for (let x = COURT; x < LENGTH; x++) {
-    const half = x < -20 ? 9 : x < 0 ? 6 : 9;
-    for (let z = -half; z <= half; z++) {
-      if (x < -20 && valueNoise(x + 40, z, 6) > 0.62 && Math.abs(z) > 2) continue;
-      at.set(x, -1, z, 'floorSlab');
-      const above = at.get(x, 0, z);
-      if (x >= -20 && (above === 'sand' || above?.startsWith('sandLayer'))) at.set(x, 0, z, null);
+function exits(at: Builder) {
+  const { x0, x1, near, far, height } = EXIT;
+  for (const side of SIDES) {
+    at.fill([x0 - 2, 0, side * 10], [x1 + 2, 7, side * 10], 'sandstone');
+    at.fill([x0 - 1, 0, side * 10], [x1 + 1, 3, side * 10], null);
+    at.fill([x0, 4, side * 10], [x1, 5, side * 10], null);
+    for (const [x, y] of [[1, 2], [0, 4]]) {
+      at.set(x0 - x, y, side * 10, 'steepTopW');
+      at.set(x1 + x, y, side * 10, 'steepTopE');
     }
+    at.fill([x0, 0, side * 11], [x1, height - 1, side * far], null);
+    at.fill([x0, 0, side * near], [BACK + 1, height - 1, side * far], null);
+    at.fill([x0, -1, side * 11], [BACK, -1, side * far], 'floorSlab');
+    for (const x of [37, 42, 43, 49, 50]) {
+      for (const z of [near - 1, far + 1]) at.fill([x, 0, side * z], [x, height, side * z], 'sandstone');
+      at.fill([x, height, side * near], [x, height, side * far], 'sandstone');
+      at.set(x, height - 2, side * near, side < 0 ? 'steepTopS' : 'steepTopN');
+      at.set(x, height - 2, side * far, `steepTop${out(side)}`);
+    }
+    for (const x of [x0 - 2, x1 + 2]) at.set(x, 0, side * 9, 'urn');
   }
-  at.fill([DAIS.x0, 0, -DAIS.half], [DAIS.x1, 0, DAIS.half], 'sandstone');
-  at.fill([DAIS.x0 + 1, 0, 1 - DAIS.half], [DAIS.x1, 0, DAIS.half - 1], 'floorSlab');
-  at.fill([TABLE - 3, 0, -3], [TABLE + 3, 0, 3], 'floorStar');
+}
+
+function floors(at: Builder) {
+  at.fill([PORCH, -1, -7], [-1, -1, 7], 'floorSlab');
+  at.fill([0, -1, -11], [LENGTH - 1, -1, 11], 'floorSlab');
+  for (const side of SIDES) at.fill([PORCH, -1, side * 3], [DAIS.x0 - 2, -1, side * 3], 'floorDark');
+  at.fill([DAIS.x0, 0, -DAIS.half], [DAIS.x1, 0, DAIS.half], 'floorSlab');
+  at.fill([DAIS.x0 + 1, 0, 1 - DAIS.half], [DAIS.x1 - 1, 0, DAIS.half - 1], 'floorDark');
+  at.fill([DAIS.x0 + 2, 0, 2 - DAIS.half], [DAIS.x1 - 2, 0, DAIS.half - 2], 'floorStar');
   at.fill([DAIS.x0 - 1, 0, -DAIS.half], [DAIS.x0 - 1, 0, DAIS.half], 'stairSandE');
+  at.fill([DAIS.x0, 0, -DAIS.half - 1], [DAIS.x1, 0, -DAIS.half - 1], 'stairSandS');
+  at.fill([DAIS.x0, 0, DAIS.half + 1], [DAIS.x1, 0, DAIS.half + 1], 'stairSandN');
 }
 
 function furnish(at: Builder) {
-  for (const x of [2, 8, 14]) at.set(x, 0, 0, 'carpetX');
-  at.set(16, 1, 9, 'reliefSunN');
-  for (const x of [2, 10, 18, 26]) at.fill([x, 0, -9], [x + 5, 0, -9], 'sandstone');
-  for (const x of [5, 13, 21, 29]) at.set(x, 1, -9, 'lampGlobe');
-  for (const x of [11, 16, 22]) at.set(x, 0, 8, 'lampGlobe');
-  for (let x = 0; x < LENGTH; x++) {
-    for (const side of [-1, 1]) {
-      if (pierAt(x) === null) at.set(x, 9, side * 9, side < 0 ? 'friezeS' : 'friezeN');
+  for (const x of [-22, -16, -10, -4, 2, 8, 14]) at.set(x, 0, 0, 'carpetX');
+  at.set(0, 12, 0, 'trianglesE');
+  for (const side of SIDES) {
+    for (const x of PANELS) {
+      at.fill([x - 3, 0, side * 10], [x + 3, 0, side * 10], 'sandstone');
+      at.set(x, 1, side * 10, side < 0 ? 'trianglesS' : 'trianglesN');
     }
-  }
-  at.set(11, 12, 0, 'lampRing');
-  at.fill([11, 13, 0], [11, CEILING, 0], 'chain');
-  for (const z of [-5, 5]) {
-    at.fill([DAIS.x0 + 1, 1, z], [DAIS.x0 + 1, 2, z], 'sandstone');
-    at.set(DAIS.x0 + 1, 3, z, 'brazier');
-  }
-  for (const x of [-25, -34]) {
-    for (const z of [-7, 7]) {
-      at.fill([x, 0, z], [x + 1, 0, z + 1], 'sandstone');
-      at.fill([x, 1, z], [x, 3, z], 'sandstone');
-      at.set(x, 4, z, 'brazier');
+    for (const x of [-23, -18, -13, -8]) {
+      at.fill([x - 1, 0, side * 6], [x + 1, 0, side * 6], 'sandstone');
+      at.set(x, 1, side * 6, 'brazier');
     }
+    for (const x of [35, 46]) {
+      at.fill([x - 1, 0, side * 15], [x + 1, 2, side * 15], null);
+      at.set(x, 0, side * 15, 'brazier');
+    }
+    for (const x of [1, 9, 29]) at.set(x, 0, side * 7, 'brazier');
+    at.set(DAIS.x0 - 1, 0, side * (DAIS.half + 1), 'sandstone');
+    at.set(DAIS.x0 - 1, 1, side * (DAIS.half + 1), 'brazier');
   }
+  at.set(14, 12, 0, 'lampRing');
+  at.fill([14, 13, 0], [14, CEILING, 0], 'chain');
   at.set(TABLE, 1, 0, 'stoneTableW');
-  at.machine({ x: TABLE, y: 1, z: 0, rotationY: -Math.PI / 2, projectIndex: 0 });
+  at.machine({ x: TABLE, y: 1, z: 0, rotationY: -Math.PI / 2, projectIndex: 1 });
 }
 
 function drifts(at: Builder) {
-  const rest = (x: number, y: number, z: number, depth: number) => {
-    const block = layer(depth);
-    if (block && !at.get(x, y, z) && at.get(x, y - 1, z)) at.set(x, y, z, block);
-  };
-  for (let x = -20; x < LENGTH; x++) {
-    for (let z = -9; z <= 9; z++) {
-      const onDais = x >= DAIS.x0 && Math.abs(z) <= DAIS.half;
-      const entrance = Math.max(0, 1 - (x + 20) / 26);
-      const corner = Math.max(0, Math.abs(z) - 4) / 5;
-      const depth = 7 * valueNoise(x + 9, z + 50, 5) * (corner * 0.9 + entrance * 0.5) - 1.2;
-      if (Math.abs(z) > 2 || x < 1) rest(x, onDais ? 1 : 0, z, depth);
-    }
-  }
-  for (let x = -8; x <= BACK + 4; x++) {
-    for (const side of [-1, 1]) {
-      const wall = TIERS[0].half;
-      for (let d = 1; d <= 9; d++) {
-        const z = side * (wall + d);
-        const pile = 8 * valueNoise(x + side * 90, d * 0.5, 9) * (1 - d / 10) ** 2;
-        const full = Math.floor(pile);
-        for (let y = 0; y <= full; y++) {
-          const now = at.get(x, y, z);
-          if (now && !now.startsWith('sandLayer')) continue;
-          at.set(x, y, z, y < full ? 'sand' : layer((pile - full) * 8));
-        }
-      }
+  for (let x = PORCH; x < LENGTH; x++) {
+    for (let z = -11; z <= 11; z++) {
+      const entrance = Math.max(0, 1 - (x - PORCH) / 26);
+      const corner = Math.max(0, Math.abs(z) - 4) / 6;
+      const block = layer(7 * valueNoise(x + 9, z + 50, 5) * (corner * 0.8 + entrance * 0.4) - 1.2);
+      if (Math.abs(z) > 3 && block && !at.get(x, 0, z) && at.get(x, -1, z)) at.set(x, 0, z, block);
     }
   }
 }
@@ -222,15 +208,14 @@ function drifts(at: Builder) {
 export const hall: Part = {
   name: 'hall',
   origin: HALL_ORIGIN,
-  min: [-48, -4, -37],
-  max: [62, TOP, 37],
+  min: [PORCH, -1, -16],
+  max: [BACK + 1, CEILING, 16],
   build(at) {
-    shell(at);
-    facade(at);
-    portal(at);
+    porch(at);
     interior(at);
-    lightWells(at);
-    sunWindow(at);
+    sideDoors(at);
+    eastEnd(at);
+    exits(at);
     floors(at);
     furnish(at);
     drifts(at);
