@@ -63,11 +63,11 @@ const masonry =
   (x, y) => {
     const rough = noise(x, y, 8, 8, seed) * 0.5 + noise(x, y, 4, 4, seed + 1) * 0.3 + hash(x, y, seed + 2) * 0.2;
     const inset = right ? SIZE - 1 - x : x;
-    const edge = noise(x, y, 8, 8, seed + 5) * 1.6;
-    const joint = y < 1.4 + edge || inset < 1 + edge;
+    const edge = noise(x, y, 8, 8, seed + 5) * 1.3;
+    const joint = y < 0.7 + edge || inset < 0.5 + edge;
     const lip = !joint && (y < 4 + edge || inset < 3.4 + edge);
     const top = y > SIZE - 3 - edge;
-    return scale(STONE, joint ? 0.46 : (0.78 + rough * 0.36) * (lip ? 0.88 : top ? 1.1 : 1));
+    return scale(STONE, joint ? 0.6 : (0.78 + rough * 0.36) * (lip ? 0.88 : top ? 1.1 : 1));
   };
 
 const ribbed: Paint = (x, y) => {

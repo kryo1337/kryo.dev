@@ -177,6 +177,13 @@ for (let k = 0; k < CROWN.fronds; k++) {
   }
 }
 
+function crownAt(x: number, y: number, z: number): boolean {
+  const top = crown.get(`${x},${z}`);
+  if (top === undefined || y > top) return false;
+  const around = [`${x + 1},${z}`, `${x - 1},${z}`, `${x},${z + 1}`, `${x},${z - 1}`].map((key) => crown.get(key) ?? top);
+  return y >= Math.min(top, Math.min(...around) + 1);
+}
+
 const SPIKES = Array.from({ length: 15 }, (_, k) => {
   const angle = k * 2.4;
   const lean = 0.35 + (k / 15) * 0.95;
@@ -269,7 +276,7 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
     {
       from: [-CROWN.reach, -CROWN.drop, -CROWN.reach],
       to: [CROWN.reach + 8, CROWN.rise, CROWN.reach + 8],
-      fill: (x, y, z) => (crown.get(`${x >> 1},${z >> 1}`) === y ? 'palmLeaf' : y > -5 && y < 1 && Math.max(Math.abs(x - 3.5), Math.abs(z - 3.5)) < 2 ? 'palmBark' : null),
+      fill: (x, y, z) => (crownAt(x >> 1, y, z >> 1) ? 'palmLeaf' : y > -5 && y < 1 && Math.max(Math.abs(x - 3.5), Math.abs(z - 3.5)) < 2 ? 'palmBark' : null),
       shade: (x, y) => 0.8 + ((y + CROWN.drop) / (CROWN.drop + CROWN.rise)) * 0.2,
     },
   ],
