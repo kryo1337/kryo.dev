@@ -1,3 +1,5 @@
+const cores = (value) => `Object.defineProperty(navigator, 'hardwareConcurrency', { value: ${value} });`;
+new Function(cores(8))();
 const W = new URL('../../src/world', import.meta.url).pathname;
 const map = await import(W + '/map/index.ts');
 const core = await import(W + '/physics/mc189.ts');
@@ -691,6 +693,13 @@ const yawOf = (d) => DIRS[d][2];
   check('far version: a sector draws both versions while it fades, only one outside the fade, with slack, and reports every switch once', levels === 'near,near,near+far!,near+far,near!,far!,far,near+far!,near+far,far!,near!', levels);
   const heights = [0, 80, 250, 265, 0].map((y) => shown(eyeAt(0, y))).join();
   check('far version: height above the map counts as distance', heights === 'near,near,near+far!,far!,near!', heights);
+  const onPhone = `${cores(2)}
+    const { levelAt } = await import('${W}/render/sectors.ts');
+    let level = 'near';
+    const seen = [[0, 0], [53, 0], [55, 0], [49, 0], [47, 0], [0, 250], [0, 0]].map(([x, y]) => (level = levelAt({ x, y, z: 0 }, { x: -40, z: -40 }, level)));
+    console.log(seen.join());`;
+  const phone = Bun.spawnSync([process.execPath, '-e', onPhone]).stdout.toString().trim();
+  check('far version: a phone draws one version at a time and switches close to the player', phone === 'near,near,far,far,near,far,near', phone);
   removeBlock(0, 70, 0);
   sectors.sectorGeometries(-3);
 }
