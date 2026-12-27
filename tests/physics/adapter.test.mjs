@@ -994,5 +994,34 @@ const yawOf = (d) => DIRS[d][2];
   check('merged water tops: they cover the still water once, face up, and no corner lies inside an edge of another triangle (no T-junctions)', backwards === 0 && junctions === 0 && area >= cells * 0.99 && tops.length < cells / 2, `${cells} open water cells, area ${area}, ${tops.length} triangles, ${junctions} T-junctions, ${backwards} backwards`);
 }
 
+{
+  const { Vector3 } = await import('three');
+  const { placeAtTarget } = await import(W + '/build/placement.ts');
+  const { tappedTable } = await import(W + '/machines/tap.ts');
+  const boxesIn = (x, y, z) => { const out = []; PHYSICS_WORLD.collectBoxes(x + 0.1, y + 0.1, z + 0.1, x + 0.9, y + 0.9, z + 0.9, out); return out.filter((b) => b.minX < x + 1 && b.maxX > x && b.minY < y + 1 && b.maxY > y && b.minZ < z + 1 && b.maxZ > z).length; };
+  resetWorld();
+  placeBlock(0, 60, 0, 'sunRingS');
+  placeBlock(0, 40, 0, 'stoneTableN');
+  const solid = boxesIn(8, 60, 0) > 0 && boxesIn(1, 40, 0) > 0 && boxesIn(0, 60, 0) === 0;
+  removeBlock(0, 60, 0);
+  check('wide pieces are solid in every cell they cover, and stop being solid when they are broken', solid && boxesIn(8, 60, 0) === 0);
+
+  map.layerPositions('lantern', 1);
+  placeBlock(0, 50, 0, 'lantern');
+  check('a new lantern is in the list of lamps for every caller', map.layerPositions('lantern', 1).some(([x, y, z]) => x === 0 && y === 50 && z === 0));
+
+  placeBlock(0, 45, 0, 'stone');
+  placeBlock(0, 46, 0, 'sandLayer3');
+  const onSand = { hit: [0, 46, 0], prev: [0, 47, 0], normalY: 1, yFrac: 0.3, machine: false };
+  const nobody = { minX: 90, minY: 90, minZ: 90, maxX: 91, maxY: 92, maxZ: 91 };
+  check('a block placed on a layer of sand takes its cell', placeAtTarget('sandstone', onSand, new Vector3(0, -1, 0.1), nobody) && blockAt(0, 46, 0) === 'sandstone' && blockAt(0, 47, 0) === undefined);
+
+  const table = WORLD.machines[0];
+  const eye = new Vector3(table.x + 0.5, table.y + 1.62, table.z + 5);
+  const towards = (up, across = 0) => new Vector3(table.x + 0.5 + across, table.y + up, table.z + 0.5).sub(eye).normalize();
+  check('a tap on the hologram finds its table, a tap beside it does not', tappedTable(eye, towards(2.5), 8) === 0 && tappedTable(eye, towards(2.5, 2.5), 8) === null && tappedTable(eye, towards(2.5), 2) === null);
+  resetWorld();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
