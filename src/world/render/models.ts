@@ -299,7 +299,7 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
       coarse: [4, 0.45],
     },
   ],
-  agave: [{ from: [-8, 0, -8], to: [16, 10, 16], fill: agaveAt, coarse: [4, 0.15] }],
+  agave: [{ from: [-8, 0, -8], to: [16, 10, 16], fill: agaveAt, coarse: [2, 0.3] }],
   urn: [
     {
       from: [0, 0, 0],
