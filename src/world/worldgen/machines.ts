@@ -1,10 +1,9 @@
-import { MACHINE_FORWARD, type MachineBox, type MachineSpot } from '../map/layout';
+import { type MachineBox, type MachineSpot } from '../map/layout';
 import { voxelIndex } from '../map/voxels';
 
-const HALF_WIDTH = 0.95;
-const BACK = -0.55 + MACHINE_FORWARD;
-const FRONT = 0.61 + MACHINE_FORWARD;
-const HEIGHT = 2.5;
+const HALF_WIDTH = 1.75;
+const HALF_DEPTH = 1;
+const HEIGHT = 1;
 const CELL_COVER = 0.25;
 
 export function machineBox(m: MachineSpot): MachineBox {
@@ -15,7 +14,7 @@ export function machineBox(m: MachineSpot): MachineBox {
   const xs: number[] = [];
   const zs: number[] = [];
   for (const lx of [-HALF_WIDTH, HALF_WIDTH]) {
-    for (const lz of [BACK, FRONT]) {
+    for (const lz of [-HALF_DEPTH, HALF_DEPTH]) {
       xs.push(cx + lx * cos + lz * sin);
       zs.push(cz - lx * sin + lz * cos);
     }

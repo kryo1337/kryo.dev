@@ -7,7 +7,7 @@ import { PALETTE } from './build/palette';
 import SaveDialog from './build/SaveDialog';
 import { useBuildMode } from './build/useBuildMode';
 import LoadingOverlay from './LoadingOverlay';
-import { Cabinets, preloadScreen } from './machines/ArcadeMachine';
+import { preloadScreen } from './machines/HologramTable';
 import Machines from './machines/Machines';
 import ProjectPanel from './machines/ProjectPanel';
 import { mapVersions, resetWorld, WORLD } from './map';
@@ -102,7 +102,6 @@ export default function World() {
           <Decorations version={versions.decor} />
           <Lanterns version={versions.lanterns} />
           {!LOW_END && <Particles />}
-          <Cabinets />
           <Machines near={near} />
 
           <Player
