@@ -146,6 +146,8 @@ export function withPackedUv(shader: Shader) {
   shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv /= ${UV_UNITS.toFixed(1)};`);
 }
 
+const UV_INSET = 0.08;
+
 export function withFaceUv(shader: Shader) {
   shader.vertexShader = shader.vertexShader.replace(
     '#include <uv_vertex>',
@@ -153,7 +155,9 @@ export function withFaceUv(shader: Shader) {
 vMapUv = vec2(
   uv.x < 0.5 ? -cellAt.z : uv.x < 1.5 ? cellAt.z : uv.x > 4.5 ? -cellAt.x : cellAt.x,
   uv.x < 1.5 || uv.x > 3.5 ? cellAt.y : uv.x < 2.5 ? -cellAt.z : cellAt.z
-);`
+);
+int corner = gl_VertexID & 3;
+vMapUv += vec2(corner == 1 || corner == 2 ? -1.0 : 1.0, corner > 1 ? -1.0 : 1.0) * (uv.y + ${UV_INSET.toFixed(2)}) / ${POSITION_UNITS.toFixed(1)};`
   );
 }
 

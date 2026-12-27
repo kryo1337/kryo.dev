@@ -464,7 +464,9 @@ function meshModelCells(cells: ModelCell[], c: number, id: ModelId, x: number, y
         if (codeAt(cx + dx, cy + dy, cz + dz) === c && coveredAcross(modelBoxes(id, cx + dx, cy + dy, cz + dz, coarse), box, dir)) continue;
       }
       const surfaces = FACE_SURFACES[material];
-      emitFace(dir === 2 ? surfaces.top : dir === 3 ? surfaces.bottom : surfaces.side, cx, cy, cz, box, dir, true);
+      const surface = dir === 2 ? surfaces.top : dir === 3 ? surfaces.bottom : surfaces.side;
+      if (coarse && SURFACE_GROUPS[surface]) continue;
+      emitFace(surface, cx, cy, cz, box, dir, true);
       if (shade < 1) paintTone(shade);
     }
   }
