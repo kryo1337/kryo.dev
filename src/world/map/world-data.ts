@@ -32,7 +32,7 @@ const globalStore = globalThis as unknown as {
 
 export const WORLD = DEV ? (globalStore.__kryoVoxelWorld ??= createWorld()) : createWorld();
 
-export const SPAWN: [number, number, number] = [-30.5, 4.6, 0.5];
+export const SPAWN: [number, number, number] = [-128.5, 5, 0.5];
 export const SPAWN_YAW = Math.PI / 2;
 
 export function isSolid(x: number, y: number, z: number): boolean {

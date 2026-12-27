@@ -2,8 +2,11 @@ import { valueNoise } from './noise';
 
 export const PLAZA_LEVEL = 4;
 
-const PLAZA = { x0: -46, x1: 84, z0: -34, z1: 34 };
-const PLAZA_BLEND = 40;
+const FLATS = [
+  { x0: -44, x1: 150, z0: -76, z1: 76 },
+  { x0: -150, x1: -40, z0: -38, z1: 38 },
+];
+const PLAZA_BLEND = 34;
 
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -25,9 +28,7 @@ function openDunes(x: number, z: number): number {
 }
 
 export function duneHeight(x: number, z: number): number {
-  const dx = Math.max(PLAZA.x0 - x, 0, x - PLAZA.x1);
-  const dz = Math.max(PLAZA.z0 - z, 0, z - PLAZA.z1);
-  const away = Math.hypot(dx, dz);
+  const away = Math.min(...FLATS.map(({ x0, x1, z0, z1 }) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))));
   const flat = PLAZA_LEVEL - 0.6 + 1.1 * valueNoise(x + 11, z - 7, 14);
   if (away === 0) return flat;
   return flat + (openDunes(x, z) + 1 - flat) * smooth(0, PLAZA_BLEND, away);
