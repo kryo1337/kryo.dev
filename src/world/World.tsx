@@ -4,6 +4,7 @@ import type { LineSegments, Mesh } from 'three';
 import { personalProjects } from '@/projects';
 import BlockHighlight from './build/BlockHighlight';
 import { PALETTE } from './build/palette';
+import ProblemsDialog from './build/ProblemsDialog';
 import SaveDialog from './build/SaveDialog';
 import { useBuildMode } from './build/useBuildMode';
 import LoadingOverlay from './LoadingOverlay';
@@ -58,7 +59,7 @@ export default function World() {
   const [composer, setComposer] = useState<Composer | null>(null);
   const [scale, setScale] = useState(1);
   const [mounted, setMounted] = useState(false);
-  const { building, leaving, selected, pickBlock, leave } = useBuildMode(locked && !TOUCH);
+  const { building, dialog, selected, pickBlock, leave } = useBuildMode(locked && !TOUCH);
   const onMapChange = useCallback(() => setVersions(mapVersions()), []);
   const highlightRef = useRef<LineSegments>(null);
   const setSunRef = useCallback((m: Mesh | null) => setSun(m), []);
@@ -147,7 +148,9 @@ export default function World() {
         />
       )}
 
-      {BUILD_ENABLED && leaving && (
+      {BUILD_ENABLED && dialog === 'problems' && <ProblemsDialog onBack={requestLock} />}
+
+      {BUILD_ENABLED && dialog === 'save' && (
         <SaveDialog
           onLeave={() => {
             leave();
@@ -158,9 +161,9 @@ export default function World() {
         />
       )}
 
-      {!locked && !leaving && activeProject === null && resumeHint && <ResumeHint onResume={requestLock} />}
+      {!locked && !dialog && activeProject === null && resumeHint && <ResumeHint onResume={requestLock} />}
 
-      {!locked && !leaving && activeProject === null && !resumeHint && (
+      {!locked && !dialog && activeProject === null && !resumeHint && (
         <PauseMenu
           onPlay={requestLock}
           onSpawn={() => arrive(null)}

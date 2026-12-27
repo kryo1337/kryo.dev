@@ -38,7 +38,7 @@ export function useBlockEditing({
     const t = target.current;
     if (!t || t.machine) return;
     let changed: boolean;
-    if (button === LEFT) changed = breakTarget(t);
+    if (button === LEFT) changed = breakTarget(t, playerBox());
     else if (isTrapdoor(t)) changed = !repeat && toggleTrapdoor(t);
     else changed = placeAtTarget(selectedBlock, t, lookDir.current, playerBox());
     if (changed) onMapChange();

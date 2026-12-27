@@ -2,10 +2,11 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { type BlockId, changedCells } from '../map';
 import { BUILD_ENABLED } from '../player/input';
 import { PALETTE } from './palette';
+import { buildProblems } from './saving';
 
 export function useBuildMode(locked: boolean) {
   const [building, setBuilding] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  const [dialog, setDialog] = useState<'save' | 'problems' | null>(null);
   const [selected, setSelected] = useState(0);
 
   const pickBlock = useCallback((id: BlockId) => {
@@ -15,13 +16,14 @@ export function useBuildMode(locked: boolean) {
 
   const leave = useCallback(() => {
     setBuilding(false);
-    setLeaving(false);
+    setDialog(null);
   }, []);
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (!locked || e.code !== 'KeyB' || e.repeat) return;
-    if (building && changedCells() > 0) {
-      setLeaving(true);
+    const unsaved = building && changedCells() > 0;
+    if (unsaved || (!building && buildProblems().length)) {
+      setDialog(unsaved ? 'save' : 'problems');
       document.exitPointerLock();
     } else {
       setBuilding(!building);
@@ -38,7 +40,7 @@ export function useBuildMode(locked: boolean) {
     const keyDown = (e: KeyboardEvent) => onKeyDown(e);
     const wheel = (e: WheelEvent) => onWheel(e);
     const lockChange = () => {
-      if (document.pointerLockElement) setLeaving(false);
+      if (document.pointerLockElement) setDialog(null);
     };
     window.addEventListener('keydown', keyDown);
     window.addEventListener('wheel', wheel);
@@ -50,5 +52,5 @@ export function useBuildMode(locked: boolean) {
     };
   }, []);
 
-  return { building, leaving: leaving && !locked, selected, pickBlock, leave };
+  return { building, dialog: locked ? null : dialog, selected, pickBlock, leave };
 }

@@ -27,6 +27,8 @@ export interface Blueprint {
   parts: readonly Part[];
 }
 
+export type BuiltWorld = WorldContent & { builders: Uint8Array };
+
 export const WORLD_PART = 'world';
 const PART_NAME = /^[a-z][a-z0-9-]*$/;
 
@@ -37,13 +39,15 @@ export function partAt(parts: readonly Part[], x: number, y: number, z: number):
   return parts.findLast((part) => within(part, x - part.origin[0], y - part.origin[1], z - part.origin[2]));
 }
 
-function builderOf(part: Part, world: WorldContent): Builder {
-  const { voxels } = world;
+function builderOf(part: Part, world: BuiltWorld, number: number): Builder {
+  const { voxels, builders } = world;
   const [ox, oy, oz] = part.origin;
   const set: Builder['set'] = (x, y, z, id) => {
     if (!within(part, x, y, z)) throw new Error(`${part.name} builds outside its box at ${x} ${y} ${z}`);
-    if (voxelIndex(ox + x, oy + y, oz + z) < 0) throw new Error(`${part.name} leaves the map at ${x} ${y} ${z}`);
+    const index = voxelIndex(ox + x, oy + y, oz + z);
+    if (index < 0) throw new Error(`${part.name} leaves the map at ${x} ${y} ${z}`);
     setVoxel(voxels, ox + x, oy + y, oz + z, id ?? undefined);
+    builders[index] = number;
   };
   return {
     set,
@@ -60,7 +64,10 @@ function builderOf(part: Part, world: WorldContent): Builder {
       const box = machineBox(placed);
       world.machines.push(placed);
       world.machineBoxes.push(box);
-      for (const cell of machineCells(box)) world.machineCells.add(cell);
+      for (const cell of machineCells(box)) {
+        world.machineCells.add(cell);
+        builders[cell] = number;
+      }
     },
     plant(kind, x, y, z) {
       const spot = { x: ox + x, y: oy + y, z: oz + z, v: Math.floor(hash2(x * 7 + ox, z * 13 + oz) * 60) };
@@ -71,14 +78,16 @@ function builderOf(part: Part, world: WorldContent): Builder {
   };
 }
 
-export function buildParts({ ground, parts }: Blueprint): WorldContent {
+export function buildParts({ ground, parts }: Blueprint): BuiltWorld {
   const names = new Set<string>([WORLD_PART]);
   for (const { name } of parts) {
     if (names.has(name) || !PART_NAME.test(name)) throw new Error(`Bad or repeated part name: ${name}`);
     names.add(name);
   }
-  const world: WorldContent = {
-    voxels: createVoxels(),
+  const voxels = createVoxels();
+  const world: BuiltWorld = {
+    voxels,
+    builders: new Uint8Array(voxels.codes.length),
     machines: [],
     machineCells: new Set(),
     machineBoxes: [],
@@ -86,7 +95,7 @@ export function buildParts({ ground, parts }: Blueprint): WorldContent {
     decorCells: new Set(),
   };
   ground(world.voxels);
-  for (const part of parts) part.build(builderOf(part, world));
+  parts.forEach((part, i) => part.build(builderOf(part, world, i + 1)));
   for (const spots of Object.values(world.decor)) {
     const open = spots.filter((spot) => {
       const y = decorSupportY(spot);

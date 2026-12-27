@@ -1,5 +1,6 @@
-import { BLOCK_IDS, type BlockId, CODES, LIQUID_KIND } from '../map/blocks';
-import { setVoxel, SIZE_Y, SIZE_Z, voxelAt, voxelCode, voxelIndex, type Voxels, X0, Y0, Z0 } from '../map/voxels';
+import { BLOCK_IDS, type BlockId, CODES, LIQUID_KIND, type ModelId, WIDE_MODEL_IDS } from '../map/blocks';
+import { setVoxel, SIZE_Y, SIZE_Z, voxelAt, voxelIndex, type Voxels, X0, Y0, Z0 } from '../map/voxels';
+import { modelAt } from '../render/models';
 import { type Part, partAt, WORLD_PART } from './parts';
 
 export interface Edit {
@@ -13,6 +14,13 @@ export interface Edit {
 }
 
 type Cell = [number, number, number];
+type Contacts = (index: number) => number[];
+
+interface Surroundings {
+  saved?: readonly Edit[];
+  machineCells?: ReadonlySet<number>;
+  builders?: Uint8Array;
+}
 
 const HEADER = `# Blocks changed by hand in build mode. Save in the game rewrites this file.
 # part x y z before > after
@@ -24,13 +32,15 @@ const AIR = 'air';
 const NAMED = 12;
 const NO_CELLS: ReadonlySet<number> = new Set();
 
+const WIDE_CODES = new Set<number>(WIDE_MODEL_IDS.map((id) => CODES[id]));
+
 const NEIGHBOURS: Cell[] = [
+  [0, -1, 0],
   [1, 0, 0],
   [-1, 0, 0],
-  [0, 1, 0],
-  [0, -1, 0],
   [0, 0, 1],
   [0, 0, -1],
+  [0, 1, 0],
 ];
 
 const OUTSIDE: Cell = [X0 - 1, Y0, Z0];
@@ -39,6 +49,8 @@ const isBlock = (code: number) => code > 0 && !LIQUID_KIND[code];
 const nameOf = (id: string | null | undefined) => id ?? AIR;
 const idOf = (name: string) => (name === AIR ? null : name);
 const isKnown = (id: string | null): id is BlockId | null => id === null || Object.hasOwn(CODES, id);
+const cellName = ({ part, x, y, z }: Edit) => `${part} ${x} ${y} ${z}`;
+const lineOf = (edit: Edit) => `${cellName(edit)} ${nameOf(edit.was)} > ${nameOf(edit.now)}${edit.floating ? ' floating' : ''}`;
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const compareEdits = (a: Edit, b: Edit) => compareText(a.part, b.part) || a.x - b.x || a.z - b.z || a.y - b.y;
 
@@ -59,8 +71,23 @@ export const formatEdits = (edits: readonly Edit[]): string =>
   HEADER +
   [...edits]
     .sort(compareEdits)
-    .map(({ part, x, y, z, was, now, floating }) => `${part} ${x} ${y} ${z} ${nameOf(was)} > ${nameOf(now)}${floating ? ' floating' : ''}\n`)
+    .map((edit) => `${lineOf(edit)}\n`)
     .join('');
+
+export function mergeEdits(current: string, base: string, next: string): string {
+  const [merged, before, mine] = [current, base, next].map((text) => new Map(parseEdits(text).map((edit) => [cellName(edit), lineOf(edit)])));
+  const clashes: string[] = [];
+  for (const cell of new Set([...before.keys(), ...mine.keys()])) {
+    const line = mine.get(cell);
+    const found = merged.get(cell);
+    if (line === before.get(cell) || line === found) continue;
+    if (found !== before.get(cell)) clashes.push(cell);
+    else if (line === undefined) merged.delete(cell);
+    else merged.set(cell, line);
+  }
+  if (clashes.length) throw new Error(`edits.txt has other changes to the same cells: ${clashes.join(', ')}. Undo yours there to save the rest.`);
+  return formatEdits(parseEdits([...merged.values()].join('\n')));
+}
 
 const originOf = (parts: readonly Part[], name: string) =>
   name === WORLD_PART ? ([0, 0, 0] as const) : parts.find((part) => part.name === name)?.origin;
@@ -77,24 +104,60 @@ export function applyEdits(voxels: Voxels, edits: readonly Edit[], parts: readon
   }
 }
 
-function hangingGroups(voxels: Voxels, added: ReadonlyMap<number, Cell>, machineCells: ReadonlySet<number>): Cell[][] {
-  const holds = (cell: Cell, index: number) => machineCells.has(index) || isBlock(voxelCode(voxels, ...cell));
+function cellAt(index: number): Cell {
+  const y = index % SIZE_Y;
+  const column = (index - y) / SIZE_Y;
+  const z = column % SIZE_Z;
+  return [(column - z) / SIZE_Z + X0, y + Y0, z + Z0];
+}
+
+function cellsOf({ codes }: Voxels, index: number): Cell[] {
+  const cell = cellAt(index);
+  if (!WIDE_CODES.has(codes[index])) return [cell];
+  const [x, y, z] = cell;
+  const pieces = modelAt(BLOCK_IDS[codes[index] - 1] as ModelId, x, y, z).filter(({ boxes }) => boxes.length);
+  return [cell, ...pieces.map(({ offset: [dx, dy, dz] }): Cell => [x + dx, y + dy, z + dz])];
+}
+
+function widePieces(voxels: Voxels): Map<number, number[]> {
+  const pieces = new Map<number, number[]>();
+  voxels.codes.forEach((code, anchor) => {
+    if (!code || !WIDE_CODES.has(code)) return;
+    for (const cell of cellsOf(voxels, anchor)) {
+      const index = voxelIndex(...cell);
+      pieces.set(index, [...(pieces.get(index) ?? []), anchor]);
+    }
+  });
+  return pieces;
+}
+
+function contactsIn(voxels: Voxels, machineCells: ReadonlySet<number>): Contacts {
+  const holds = (index: number) => machineCells.has(index) || isBlock(voxels.codes[index]);
+  let pieces: Map<number, number[]> | undefined;
+  return (index) => {
+    const wide = (pieces ??= widePieces(voxels));
+    return cellsOf(voxels, index)
+      .flatMap(([x, y, z]) => NEIGHBOURS.map(([dx, dy, dz]) => voxelIndex(x + dx, y + dy, z + dz)))
+      .flatMap((next) => [next, ...(wide.get(next) ?? [])])
+      .filter((other) => other >= 0 && other !== index && holds(other));
+  };
+}
+
+function hangingGroups(added: ReadonlySet<number>, contacts: Contacts): number[][] {
   const seen = new Set<number>();
-  const hanging: Cell[][] = [];
-  for (const [start, cell] of added) {
+  const hanging: number[][] = [];
+  for (const start of added) {
     if (seen.has(start)) continue;
     seen.add(start);
-    const group = [cell];
+    const group = [start];
     let held = false;
     for (let i = 0; i < group.length; i++) {
-      const [x, y, z] = group[i];
-      for (const [dx, dy, dz] of NEIGHBOURS) {
-        const next: Cell = [x + dx, y + dy, z + dz];
-        const index = voxelIndex(...next);
-        if (added.has(index)) {
-          if (!seen.has(index)) group.push(next);
-          seen.add(index);
-        } else if (holds(next, index)) held = true;
+      for (const other of contacts(group[i])) {
+        if (!added.has(other)) held = true;
+        else if (!seen.has(other)) {
+          seen.add(other);
+          group.push(other);
+        }
       }
     }
     if (!held) hanging.push(group);
@@ -106,32 +169,47 @@ export function diffEdits(
   before: Voxels,
   after: Voxels,
   parts: readonly Part[],
-  { saved = [], machineCells = NO_CELLS }: { saved?: readonly Edit[]; machineCells?: ReadonlySet<number> } = {}
+  { saved = [], machineCells = NO_CELLS, builders }: Surroundings = {}
 ): Edit[] {
+  const changed: number[] = [];
+  for (let i = 0; i < before.codes.length; i++) if (before.codes[i] !== after.codes[i]) changed.push(i);
+  const added = new Set(changed.filter((i) => isBlock(after.codes[i])));
+  const contacts = contactsIn(after, machineCells);
+
+  const builderOf = (index: number) => parts[(builders?.[index] ?? 0) - 1]?.name;
+  const boxOf = (index: number) => partAt(parts, ...cellAt(index))?.name ?? WORLD_PART;
   const owners = new Map(saved.map((edit) => [voxelIndex(...(placed(parts, edit) ?? OUTSIDE)), edit.part]));
-  const edits = new Map<number, Edit>();
-  const added = new Map<number, Cell>();
-  for (let i = 0; i < before.codes.length; i++) {
-    if (before.codes[i] === after.codes[i]) continue;
-    const y = i % SIZE_Y;
-    const column = (i - y) / SIZE_Y;
-    const z = column % SIZE_Z;
-    const cell: Cell = [(column - z) / SIZE_Z + X0, y + Y0, z + Z0];
-    const part = owners.get(i) ?? partAt(parts, ...cell)?.name ?? WORLD_PART;
-    const [ox, oy, oz] = originOf(parts, part)!;
-    edits.set(i, {
-      part,
-      x: cell[0] - ox,
-      y: cell[1] - oy,
-      z: cell[2] - oz,
-      was: BLOCK_IDS[before.codes[i] - 1] ?? null,
-      now: BLOCK_IDS[after.codes[i] - 1] ?? null,
-      floating: false,
-    });
-    if (isBlock(after.codes[i])) added.set(i, cell);
+  for (const i of changed) {
+    if (owners.has(i)) continue;
+    const held = before.codes[i] ? [i] : contacts(i).filter((other) => !added.has(other));
+    if (held.length) owners.set(i, held.map(builderOf).find(Boolean) ?? boxOf(i));
   }
-  for (const cell of hangingGroups(after, added, machineCells).flat()) edits.get(voxelIndex(...cell))!.floating = true;
-  return [...edits.values()].sort(compareEdits);
+  const spreading = [...added].filter((i) => owners.has(i));
+  for (const i of spreading) {
+    for (const other of contacts(i)) {
+      if (!added.has(other) || owners.has(other)) continue;
+      owners.set(other, owners.get(i)!);
+      spreading.push(other);
+    }
+  }
+
+  const floating = new Set(hangingGroups(added, contacts).flat());
+  return changed
+    .map((i) => {
+      const part = owners.get(i) ?? boxOf(i);
+      const [ox, oy, oz] = originOf(parts, part)!;
+      const [x, y, z] = cellAt(i);
+      return {
+        part,
+        x: x - ox,
+        y: y - oy,
+        z: z - oz,
+        was: BLOCK_IDS[before.codes[i] - 1] ?? null,
+        now: BLOCK_IDS[after.codes[i] - 1] ?? null,
+        floating: floating.has(i),
+      };
+    })
+    .sort(compareEdits);
 }
 
 export function checkEdits(
@@ -142,10 +220,10 @@ export function checkEdits(
 ): string[] {
   const problems: string[] = [];
   const byCell = new Map<number, Edit>();
-  const added = new Map<number, Cell>();
+  const added = new Set<number>();
   for (const edit of edits) {
     const cell = placed(parts, edit);
-    const at = `${edit.part} ${edit.x} ${edit.y} ${edit.z}`;
+    const at = cellName(edit);
     if (!cell) {
       problems.push(`${at}: there is no part called ${edit.part}`);
       continue;
@@ -168,14 +246,14 @@ export function checkEdits(
     if (was === now) problems.push(`${where}: the entry changes nothing`);
     if (now && machineCells.has(index)) problems.push(`${where}: ${now} is inside a project table`);
     byCell.set(index, edit);
-    if (now && isBlock(CODES[now])) added.set(index, cell);
+    if (now && isBlock(CODES[now])) added.add(index);
   }
   const edited = { codes: generated.codes.slice() };
   applyEdits(edited, edits, parts);
-  for (const group of hangingGroups(edited, added, machineCells)) {
-    const blocks = group.map((cell) => byCell.get(voxelIndex(...cell))!);
+  for (const group of hangingGroups(added, contactsIn(edited, machineCells))) {
+    const blocks = group.map((index) => byCell.get(index)!);
     if (blocks.every((edit) => edit.floating)) continue;
-    const names = blocks.slice(0, NAMED).map(({ part, x, y, z, now }) => `${part} ${x} ${y} ${z} ${nameOf(now)}`);
+    const names = blocks.slice(0, NAMED).map((edit) => `${cellName(edit)} ${nameOf(edit.now)}`);
     const more = blocks.length > NAMED ? ` and ${blocks.length - NAMED} more` : '';
     problems.push(`${blocks.length} added ${blocks.length === 1 ? 'block hangs' : 'blocks hang'} in the air: ${names.join(', ')}${more}`);
   }

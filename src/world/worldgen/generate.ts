@@ -12,10 +12,11 @@ export function checkBlueprint(blueprint = BLUEPRINT, text = EDITS_TEXT) {
 
 export function* generateWorld(blueprint = BLUEPRINT, text = EDITS_TEXT): Generator<undefined, void> {
   if (WORLD.generated) return;
-  const { world, edits, problems } = checkBlueprint(blueprint, text);
+  const { world: built, edits, problems } = checkBlueprint(blueprint, text);
+  const { builders, ...world } = built;
   if (problems.length) console.warn(`The saved edits do not fit the generated world:\n${problems.join('\n')}`);
   yield;
-  keepGenerated({ voxels: world.voxels, machineCells: world.machineCells, parts: blueprint.parts, text, problems });
+  keepGenerated({ voxels: world.voxels, machineCells: world.machineCells, builders, parts: blueprint.parts, text, problems });
   applyEdits(world.voxels, edits, blueprint.parts);
   fillWorld(world);
   yield;
