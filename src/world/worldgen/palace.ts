@@ -8,10 +8,10 @@ import { palm, stairs } from './shapes';
 
 export const PODIUM = 8;
 export const TERRACE = 22;
-export const UPPER = 32;
+const UPPER = 32;
 export const NECK = { x0: -16, x1: 60, half: 15, top: 50 };
 export const DISH = { x0: -52, x1: 108, half: 72, from: 48, to: 68, floor: 64, rim: 74, wall: 13 };
-export const EDGE = { x0: -38, x1: 88, half: 74 };
+const EDGE = { x0: -38, x1: 88, half: 74 };
 export const SIDES = [-1, 1] as const;
 
 const FLIGHTS = [-28, 80];
@@ -32,7 +32,7 @@ interface Slab {
   block: Row;
 }
 
-export function onFace(at: Builder, dir: Facing, plane: number): Put {
+function onFace(at: Builder, dir: Facing, plane: number): Put {
   if (dir === 'W') return (u, y, out, id) => at.set(plane - out, y, u, id);
   if (dir === 'E') return (u, y, out, id) => at.set(plane + out, y, u, id);
   if (dir === 'N') return (u, y, out, id) => at.set(u, y, plane - out, id);

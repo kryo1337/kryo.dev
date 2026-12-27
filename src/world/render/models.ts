@@ -1,10 +1,10 @@
 import { AXES, AXIS_MODELS, type BlockId, FACING_MODELS, FACINGS, MODEL_IDS, type ModelId, PLAIN_MODELS, WIDE_MODEL_IDS } from '../map/blocks';
 import type { Box } from './mesher';
 
-export const CUBES = 8;
+const CUBES = 8;
 const CELL = CUBES ** 3;
 
-export type Fill = (x: number, y: number, z: number) => BlockId | null;
+type Fill = (x: number, y: number, z: number) => BlockId | null;
 
 interface Design {
   from: readonly [number, number, number];
@@ -16,7 +16,7 @@ interface Design {
   coarse?: readonly [step: number, share: number];
 }
 
-export interface ModelQuad {
+interface ModelQuad {
   box: Box;
   dir: number;
   material: BlockId;

@@ -5,7 +5,7 @@ import { buttress, DISH, niche, NECK, planter, PODIUM, SIDES, TERRACE } from './
 import type { Builder, Part } from './parts';
 import { palm, stairs } from './shapes';
 
-export const PORTAL = { half: 14.5, y: 29 };
+const PORTAL = { half: 14.5, y: 29 };
 
 const LANDING = TERRACE + 2;
 const EYE = 4.8;
