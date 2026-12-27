@@ -109,7 +109,7 @@ const strata =
   (x, y) => {
     const wave = noise(x, y, 16, 16, seed) * 7;
     const band = noise(x, y + wave, 32, 16, seed + 1) * 0.7 + noise(x, y + wave, 64, 4, seed + 4) * 0.3;
-    const crack = noise(x, y, 4, 16, seed + 2) > 0.87 ? 0.66 : 1;
+    const crack = noise(x, y, 32, 8, seed + 2) > 0.84 ? 0.9 : 1;
     return scale(base, (0.8 + band * 0.36) * crack * grain(x, y, seed + 3, 0.12));
   };
 
