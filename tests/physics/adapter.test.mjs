@@ -22,6 +22,7 @@ const liquid = (id) => id !== undefined && map.LIQUID_KIND[map.CODES[id]] > 0;
 const shaped = (id) => id !== undefined && !liquid(id) && (map.SHAPED_IDS.includes(id) || ['hedge', 'lantern', 'stairBrick'].includes(id));
 const fullAt = (x, y, z) => { const id = blockAt(x, y, z); return id !== undefined && !liquid(id) && !shaped(id); };
 const empty = (x, y, z) => blockAt(x, y, z) === undefined && !isMachineCell(x, y, z);
+const { CORNERS } = await import(W + '/render/grid.ts');
 const unpack = (m, v) => {
   const blocks = m.groups[mesher.WATER_GROUP] * 4;
   const water = v >= blocks;
@@ -30,7 +31,9 @@ const unpack = (m, v) => {
   const position = Array.from(at.subarray(i, i + 3), (n) => n / packing.POSITION_UNITS);
   if (water) return { position, normal: Array.from(at.subarray(i + 3, i + 6), (n) => n / packing.WATER_NORMAL_UNITS), uv: Array.from(at.subarray(i + 6, i + 8), (n) => n / packing.UV_UNITS) };
   const rest = m.bytes.subarray(v * 8, v * 8 + 8);
-  return { position, normal: Array.from(rest.subarray(0, 3), (n) => n / packing.BLOCK_NORMAL_UNITS), uv: Array.from(rest.subarray(4, 6), (n) => n / packing.UV_UNITS), surface: rest[3], color: [...rest.subarray(6, 8)], light: at[i + 3] };
+  const [d, grown] = rest.subarray(4, 6);
+  for (let a = 0; grown && a < 3; a++) if (a !== d >> 1) position[a] += (CORNERS[d][v % 4][a] ? -1 : 1) / packing.POSITION_UNITS;
+  return { position, normal: Array.from(rest.subarray(0, 3), (n) => n / packing.BLOCK_NORMAL_UNITS), d, grown, surface: rest[3], color: [...rest.subarray(6, 8)], light: at[i + 3] };
 };
 const cells = (pred) => { const out = []; forEachVoxel(WORLD.voxels, (x, y, z, id) => { if (Math.abs(x) <= 37 && Math.abs(z) <= 37 && pred(id)) out.push([x, y, z, id]); }); return out.sort((a, b) => a[0] - b[0] || a[2] - b[2] || a[1] - b[1]); };
 function approach(x, y, z, d) {
@@ -631,12 +634,12 @@ const yawOf = (d) => DIRS[d][2];
     const quads = [];
     let chunks = 0;
     for (const c of dirty) {
-      const m = sectors.chunkMeshes[c];
+      const m = mesher.meshChunk(c, false);
       const before = quads.length;
       for (let q = 0; m && q < m.flips.length; q++) {
         const v = (k) => {
-          const { position: [x, y, z], normal, uv, surface = 'water', color = [], light = 0 } = unpack(m, k);
-          return [...[x - ox, y - oy, z - oz, ...normal, ...uv, ...color, light].map(f), surface].join(',');
+          const { position: [x, y, z], normal, uv = [], d = 2, surface = 'water', color = [], light = 0 } = unpack(m, k);
+          return [...[x - ox, y - oy, z - oz, ...normal, ...uv, d, ...color, light].map(f), surface].join(',');
         };
         if (unpack(m, q * 4).position[1] >= oy - 1) quads.push(`${[0, 1, 2, 3].map((k) => v(q * 4 + k)).join('|')}#${m.flips[q]}`);
       }
@@ -884,22 +887,63 @@ const yawOf = (d) => DIRS[d][2];
     if (id === 'hedge') { hedges++; return; }
     for (const b of liquid(id) ? [[0, 0, 0, 1, WATER_TOP, 1]] : mesher.drawBoxes(id, x, y, z)) {
       boxes++;
-      if (!b.every((c, i) => fits([x, y, z][i % 3] + c, POSITION_UNITS, 32767) && fits(c, UV_UNITS, 127) && fits(1 - c, UV_UNITS, 127))) inexact.add(id);
+      if (!b.every((c, i) => fits([x, y, z][i % 3] + c, POSITION_UNITS, 32767))) inexact.add(id);
     }
   });
-  check('packed vertices: every box corner of the world is a whole number of position and uv units, inside their integer ranges', inexact.size === 0 && boxes > 1e6, `${boxes} boxes, inexact: ${[...inexact].join(' ') || 'none'}, ${hedges} hedges of random height left out`);
+  check('packed vertices: every box corner of the world is a whole number of position units, inside their integer ranges', inexact.size === 0 && boxes > 1e6, `${boxes} boxes, inexact: ${[...inexact].join(' ') || 'none'}, ${hedges} hedges of random height left out`);
 
   grid.lightWorld();
   const same = (a, b) => Math.abs(a - b) < 1e-9;
   const mod = (n) => n - Math.floor(n + 1e-9);
   const AO = new Set([0.18, 0.33, 0.58, 1].map((n) => Math.fround(n)));
-  const bad = { position: new Set(), uv: new Set(), normal: new Set(), shade: new Set(), slope: new Set() };
+  const spans = (corners) => [0, 1, 2].map((a) => [Math.min(...corners.map(({ position }) => position[a])), Math.max(...corners.map(({ position }) => position[a]))]);
+  const areaOf = (box) => box.filter(([lo, hi]) => hi > lo).reduce((n, [lo, hi]) => n * (hi - lo), 1);
+  const faceArea = (box, d) => {
+    let area = 0;
+    const [xs, ys, zs] = box.map(([lo, hi], a) => (a === d >> 1 ? [Math.floor(lo - (d & 1 ? 0 : 1e-3)), Math.floor(lo - (d & 1 ? 0 : 1e-3))] : [Math.floor(lo), Math.ceil(hi) - 1]));
+    for (let x = xs[0]; x <= xs[1]; x++) for (let y = ys[0]; y <= ys[1]; y++) for (let z = zs[0]; z <= zs[1]; z++) {
+      const id = blockAt(x, y, z);
+      if (id === undefined) continue;
+      for (const b of mesher.drawBoxes(id, x, y, z)) {
+        if (!same([x, y, z][d >> 1] + b[(d >> 1) + (d & 1 ? 0 : 3)], box[d >> 1][0])) continue;
+        area += box.reduce((n, [lo, hi], a) => (a === d >> 1 ? n : n * Math.max(0, Math.min(hi, [x, y, z][a] + b[a + 3]) - Math.max(lo, [x, y, z][a] + b[a]))), 1);
+      }
+    }
+    return area;
+  };
+  const areas = (m) => {
+    const out = new Map();
+    for (let q = 0; q < m.groups[LAVA_GROUP]; q++) {
+      const corners = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
+      const box = spans(corners);
+      const { d, surface } = corners[0];
+      const key = `${surface},${d},${box[d >> 1][0]}`;
+      out.set(key, (out.get(key) ?? 0) + areaOf(box));
+    }
+    return out;
+  };
+  let joined = 0, single = 0, grownQuads = 0;
+  const uneven = [], loose = [];
+  const bad = { position: new Set(), side: new Set(), normal: new Set(), shade: new Set(), slope: new Set() };
   let vertices = 0, sloped = 0;
   for (let c = 0; c < CHUNKS * CHUNKS; c++) {
     const m = mesher.meshChunk(c);
     if (!m) continue;
+    const plain = mesher.meshChunk(c, false);
+    joined += m.flips.length;
+    single += plain.flips.length;
+    const [want, got] = [areas(plain), areas(m)];
+    if (want.size !== got.size || [...want].some(([key, area]) => Math.abs(area - (got.get(key) ?? 0)) > 1e-6)) uneven.push(c);
     for (let q = 0; q < m.flips.length; q++) {
       const corners = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
+      if (corners[0].grown) {
+        const box = spans(corners);
+        grownQuads++;
+        if (!corners.every(({ grown, normal, surface, d }) => grown && surface === corners[0].surface && d === corners[0].d && normal[d >> 1] === (d & 1 ? -1 : 1))) loose.push(`${c}:${q}`);
+        else if (Math.abs(faceArea(box, corners[0].d) - areaOf(box)) > 1e-6) loose.push(`${c}:${q} ${blockAt(...box.map(([lo]) => Math.floor(lo)))} ${box.join(' ')}`);
+        for (const { color, light } of corners) if (!(AO.has(Math.fround(color[0] / SHADE_UNITS)) && toned(color[1]) && lit(light))) bad.shade.add('merged');
+        continue;
+      }
       const slope = q < m.groups[LAVA_GROUP] && corners.some(({ normal }) => normal.filter((n) => n === 0).length !== 2);
       const normal = slope ? faceOf(corners) : corners[0].normal;
       const axis = normal.findIndex((n) => Math.abs(n) === 1);
@@ -915,7 +959,7 @@ const yawOf = (d) => DIRS[d][2];
       if (slope && !(id.startsWith('sand') && corners.every((corner) => Math.abs(Math.hypot(...corner.normal) - 1) < 0.02))) bad.normal.add(id);
       const wet = liquid(id);
       const shapes = wet ? [[0, 0, 0, 1, WATER_TOP, 1], [0, WATER_TOP, 0, 1, 1, 1]] : mesher.drawBoxes(id, ...cell);
-      for (const { position, uv, color, light } of corners) {
+      for (const { position, uv, d, color, light } of corners) {
         vertices++;
         const p = position.map((n, a) => n - cell[a]);
         if (wet && !shapes.some((b) => p.every((n, a) => same(mod(n), mod(b[a])) || same(mod(n), mod(b[a + 3]))))) {
@@ -924,25 +968,27 @@ const yawOf = (d) => DIRS[d][2];
         } else if (!wet && !shapes.some((b) => p.every((n, a) => same(n, b[a]) || same(n, b[a + 3])))) bad.position.add(id);
         if (flat) {
           const want = axis === 0 ? [normal[0] > 0 ? 1 - p[2] : p[2], p[1]] : axis === 1 ? [p[0], normal[1] > 0 ? 1 - p[2] : p[2]] : [normal[2] > 0 ? p[0] : 1 - p[0], p[1]];
-          if (!want.every((n, i) => (wet ? Math.abs(mod(n - uv[i] + 0.5) - 0.5) <= 0.5 / UV_UNITS + 1e-9 : same(n, uv[i])))) bad.uv.add(id);
+          if (uv ? !want.every((n, i) => Math.abs(mod(n - uv[i] + 0.5) - 0.5) <= 0.5 / UV_UNITS + 1e-9) : normal[axis] !== (d & 1 ? -1 : 1) || d >> 1 !== axis) bad.side.add(id);
         }
         if (!wet && !(AO.has(Math.fround(color[0] / SHADE_UNITS)) && toned(color[1]) && lit(light))) bad.shade.add(id);
       }
     }
   }
   const failures = Object.entries(bad).filter(([, ids]) => ids.size).map(([kind, ids]) => `${kind}: ${[...ids].slice(0, 5).join(' ')}`);
-  check('packed vertices: the meshed world decodes to exact box corners, uvs, axis normals and the four AO values', failures.length === 0 && vertices > 2e6 && SURFACES.length <= 128, `${vertices} vertices, ${sloped} on liquid slopes, ${SURFACES.length} surfaces ${failures.join('; ')}`);
+  check('packed vertices: the meshed world decodes to exact box corners, sides, axis normals and the four AO values', failures.length === 0 && vertices > 1e6 && SURFACES.length <= 128, `${vertices} vertices, ${sloped} on liquid slopes, ${SURFACES.length} surfaces ${failures.join('; ')}`);
+
+  check('merged faces: every one lies on faces of the blocks it covers, and per side, plane and surface they cover the same area as single faces', loose.length === 0 && uneven.length === 0 && grownQuads > 1000 && joined < single, `${single} faces in ${joined} quads, ${grownQuads} merged, off faces: ${loose.slice(0, 5).join('; ')}, uneven chunks ${uneven.slice(0, 5)}`);
 
   const { modelAt, modelBoxes } = await import(W + '/render/models.ts');
   const inCell = (box) => box.every((n) => n >= 0 && n <= 1 && whole(n * 16)) && [0, 1, 2].every((a) => box[a] < box[a + 3]);
-  const loose = map.MODEL_IDS.filter((id) => {
+  const unfit = map.MODEL_IDS.filter((id) => {
     for (let x = 0; x < 6; x++) for (let y = 0; y < 6; y++) {
       const cells = modelAt(id, x, y, x);
       if (!cells.length || !cells.every(({ quads, boxes }) => quads.length && quads.every(({ box, shade }) => inCell(box) && shade > 0 && shade <= 1) && boxes.every(inCell)) || !modelBoxes(id, x, y, x).every(inCell)) return true;
     }
     return false;
   });
-  check(`small-cube models: all ${map.MODEL_IDS.length} are made of eighths of a block and stay inside their cells`, loose.length === 0, loose.join(' '));
+  check(`small-cube models: all ${map.MODEL_IDS.length} are made of eighths of a block and stay inside their cells`, unfit.length === 0, unfit.join(' '));
 
   const tops = [], corners = new Set();
   let area = 0, backwards = 0;

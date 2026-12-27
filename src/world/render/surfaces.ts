@@ -2,7 +2,7 @@ import { BLOCK_DEFS, BlockDef, BlockId } from '../map/blocks';
 import { PLANT_TEXTURES } from './layers';
 
 const SOLID_GROUP = 0;
-const LEAVES_GROUP = 1;
+export const LEAVES_GROUP = 1;
 const BLEND_GROUP = 2;
 export const LAVA_GROUP = 3;
 export const CUTOUT_GROUP = 4;

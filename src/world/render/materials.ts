@@ -1,6 +1,6 @@
 import { Color, CustomBlending, DataArrayTexture, DoubleSide, Material, MeshDepthMaterial, MeshStandardMaterial, OneFactor, ZeroFactor } from 'three';
 import { LIGHT_UNITS, POSITION_UNITS, SKY_UNITS, TONE_FLOOR, TONE_STEPS } from './packing';
-import { withFog, withLeafSway, withPackedColor, withPackedUv, withSurface } from './shading';
+import { withFaceUv, withFog, withLeafSway, withPackedColor, withSurface } from './shading';
 import { SHADOW_FAR, SHADOW_NEAR, SUN_COLOR } from '../scene/sky';
 import { createLavaMaterial } from './lava';
 
@@ -49,9 +49,9 @@ export function createBlockMaterial(map: DataArrayTexture, variant: Variant): Me
   const warm = `vec3(${WARM.r.toFixed(4)}, ${WARM.g.toFixed(4)}, ${WARM.b.toFixed(4)})`;
   material.onBeforeCompile = (shader) => {
     withFog(shader, 'vertex', 'max(skyOpen, uOpenness)');
-    withSurface(shader);
+    withSurface(shader, true);
     if (variant === 'leaves') withLeafSway(shader, LEAF_SWAY * POSITION_UNITS);
-    withPackedUv(shader);
+    withFaceUv(shader);
     withPackedColor(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float blockLight;\nvarying float vBlockLight;\nvarying float vSkyLight;')
@@ -96,8 +96,8 @@ export function createSolidDepthMaterial(): MeshDepthMaterial {
 export function createCutoutDepthMaterial(): MeshDepthMaterial {
   const material = new MeshDepthMaterial();
   material.onBeforeCompile = (shader) => {
-    withSurface(shader);
-    withPackedUv(shader);
+    withSurface(shader, true);
+    withFaceUv(shader);
   };
   material.customProgramCacheKey = () => 'voxel-depth-cutout';
   return material;

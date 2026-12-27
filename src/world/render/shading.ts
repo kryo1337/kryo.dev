@@ -2,7 +2,7 @@ import { ShaderChunk, WebGLProgramParametersWithUniforms } from 'three';
 import { SKY_GLSL } from '../scene/sky';
 import { LAMP_BRDF_GLSL, LAMP_DIFFUSE_GLSL, LAMPS } from './lamps';
 import { layerOf } from './layers';
-import { SHADE_UNITS, UV_UNITS } from './packing';
+import { POSITION_UNITS, SHADE_UNITS, UV_UNITS } from './packing';
 import { SURFACE_TABLE } from './textures';
 
 export type Shader = WebGLProgramParametersWithUniforms;
@@ -134,27 +134,35 @@ export function withUpNormal(shader: Shader) {
   );
 }
 
-const sampleLayer = (uv: string, layer: string, repeat: boolean) =>
-  repeat ? `textureGrad(map, vec3(fract(${uv}), ${layer}), dFdx(${uv}), dFdy(${uv}))` : `texture(map, vec3(${uv}, ${layer}))`;
-
-function withLayerMap(shader: Shader, layer: string, repeat: boolean) {
+function withLayerMap(shader: Shader, layer: string, repeat = true) {
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <map_pars_fragment>', 'uniform sampler2DArray map;')
-    .replace('#include <map_fragment>', `vec4 sampledDiffuseColor = ${sampleLayer('vMapUv', layer, repeat)};\ndiffuseColor *= sampledDiffuseColor;`);
+    .replace('#include <map_fragment>', `vec4 sampledDiffuseColor = texture(map, vec3(${repeat ? 'vMapUv' : 'clamp(vMapUv, 0.0, 1.0)'}, ${layer}));\ndiffuseColor *= sampledDiffuseColor;`);
 }
 
-export const withLayer = (shader: Shader, path: string) => withLayerMap(shader, layerOf(path).toFixed(1), true);
+export const withLayer = (shader: Shader, path: string) => withLayerMap(shader, layerOf(path).toFixed(1));
 
 export function withPackedUv(shader: Shader) {
   shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv /= ${UV_UNITS.toFixed(1)};`);
+}
+
+export function withFaceUv(shader: Shader) {
+  shader.vertexShader = shader.vertexShader.replace(
+    '#include <uv_vertex>',
+    `vec3 cellAt = position / ${POSITION_UNITS.toFixed(1)};
+vMapUv = vec2(
+  uv.x < 0.5 ? -cellAt.z : uv.x < 1.5 ? cellAt.z : uv.x > 4.5 ? -cellAt.x : cellAt.x,
+  uv.x < 1.5 || uv.x > 3.5 ? cellAt.y : uv.x < 2.5 ? -cellAt.z : cellAt.z
+);`
+  );
 }
 
 export function withPackedColor(shader: Shader) {
   shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\nvColor /= ${SHADE_UNITS.toFixed(1)};`);
 }
 
-export function withSurface(shader: Shader) {
-  withLayerMap(shader, 'vTint.w', false);
+export function withSurface(shader: Shader, repeat = false) {
+  withLayerMap(shader, 'vTint.w', repeat);
   shader.uniforms.surfaceTable = { value: SURFACE_TABLE };
   shader.vertexShader = shader.vertexShader
     .replace(

@@ -2,23 +2,25 @@ import { BLOCK_IDS, BlockId, CODES, Facing, FACINGS, FALLING, LIQUID_KIND, LIQUI
 import { hash2, valueNoise } from '../map/noise';
 import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
 import { blockAt, WORLD } from '../map/world-data';
-import { DIRS, LIGHT, SKY, SKY_REACH } from './grid';
+import { CORNERS, DIRS, LIGHT, SKY, SKY_REACH } from './grid';
+import { DEAD, mergeFlat } from './merge';
 import { isModel, modelAt, modelBoxes } from './models';
 import {
   BLOCK_NORMAL_UNITS,
   BYTES,
   COLOR_AT,
   FLOW_UNITS,
+  GROWN_AT,
   LIGHT_AT,
   LIGHT_UNITS,
   POSITION_UNITS,
   SHADE_UNITS,
   SHORTS,
+  SIDE_AT,
   SKY_UNITS,
   SURFACE_AT,
   TONE_FLOOR,
   TONE_STEPS,
-  UV_AT,
   UV_UNITS,
   WATER_NORMAL_AT,
   WATER_NORMAL_UNITS,
@@ -34,6 +36,7 @@ export type Box = readonly [number, number, number, number, number, number];
 
 export interface ChunkMesh {
   groups: Int32Array;
+  parts: Int32Array;
   shorts: Int16Array;
   bytes: Int8Array;
   water: Int16Array;
@@ -210,15 +213,6 @@ export function drawBoxes(id: BlockId, x: number, y: number, z: number): Box[] {
   return SHAPES[id] ?? FULL;
 }
 
-const CORNERS = [
-  [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]],
-  [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]],
-  [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]],
-  [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]],
-  [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]],
-  [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]],
-] as const;
-
 const AO_CURVE = [0.18, 0.33, 0.58, 1].map((brightness) => Math.round(brightness * SHADE_UNITS));
 
 const WATER = LIQUID_KIND[CODES.water];
@@ -356,11 +350,16 @@ function addLight(x: number, y: number, z: number) {
   lightCount++;
 }
 
+export const PARTS = { detailNear: 0, sandNear: 1, both: 2, sandFar: 3, detailFar: 4 };
+const PART_COUNT = 5;
+
+const part = PARTS.both;
 let quads = 0;
 let waterQuads = 0;
 let sShorts = new Int16Array(0);
 let sBytes = new Int8Array(0);
 let sFlips = new Uint8Array(0);
+let sParts = new Uint8Array(0);
 let sWater = new Int16Array(0);
 let sWaterFlips = new Uint8Array(0);
 
@@ -380,6 +379,8 @@ function addQuad(water: boolean): number {
   sShorts = grown(sShorts, (quads + 1) * 4 * SHORTS);
   sBytes = grown(sBytes, (quads + 1) * 4 * BYTES);
   sFlips = grown(sFlips, quads + 1);
+  sParts = grown(sParts, quads + 1);
+  sParts[quads] = part;
   return quads++;
 }
 
@@ -395,14 +396,12 @@ function writeVertex(surface: number, v: number, x: number, y: number, z: number
   at[i] = Math.round((x + p[0]) * POSITION_UNITS);
   at[i + 1] = Math.round((y + p[1]) * POSITION_UNITS);
   at[i + 2] = Math.round((z + p[2]) * POSITION_UNITS);
-  const u = Math.round((d === 0 ? 1 - p[2] : d === 1 ? p[2] : d === 5 ? 1 - p[0] : p[0]) * UV_UNITS);
-  const w = Math.round((d === 2 ? 1 - p[2] : d === 3 ? p[2] : p[1]) * UV_UNITS);
   if (water) {
     sWater[i + WATER_NORMAL_AT] = Math.round(nx * WATER_NORMAL_UNITS);
     sWater[i + WATER_NORMAL_AT + 1] = Math.round(ny * WATER_NORMAL_UNITS);
     sWater[i + WATER_NORMAL_AT + 2] = Math.round(nz * WATER_NORMAL_UNITS);
-    sWater[i + WATER_UV_AT] = u;
-    sWater[i + WATER_UV_AT + 1] = w;
+    sWater[i + WATER_UV_AT] = Math.round((d === 0 ? 1 - p[2] : d === 1 ? p[2] : d === 5 ? 1 - p[0] : p[0]) * UV_UNITS);
+    sWater[i + WATER_UV_AT + 1] = Math.round((d === 2 ? 1 - p[2] : d === 3 ? p[2] : p[1]) * UV_UNITS);
     return;
   }
   const j = v * BYTES;
@@ -410,8 +409,8 @@ function writeVertex(surface: number, v: number, x: number, y: number, z: number
   sBytes[j + 1] = Math.round(ny * BLOCK_NORMAL_UNITS);
   sBytes[j + 2] = Math.round(nz * BLOCK_NORMAL_UNITS);
   sBytes[j + SURFACE_AT] = surface;
-  sBytes[j + UV_AT] = u;
-  sBytes[j + UV_AT + 1] = w;
+  sBytes[j + SIDE_AT] = d;
+  sBytes[j + GROWN_AT] = 0;
 }
 
 function emitFace(surface: number, x: number, y: number, z: number, b: Box, d: number, shaded: boolean, sandy = false) {
@@ -753,30 +752,36 @@ function mergeStillTops(x0: number, z0: number) {
 }
 
 function pack(): ChunkMesh {
-  const groupOf = (q: number) => SURFACE_GROUPS[sBytes[q * 4 * BYTES + SURFACE_AT]];
-  const groups = new Int32Array(WATER_GROUP + 2);
-  for (let q = 0; q < quads; q++) groups[groupOf(q) + 1]++;
-  groups[WATER_GROUP + 1] = waterQuads;
-  for (let g = 1; g < groups.length; g++) groups[g] += groups[g - 1];
-  const next = groups.slice(0, WATER_GROUP);
+  const slots = PART_COUNT + WATER_GROUP - 1;
+  const slotOf = (q: number) => {
+    const group = SURFACE_GROUPS[sBytes[q * 4 * BYTES + SURFACE_AT]];
+    return group ? PART_COUNT + group - 1 : sParts[q];
+  };
+  const starts = new Int32Array(slots + 1);
+  for (let q = 0; q < quads; q++) if (sParts[q] !== DEAD) starts[slotOf(q) + 1]++;
+  for (let g = 1; g <= slots; g++) starts[g] += starts[g - 1];
+  const total = starts[slots];
+  const next = starts.slice();
   const mesh: ChunkMesh = {
-    groups,
-    shorts: new Int16Array(quads * 4 * SHORTS),
-    bytes: new Int8Array(quads * 4 * BYTES),
+    groups: Int32Array.of(0, ...starts.subarray(PART_COUNT), total + waterQuads),
+    parts: starts.slice(0, PART_COUNT + 1),
+    shorts: new Int16Array(total * 4 * SHORTS),
+    bytes: new Int8Array(total * 4 * BYTES),
     water: sWater.slice(0, waterQuads * 4 * WATER_SHORTS),
-    flips: new Uint8Array(quads + waterQuads),
+    flips: new Uint8Array(total + waterQuads),
   };
   for (let q = 0; q < quads; q++) {
-    const t = next[groupOf(q)]++;
+    if (sParts[q] === DEAD) continue;
+    const t = next[slotOf(q)]++;
     for (let k = 0; k < 4 * SHORTS; k++) mesh.shorts[t * 4 * SHORTS + k] = sShorts[q * 4 * SHORTS + k];
     for (let k = 0; k < 4 * BYTES; k++) mesh.bytes[t * 4 * BYTES + k] = sBytes[q * 4 * BYTES + k];
     mesh.flips[t] = sFlips[q];
   }
-  mesh.flips.set(sWaterFlips.subarray(0, waterQuads), quads);
+  mesh.flips.set(sWaterFlips.subarray(0, waterQuads), total);
   return mesh;
 }
 
-export function meshChunk(chunk: number): ChunkMesh | null {
+export function meshChunk(chunk: number, merged = true): ChunkMesh | null {
   const codes = WORLD.voxels.codes;
   const x0 = Math.floor(chunk / CHUNKS) * CHUNK;
   const z0 = (chunk % CHUNKS) * CHUNK;
@@ -815,6 +820,7 @@ export function meshChunk(chunk: number): ChunkMesh | null {
     }
   }
   if (waterQuads) mergeStillTops(x0 + X0, z0 + Z0);
+  if (merged) mergeFlat({ shorts: sShorts, bytes: sBytes, parts: sParts }, quads);
   return quads || waterQuads ? pack() : null;
 }
 
