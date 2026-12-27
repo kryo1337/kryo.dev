@@ -3,7 +3,7 @@ import { hash2, valueNoise } from '../map/noise';
 import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
 import { blockAt, WORLD } from '../map/world-data';
 import { DUNE_CELL, isDune, sandNormal, sandTone, sandTop, SANDY, slopeSand } from './dunes';
-import { CORNERS, DIRS, LIGHT, SKY, SKY_REACH } from './grid';
+import { CORNERS, DIRS, LIGHT, SKY, SKY_FULL } from './grid';
 import { DEAD, mergeFlat } from './merge';
 import { isModel, modelAt, modelBoxes, type ModelCell } from './models';
 import {
@@ -311,7 +311,7 @@ function addLight(x: number, y: number, z: number) {
   const i = cellAt(x, y, z);
   if (i === OUTSIDE || (i >= 0 && OPAQUE[WORLD.voxels.codes[i]])) return;
   lightSum += i === ABOVE ? 0 : LIGHT[i];
-  skySum += i === ABOVE ? SKY_REACH : SKY[i];
+  skySum += i === ABOVE ? SKY_FULL : SKY[i];
   lightCount++;
 }
 
@@ -321,7 +321,7 @@ const SLOTS = PART_COUNT + WATER_GROUP - 1;
 
 let part = PARTS.both;
 const packedLight = () =>
-  lightCount ? Math.floor((lightSum * LIGHT_UNITS) / (lightCount * 15)) + SKY_UNITS * Math.floor((skySum * LIGHT_UNITS) / (lightCount * SKY_REACH)) : 0;
+  lightCount ? Math.floor((lightSum * LIGHT_UNITS) / (lightCount * 15)) + SKY_UNITS * Math.floor((skySum * LIGHT_UNITS) / (lightCount * SKY_FULL)) : 0;
 
 let quads = 0;
 let waterQuads = 0;

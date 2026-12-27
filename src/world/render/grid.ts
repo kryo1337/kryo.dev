@@ -31,12 +31,13 @@ for (let code = 0; code < LAVA.length; code++) if (LAVA[code]) SOURCE[code] = 1;
 
 export const LIGHT = new Uint8Array(SIZE_X * SIZE_Y * SIZE_Z);
 
-function spread(grid: Uint8Array, buckets: number[][], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+type Costs = readonly [step: number, tallStep: number];
+
+function spread(grid: Uint8Array, buckets: number[][], [step, tallStep]: Costs, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
   const codes = WORLD.voxels.codes;
-  for (let level = buckets.length - 1; level > 1; level--) {
+  for (let level = buckets.length - 1; level > tallStep; level--) {
     const list = buckets[level];
-    const next = buckets[level - 1];
-    const lit = level - 1;
+    const lit = level - step;
     for (let k = 0; k < list.length; k++) {
       const i = list[k];
       if (grid[i] !== level) continue;
@@ -44,38 +45,74 @@ function spread(grid: Uint8Array, buckets: number[][], x0: number, x1: number, y
       const column = (i - y) / SIZE_Y;
       const z = column % SIZE_Z;
       const x = (column - z) / SIZE_Z;
-      const visit = (n: number) => {
-        if (grid[n] < lit && !OPAQUE[codes[n]]) {
-          grid[n] = lit;
-          next.push(n);
+      const visit = (n: number, value: number) => {
+        if (grid[n] < value && !OPAQUE[codes[n]]) {
+          grid[n] = value;
+          buckets[value].push(n);
         }
       };
-      if (x < x1) visit(i + ROW);
-      if (x > x0) visit(i - ROW);
-      if (y < y1) visit(i + 1);
-      if (y > y0) visit(i - 1);
-      if (z < z1) visit(i + SIZE_Y);
-      if (z > z0) visit(i - SIZE_Y);
+      const aside = (n: number, c: number) => visit(n, step !== tallStep && y >= tallFrom[c] && y < tallTo[c] ? level - tallStep : lit);
+      if (x < x1) aside(i + ROW, column + SIZE_Z);
+      if (x > x0) aside(i - ROW, column - SIZE_Z);
+      if (y < y1) visit(i + 1, lit);
+      if (y > y0) visit(i - 1, lit);
+      if (z < z1) aside(i + SIZE_Y, column + 1);
+      if (z > z0) aside(i - SIZE_Y, column - 1);
     }
   }
 }
 
-export const SKY_REACH = 30;
+const LAMP_COSTS: Costs = [1, 1];
+const SKY_COSTS: Costs = [4, 1];
+const SKY_REACH = 30;
+export const SKY_FULL = SKY_REACH * SKY_COSTS[0];
+export const TALL_SPACE = 34;
+const TALL_REACH = SKY_FULL / SKY_COSTS[1];
 export const SKY = new Uint8Array(SIZE_X * SIZE_Y * SIZE_Z);
 
 const roofs = new Uint8Array(SIZE_X * SIZE_Z);
+const tallFrom = new Uint8Array(SIZE_X * SIZE_Z);
+const tallTo = new Uint8Array(SIZE_X * SIZE_Z);
+
+function findTallSpace(column: number, roof: number) {
+  const codes = WORLD.voxels.codes;
+  const base = column * SIZE_Y;
+  tallFrom[column] = tallTo[column] = 0;
+  let cover = roof - 1;
+  for (let y = roof - 2; y >= -1 && cover >= TALL_SPACE; y--) {
+    if (y >= 0 && !OPAQUE[codes[base + y]]) continue;
+    if (cover - y - 1 >= TALL_SPACE) {
+      tallFrom[column] = y + 1;
+      tallTo[column] = cover;
+      return;
+    }
+    cover = y;
+  }
+}
+
+function hasTallSpace(x0: number, x1: number, z0: number, z1: number): boolean {
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (tallTo[x * SIZE_Z + z]) return true;
+  return false;
+}
+
+function roofOf(column: number): number {
+  const codes = WORLD.voxels.codes;
+  const base = column * SIZE_Y;
+  let y = SIZE_Y;
+  while (y > 0 && !OPAQUE[codes[base + y - 1]]) y--;
+  return y;
+}
 
 function openSky(x0: number, x1: number, z0: number, z1: number) {
-  const codes = WORLD.voxels.codes;
   for (let x = x0; x <= x1; x++) {
     for (let z = z0; z <= z1; z++) {
       const column = x * SIZE_Z + z;
       const base = column * SIZE_Y;
-      let y = SIZE_Y;
-      while (y > 0 && !OPAQUE[codes[base + y - 1]]) y--;
+      const y = roofOf(column);
       roofs[column] = y;
       SKY.fill(0, base, base + y);
-      SKY.fill(SKY_REACH, base + y, base + SIZE_Y);
+      SKY.fill(SKY_FULL, base + y, base + SIZE_Y);
+      findTallSpace(column, y);
     }
   }
 }
@@ -83,7 +120,7 @@ function openSky(x0: number, x1: number, z0: number, z1: number) {
 export function spreadSky(x0 = 0, x1 = SIZE_X - 1, z0 = 0, z1 = SIZE_Z - 1) {
   const codes = WORLD.voxels.codes;
   openSky(x0, x1, z0, z1);
-  const buckets: number[][] = Array.from({ length: SKY_REACH + 1 }, () => []);
+  const buckets: number[][] = Array.from({ length: SKY_FULL + 1 }, () => []);
   for (let x = x0; x <= x1; x++) {
     for (let z = z0; z <= z1; z++) {
       const column = x * SIZE_Z + z;
@@ -92,7 +129,7 @@ export function spreadSky(x0 = 0, x1 = SIZE_X - 1, z0 = 0, z1 = SIZE_Z - 1) {
         if (!inside) return;
         for (let y = roofs[column]; y < roofs[neighbour]; y++) {
           if (OPAQUE[codes[neighbour * SIZE_Y + y]]) continue;
-          buckets[SKY_REACH].push(base + y);
+          buckets[SKY_FULL].push(base + y);
         }
       };
       reach(x < x1, column + SIZE_Z);
@@ -112,7 +149,7 @@ export function spreadSky(x0 = 0, x1 = SIZE_X - 1, z0 = 0, z1 = SIZE_Z - 1) {
       edge(z === z1 && z1 < SIZE_Z - 1, column + 1);
     }
   }
-  spread(SKY, buckets, x0, x1, 0, SIZE_Y - 1, z0, z1);
+  spread(SKY, buckets, SKY_COSTS, x0, x1, 0, SIZE_Y - 1, z0, z1);
 }
 
 const emptyBuckets = (): number[][] => Array.from({ length: 16 }, () => []);
@@ -132,7 +169,7 @@ export function lightWorld() {
     LIGHT[i] = 15;
     buckets[15].push(i);
   }
-  spread(LIGHT, buckets, 0, SIZE_X - 1, 0, SIZE_Y - 1, 0, SIZE_Z - 1);
+  spread(LIGHT, buckets, LAMP_COSTS, 0, SIZE_X - 1, 0, SIZE_Y - 1, 0, SIZE_Z - 1);
   spreadSky();
 }
 
@@ -185,7 +222,7 @@ export function relight(
       if (z === z1 && z1 < SIZE_Z - 1) for (let y = y0; y <= y1; y++) seed(base + SIZE_Y + y);
     }
   }
-  spread(LIGHT, buckets, x0, x1, y0, y1, z0, z1);
+  spread(LIGHT, buckets, LAMP_COSTS, x0, x1, y0, y1, z0, z1);
   k = 0;
   for (let x = x0; x <= x1; x++) {
     for (let z = z0; z <= z1; z++) {
@@ -200,10 +237,12 @@ export function relight(
 }
 
 export function resky(minX: number, maxX: number, minZ: number, maxZ: number, dirty: Set<number>) {
-  const x0 = Math.max(0, minX - X0 - SKY_REACH);
-  const x1 = Math.min(SIZE_X - 1, maxX - X0 + SKY_REACH);
-  const z0 = Math.max(0, minZ - Z0 - SKY_REACH);
-  const z1 = Math.min(SIZE_Z - 1, maxZ - Z0 + SKY_REACH);
+  const windowOf = (reach: number) =>
+    [Math.max(0, minX - X0 - reach), Math.min(SIZE_X - 1, maxX - X0 + reach), Math.max(0, minZ - Z0 - reach), Math.min(SIZE_Z - 1, maxZ - Z0 + reach)] as const;
+  const close = windowOf(SKY_REACH);
+  const wasTall = hasTallSpace(...close);
+  for (let x = minX - X0; x <= maxX - X0; x++) for (let z = minZ - Z0; z <= maxZ - Z0; z++) findTallSpace(x * SIZE_Z + z, roofOf(x * SIZE_Z + z));
+  const [x0, x1, z0, z1] = wasTall || hasTallSpace(...close) ? windowOf(TALL_REACH) : close;
   const rows: Uint8Array[] = [];
   for (let x = x0; x <= x1; x++) rows.push(SKY.slice((x * SIZE_Z + z0) * SIZE_Y, (x * SIZE_Z + z1 + 1) * SIZE_Y));
   spreadSky(x0, x1, z0, z1);

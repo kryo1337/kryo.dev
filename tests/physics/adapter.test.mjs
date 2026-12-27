@@ -1000,6 +1000,33 @@ const yawOf = (d) => DIRS[d][2];
 
   check('merged faces: every one lies on faces of the blocks it covers, and per side, plane and surface they cover the same area as single faces', loose.length === 0 && uneven.length === 0 && grownQuads > 1000 && joined < single, `${single} faces in ${joined} quads, ${grownQuads} merged, off faces: ${loose.slice(0, 5).join('; ')}, uneven chunks ${uneven.slice(0, 5)}`);
 
+  const codes = WORLD.voxels.codes;
+  const kept = codes.slice();
+  const cellOf = (x, y, z) => ((x - map.X0) * map.SIZE_Z + z - map.Z0) * map.SIZE_Y + y;
+  const stone = map.CODES.stone;
+  const roofed = [grid.TALL_SPACE + 10, grid.TALL_SPACE - 1].map((height) => {
+    codes.fill(0);
+    for (let x = map.X0; x < map.X0 + map.SIZE_X; x++) for (let z = map.Z0; z < map.Z0 + map.SIZE_Z; z++) {
+      codes[cellOf(x, 0, z)] = stone;
+      if (Math.abs(x) < 75 && Math.abs(z) < 75) codes[cellOf(x, height + 1, z)] = stone;
+    }
+    grid.lightWorld();
+    const level = (x) => grid.SKY[cellOf(x, 1, 0)] / grid.SKY_FULL;
+    const levels = [-76, -75, -74, -65, 0].map(level);
+    const edits = [[20, 1, 3, stone], [20, 1, 3, 0], [-40, height, -40, stone], [30, height + 1, 30, 0]].map(([x, y, z, code]) => {
+      codes[cellOf(x, y, z)] = code;
+      grid.resky(x, x, z, z, new Set());
+      const edited = grid.SKY.slice();
+      grid.lightWorld();
+      return Buffer.compare(edited, grid.SKY) === 0;
+    });
+    return { levels, edits };
+  });
+  codes.set(kept);
+  grid.lightWorld();
+  const falls = ({ levels }, step) => [1, 1, 1 - step, 1 - 10 * step].every((n, i) => near(levels[i], n, 1e-9));
+  check('sky light: under a roof it falls by 1/30 per block, under a very high one by a quarter of that, and edits below equal a from-scratch build', falls(roofed[0], 1 / 120) && falls(roofed[1], 1 / 30) && roofed[0].levels[4] > 0.35 && roofed[1].levels[4] === 0 && roofed.every(({ edits }) => edits.every(Boolean)), roofed.map(({ levels, edits }) => `${levels.map((n) => n.toFixed(2))} ${edits}`).join('; '));
+
   const dunes = await import(W + '/render/dunes.ts');
   const sizes = { near: 0, far: 0, open: 0, covered: 0 };
   const rough = [];
