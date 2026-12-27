@@ -32,8 +32,8 @@ const globalStore = globalThis as unknown as {
 
 export const WORLD = DEV ? (globalStore.__kryoVoxelWorld ??= createWorld()) : createWorld();
 
-export const SPAWN: [number, number, number] = [0.5, 1, -4.6];
-export const SPAWN_YAW = Math.PI;
+export const SPAWN: [number, number, number] = [-30.5, 4.6, 0.5];
+export const SPAWN_YAW = Math.PI / 2;
 
 export function isSolid(x: number, y: number, z: number): boolean {
   return SOLID[voxelCode(WORLD.voxels, x, y, z)] === 1;
@@ -91,9 +91,10 @@ const NEIGHBOUR_OFFSETS: [number, number, number][] = [
   [0, 0, -1],
 ];
 
-export type TrackedId = 'glowstone' | 'lamp' | 'lantern';
+export const TRACKED = ['glowstone', 'lamp', 'lantern', 'lampGlow', 'lampRing', 'lampGlobe', 'brazier'] as const satisfies readonly BlockId[];
 
-const TRACKED: TrackedId[] = ['glowstone', 'lamp', 'lantern'];
+export type TrackedId = (typeof TRACKED)[number];
+
 const tracked = new Map<number, Set<number>>(TRACKED.map((id) => [CODES[id], new Set()]));
 
 export const trackedCells = (id: TrackedId): ReadonlySet<number> => tracked.get(CODES[id])!;
