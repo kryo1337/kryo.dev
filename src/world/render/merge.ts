@@ -137,8 +137,10 @@ export function simplify({ shorts, bytes }: QuadList, q: number): boolean {
     sky += Math.floor(packed / SKY_UNITS) / 4;
     lamp += (packed % SKY_UNITS) / 4;
   }
+  const light = rounded(lamp) + rounded(sky) * SKY_UNITS;
   for (let k = 0; k < 4; k++) {
-    shorts[lightAt(k)] = rounded(lamp) + rounded(sky) * SKY_UNITS;
+    shorts[lightAt(k)] = light;
+    if (!light) bytes[colorAt(k)] = SHADE_UNITS;
     const tone = bytes[colorAt(k) + 1];
     if (tone > SHADE_UNITS) bytes[colorAt(k) + 1] = BRIGHTEST_TONE - Math.round((BRIGHTEST_TONE - tone) / TONE_STEP) * TONE_STEP;
   }
