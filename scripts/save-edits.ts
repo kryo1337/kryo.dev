@@ -26,10 +26,15 @@ export function saveEdits(): Plugin {
           return;
         }
         try {
-          const { text } = JSON.parse(await readBody(request)) as { text: string };
+          const { text, base } = JSON.parse(await readBody(request)) as { text: string; base: string };
+          const current = readFileSync(FILE, 'utf8');
+          if (base !== current) {
+            response.writeHead(409).end('edits.txt changed since this page loaded. Reload the page first.');
+            return;
+          }
           const { formatEdits, parseEdits } = (await server.ssrLoadModule(EDITS)) as Edits;
           const next = formatEdits(parseEdits(text));
-          if (next !== readFileSync(FILE, 'utf8')) writeFileSync(FILE, next);
+          if (next !== current) writeFileSync(FILE, next);
           response.writeHead(204).end();
         } catch (error) {
           response.writeHead(400).end((error as Error).message);

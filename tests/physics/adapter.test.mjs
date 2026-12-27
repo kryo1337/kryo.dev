@@ -4,17 +4,12 @@ const core = await import(W + '/physics/mc189.ts');
 const { PHYSICS_WORLD, blockBoxes } = await import(W + '/physics/world.ts');
 const mesher = await import(W + '/render/mesher.ts');
 const packing = await import(W + '/render/packing.ts');
-const { editExport } = await import(W + '/build/saving.ts');
-const terrain = await import(W + '/worldgen/terrain.ts');
-const { WORLD, EDITS, SPAWN, WORLD_EDGE, blockAt, isSolid, isMachineCell, forEachVoxel, placeBlock, removeBlock } = map;
-const { applyWorldEdits, generateWorld } = await import(W + '/worldgen/generate.ts');
-for (const steps = generateWorld(); !steps.next().done; );
+const { applyEdits, checkEdits, diffEdits, formatEdits, parseEdits } = await import(W + '/worldgen/edits.ts');
+const { generated, PARTS, START } = await import('./fixture.mjs');
+const { WORLD, WORLD_EDGE, blockAt, changedCells, isSolid, isMachineCell, forEachVoxel, placeBlock, removeBlock, resetWorld } = map;
 const PATCH = { x0: -11, x1: 11, z0: -8, z1: -5 };
-const paving = [];
-for (let x = PATCH.x0; x <= PATCH.x1; x++) for (let z = PATCH.z0; z <= PATCH.z1; z++) paving.push([x, 0, z, 'smoothStone']);
-applyWorldEdits(WORLD.voxels, paving);
-const { SURFACE, LIQUID } = terrain;
-const column = (x, z) => (x + 200) * 400 + z + 200;
+const exported = () => formatEdits(diffEdits(generated, WORLD.voxels, PARTS));
+const rowsOf = (text) => text.split('\n').filter((line) => line && !line.startsWith('#'));
 
 let pass = 0, fail = 0;
 const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
@@ -52,10 +47,10 @@ function approach(x, y, z, d) {
 }
 
 {
-  const s = core.createPlayerState(...SPAWN);
+  const s = core.createPlayerState(...START);
   let minY = Infinity, maxY = -Infinity;
   run(s, input(), 200, (p, i) => { if (i >= 20) { minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); } });
-  const ground = Math.max(...[-1, 0].flatMap((ox) => [-1, 0].map((oz) => { for (let y = 5; y >= 0; y--) if (blockAt(Math.floor(SPAWN[0] + ox * 0.6 + 0.3), y, Math.floor(SPAWN[2] + oz * 0.6 + 0.3)) !== undefined) return y + 1; return 0; })));
+  const ground = Math.max(...[-1, 0].flatMap((ox) => [-1, 0].map((oz) => { for (let y = 5; y >= 0; y--) if (blockAt(Math.floor(START[0] + ox * 0.6 + 0.3), y, Math.floor(START[2] + oz * 0.6 + 0.3)) !== undefined) return y + 1; return 0; })));
   check('spawn settles on the ground and stays for 200 idle ticks', s.onGround && minY === ground && maxY === ground, `y=${f(s.y)} expected=${ground} range=[${f(minY)},${f(maxY)}] onGround=${s.onGround}`);
 }
 
@@ -71,7 +66,8 @@ for (const [d, axisX, sign] of [['E', true, 1], ['W', true, -1], ['S', false, 1]
 
 {
   const columns = [];
-  for (let x = -195; x <= 195; x++) for (let z = -195; z <= 195; z++) if (Math.abs(x) > 37 || Math.abs(z) > 37) columns.push([x, z, SURFACE[column(x, z)], LIQUID[column(x, z)]]);
+  const highest = (x, z, pred) => { for (let y = 87; y >= -8; y--) if (pred(blockAt(x, y, z))) return y; return -128; };
+  for (let x = -195; x <= 195; x++) for (let z = -195; z <= 195; z++) columns.push([x, z, highest(x, z, (id) => id !== undefined && !liquid(id)), highest(x, z, liquid)]);
   const clearAbove = (x, h, z) => empty(x, h + 1, z) && empty(x, h + 2, z);
   const flat = (x, h, z, id) => [-1, 0, 1].every((dx) => [-1, 0, 1].every((dz) => blockAt(x + dx, h, z + dz) === id && clearAbove(x + dx, h, z + dz)));
   const stand = (label, [x, z, h]) => {
@@ -79,7 +75,7 @@ for (const [d, axisX, sign] of [['E', true, 1], ['W', true, -1], ['S', false, 1]
     check(`world: standing on ${label} settles on its top block`, s.onGround && s.y === h + 1 && !s.inWater, `${blockAt(x, h, z)} at (${x},${h},${z}) y=${f(s.y)} onGround=${s.onGround}`);
   };
   stand('a beach', columns.find(([x, z, h, l]) => l === -128 && flat(x, h, z, 'sand')));
-  stand('the highest peak', columns.filter(([x, z, h, l]) => l === -128 && clearAbove(x, h, z) && fullAt(x, h, z)).reduce((a, b) => (b[2] > a[2] ? b : a)));
+  stand('the highest tower', columns.filter(([x, z, h, l]) => l === -128 && clearAbove(x, h, z) && fullAt(x, h, z)).reduce((a, b) => (b[2] > a[2] ? b : a)));
   const bed = columns.find(([x, z, h, l]) => l === 0 && h <= -4 && Math.max(Math.abs(x), Math.abs(z)) > 180);
   const sb = core.createPlayerState(bed[0] + 0.5, 0, bed[1] + 0.5);
   let wet = false;
@@ -92,8 +88,8 @@ for (const [d, axisX, sign] of [['E', true, 1], ['W', true, -1], ['S', false, 1]
     check(`world: holding jump in ${label} swims up to the surface`, liquid(blockAt(x, h + 1, z)) && blockAt(x, h + 1, z).startsWith(id) && PHYSICS_WORLD.material(x, h + 1, z).water && wet > 20 && top >= l, `${id} column (${x},${z}) bed ${h} level ${l}: in liquid ${wet}/200 ticks, rose to y=${f(top)}`);
   };
   swim('the sea', columns.find(([x, z, h, l]) => l === 0 && h <= -3 && Math.max(Math.abs(x), Math.abs(z)) > 180), 'water');
-  swim('a river', columns.find(([x, z, h, l]) => Math.hypot(x + 104, z + 70) < 10 && l > 0 && l - h >= 2 && blockAt(x, l, z) === 'water'), 'water');
-  swim('the lava stream', columns.filter(([x, z, h]) => /^lava(\d|Fall)/.test(blockAt(x, h + 1, z))).reduce((a, b) => (b[3] - b[2] > a[3] - a[2] ? b : a)), 'lava');
+  swim('a river', columns.find(([x, z, h, l]) => l > 0 && l - h >= 2 && blockAt(x, l, z) === 'water'), 'water');
+  swim('the lava column', columns.filter(([x, z, h]) => /^lava(\d|Fall)/.test(blockAt(x, h + 1, z))).reduce((a, b) => (b[3] - b[2] > a[3] - a[2] ? b : a)), 'lava');
 }
 
 function walkInto(x, y, z, d, ticks, o = {}) {
@@ -159,7 +155,7 @@ function walkInto(x, y, z, d, ticks, o = {}) {
   const s = settle(x - 2 + 0.5, y, z + 0.5); const startY = s.y; let maxY = s.y;
   const inp = input({ forward: 1, yaw: DIRS.E[2] });
   for (let i = 0; i < 80; i++) { core.tick(s, inp, PHYSICS_WORLD); maxY = Math.max(maxY, s.y); if (s.x - (x + 0.5) >= 0.45) break; }
-  check('a stair can be walked up from its low side', ok && s.y - startY === 1 && maxY - startY === 1, `placed ${id} (${x},${y},${z}) (no existing stair has a clear approach), walking E: y ${f(startY)} -> ${f(s.y)}`);
+  check('a stair can be walked up from its low side', ok && s.y - startY === 1 && maxY - startY === 1, `placed ${id} (${x},${y},${z}) walking E: y ${f(startY)} -> ${f(s.y)}`);
   const a = walkInto(x, y, z, 'W', 40);
   check('a stair blocks from its high side', a.s.y === a.startY && a.maxY === a.startY && Math.abs(a.along - (x + 1 + core.HALF_WIDTH)) < 1e-6, `walking W: y stays ${f(a.s.y)}, stopped at x=${f(a.along)} (face ${x + 1})`);
   removeBlock(x, y, z);
@@ -174,8 +170,8 @@ function walkInto(x, y, z, d, ticks, o = {}) {
 }
 
 {
-  const lake = cells((id) => id === 'water').filter(([x, y, z]) => Math.abs(x) < 4 && Math.abs(z + 20) < 4 && blockAt(x, y - 1, z) !== undefined && blockAt(x, y - 1, z) !== 'water');
-  const [x, y, z] = lake.find(([x, , z]) => x === 0 && z === -20) ?? lake[0];
+  const lake = cells((id) => id === 'water').filter(([x, y, z]) => Math.abs(x) < 4 && Math.abs(z + 22) < 4 && blockAt(x, y - 1, z) !== undefined && blockAt(x, y - 1, z) !== 'water');
+  const [x, y, z] = lake.find(([x, , z]) => x === 0 && z === -22) ?? lake[0];
   const s = core.createPlayerState(x + 0.5, y, z + 0.5);
   run(s, input(), 10);
   const inWaterIdle = s.inWater, y0 = s.y;
@@ -207,7 +203,7 @@ function walkInto(x, y, z, d, ticks, o = {}) {
   run(s2, input({ forward: 1, sprintKey: true, yaw: -90 }), 50, (p) => { xs2.push(p.x); hit ||= p.collidedHorizontally; });
   const sprint = (xs2[49] - xs2[29]) / 20;
   if (hit) console.log('  (speed lane hit something)');
-  check('flat-ground speeds with the real world', Math.abs(walk - 0.215859) < 1e-5 && Math.abs(sprint - 0.280617) < 1e-5, `walk ${f(walk * 20)} b/s, sprint ${f(sprint * 20)} b/s`);
+  check('flat-ground speeds in the fixture world', Math.abs(walk - 0.215859) < 1e-5 && Math.abs(sprint - 0.280617) < 1e-5, `walk ${f(walk * 20)} b/s, sprint ${f(sprint * 20)} b/s`);
   const j = settle(5.5, 1, 6.5); const y0 = j.y; let peak = y0;
   run(j, input({ jump: true }), 1); run(j, input(), 15, (p) => { peak = Math.max(peak, p.y); });
   check('standing jump peak', Math.abs(peak - y0 - 1.2492) < 1e-3, `peak +${f(peak - y0)}`);
@@ -570,6 +566,7 @@ const yawOf = (d) => DIRS[d][2];
 }
 
 {
+  const before = changedCells();
   const edits = [
     { op: 'place', x: 1, y: 1, z: 1, id: 'ice' },
     { op: 'place', x: 2, y: 1, z: 1, id: 'trapdoorN' },
@@ -580,16 +577,28 @@ const yawOf = (d) => DIRS[d][2];
     { op: 'remove', x: 4, y: 0, z: 1 },
     { op: 'remove', x: 5, y: 0, z: 1 },
     { op: 'place', x: 5, y: 0, z: 1, id: 'ladderE' },
+    { op: 'remove', x: 6, y: 0, z: 1 },
+    { op: 'place', x: 6, y: 0, z: 1, id: 'smoothStone' },
+    { op: 'place', x: 1, y: 40, z: 1, id: 'lantern' },
   ];
-  const rows = JSON.stringify(editExport(edits));
-  const want = JSON.stringify([[1, 1, 1, 'ice'], [2, 1, 1, 'trapdoorNO'], [4, 0, 1, null], [5, 0, 1, 'ladderE']]);
-  check('export: tuple lines, last edit per cell wins, place-then-remove of an empty cell drops out', rows === want, rows);
+  const counts = edits.map(({ op, x, y, z, id }) => { if (!(op === 'place' ? placeBlock(x, y, z, id) : removeBlock(x, y, z))) throw new Error(`cannot ${op} at ${x},${y},${z}`); return changedCells(); });
+  const text = exported();
+  const rows = rowsOf(text).join('\n');
+  const want = ['world 1 40 1 air > lantern floating', 'yard -1 1 2 air > ice', 'yard 0 1 2 air > trapdoorNO', 'yard 2 0 2 smoothStone > air', 'yard 3 0 2 smoothStone > ladderE'].join('\n');
+  check('export: one line per changed cell in the coordinates of its part, last edit per cell wins, place-then-remove and remove-then-place of the same block drop out', rows === want, rows.replaceAll('\n', '; '));
+  check('changedCells: counts cells that differ from the start, so undoing an edit by hand lowers it again', before === 0 && counts.join() === '1,2,1,2,3,2,3,4,4,5,4,5', counts.join());
+  const rebuilt = { codes: generated.codes.slice() };
+  applyEdits(rebuilt, parseEdits(text), PARTS);
+  const problems = checkEdits(generated, parseEdits(text), PARTS);
+  check('export: the text fits the generated world and rebuilds the edited one', problems.length === 0 && Buffer.compare(rebuilt.codes, WORLD.voxels.codes) === 0, problems.join('; '));
+  resetWorld();
+  check('reset: no changed cell and no export line is left', changedCells() === 0 && rowsOf(exported()).length === 0 && Buffer.compare(generated.codes, WORLD.voxels.codes) === 0);
 }
 
 {
   const oldCellKey = (x, y, z) => ((x + 128) * 512 + (y + 128)) * 512 + (z + 128);
   const boxesAt = (x, y, z) => { const out = []; PHYSICS_WORLD.collectBoxes(x + 0.2, y + 0.2, z + 0.2, x + 0.8, y + 0.8, z + 0.8, out); return out; };
-  const changedCells = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+  const cellsApart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
   for (const [x, y, z] of [[190, 5, -190], [-195, 60, 195]]) {
     const partners = [[x, y - 1, z + 512], [x + 1, y - 512, z]].filter((p) => oldCellKey(...p) === oldCellKey(x, y, z));
     const before = WORLD.voxels.codes.slice();
@@ -597,17 +606,17 @@ const yawOf = (d) => DIRS[d][2];
     const placedOk = placeBlock(x, y, z, 'stone');
     const boxes = boxesAt(x, y, z);
     const hasBox = boxes.some((b) => b.minX === x && b.minY === y && b.minZ === z && b.maxX === x + 1 && b.maxY === y + 1 && b.maxZ === z + 1);
-    const changed = changedCells(before, WORLD.voxels.codes);
+    const changed = cellsApart(before, WORLD.voxels.codes);
     const partnersClear = partners.every((p) => blockAt(...p) === undefined && !isSolid(...p));
     check(`far edit at (${x},${y},${z}): blockAt, isSolid and collectBoxes see it, exactly one cell changed, old cellKey partners stay air`, placedOk && blockAt(x, y, z) === 'stone' && isSolid(x, y, z) && hasBox && boxes.length === boxesBefore + 1 && changed === 1 && partners.length === 2 && partnersClear, `changed=${changed} boxes ${boxesBefore}->${boxes.length} partners=${JSON.stringify(partners)}`);
     const removedOk = removeBlock(x, y, z);
-    const left = changedCells(before, WORLD.voxels.codes);
+    const left = cellsApart(before, WORLD.voxels.codes);
     check(`far edit at (${x},${y},${z}): removing restores air and every other cell`, removedOk && blockAt(x, y, z) === undefined && !isSolid(x, y, z) && boxesAt(x, y, z).length === boxesBefore && left === 0, `changed=${left}`);
   }
-  const edits = EDITS.length;
   const rejected = [[0, 88, 0], [0, -9, 0], [200, 5, 0], [0, 5, -201]].every((c) => !placeBlock(...c, 'stone'));
-  const top = placeBlock(0, 87, 0, 'stone') && blockAt(0, 87, 0) === 'stone' && removeBlock(0, 87, 0);
-  check('edits outside the world store are rejected without an edit entry, the top layer is editable', rejected && top && EDITS.length === edits + 2);
+  const untouched = changedCells() === 0 && rowsOf(exported()).length === 0;
+  const top = placeBlock(0, 87, 0, 'stone') && blockAt(0, 87, 0) === 'stone' && changedCells() === 1 && rowsOf(exported()).join() === 'world 0 87 0 air > stone floating' && removeBlock(0, 87, 0);
+  check('edits outside the world store are rejected without an edit entry, the top layer is editable', rejected && untouched && top && changedCells() === 0 && rowsOf(exported()).length === 0);
 }
 
 {
@@ -745,7 +754,7 @@ const yawOf = (d) => DIRS[d][2];
   let seed = 7;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   const pick = (...options) => options[Math.floor(random() * options.length)];
-  const s = airborne(SPAWN[0], SPAWN[1] + 2, SPAWN[2]);
+  const s = airborne(START[0], START[1] + 2, START[2]);
   let inside = 0, bumps = 0, landings = 0, below = 0, where = '';
   const visited = new Set();
   for (let leg = 0; leg < 6000; leg++) {
@@ -767,11 +776,10 @@ const yawOf = (d) => DIRS[d][2];
   const { settleFluids } = await import(W + '/map/fluids.ts');
   const { WATER_GROUP } = mesher;
   const { chunkAt } = await import(W + '/map/chunks.ts');
-  const { resetWorld, voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES } = map;
+  const { voxelIndex, LIQUID_KIND, LIQUID_LEVEL, CODES } = map;
   const codes = WORLD.voxels.codes;
   const hash = (a = codes) => createHash('sha1').update(a).digest('hex');
   resetWorld();
-  const generated = codes.slice();
   const R = 11, FLOOR = 75, Y = FLOOR + 1, TOP = 87;
   let clear = true;
   for (let x = -R - 1; x <= R + 1; x++) for (let z = -R - 1; z <= R + 1; z++) for (let y = FLOOR - 2; y <= TOP; y++) if (blockAt(x, y, z) !== undefined) clear = false;
@@ -854,22 +862,25 @@ const yawOf = (d) => DIRS[d][2];
   check('liquid mesh: a pool feeding a stream to a hole across a chunk corner gives every shared top corner one height (no cracks between sloped, flat and neighbouring-chunk cells)', sloped > 4 && cracks.length === 0 && oracle(), `${sloped} sloped tops, ${tops.size} corners, cracks ${cracks.map(([k, ys]) => `${k}:${ys.join('/')}`).join(' ')}`);
 
   resetWorld();
-  check('liquid: reset restores the generated world after flows', hash() === hash(generated) && EDITS.length === 0);
+  check('liquid: reset restores the generated world after flows', hash() === hash(generated.codes) && changedCells() === 0 && rowsOf(exported()).length === 0);
   platform(); corridor(); set(-6, Y, 0, 'water'); set(0, Y, 0, 'lava');
-  const first = editExport(EDITS);
+  const first = exported();
+  const session = hash();
   resetWorld();
-  applyWorldEdits(WORLD.voxels, first);
+  applyEdits(WORLD.voxels, parseEdits(first), PARTS);
+  const reloaded = hash() === session && changedCells() === 0;
   set(-6, Y, 0, null); set(0, Y, 0, null); hole(); set(-6, Y, 1, 'water'); set(-1, Y, 0, 'stone');
-  const second = editExport(EDITS);
-  const baked = { codes: generated.slice() };
-  applyWorldEdits(baked, first);
-  applyWorldEdits(baked, second);
-  const wasFlow = new Set(first.filter(([, , , id]) => id && LIQUID_LEVEL[CODES[id]]).map(([x, y, z]) => `${x},${y},${z}`));
-  const dried = second.filter(([x, y, z, id]) => id === null && wasFlow.has(`${x},${y},${z}`)).length;
-  const changed = second.filter(([x, y, z, id]) => id && wasFlow.has(`${x},${y},${z}`)).length;
-  check('liquid export: rows from a session with flows, then from a second session that changes and dries those baked flows, rebuild the store exactly', hash(baked.codes) === hash() && /water\d/.test(first.join()) && /lava\d/.test(first.join()) && dried > 0 && changed > 0, `${first.length} + ${second.length} rows, ${dried} baked flow cells dried to null, ${changed} rewritten, store ${hash(baked.codes) === hash() ? 'equal' : 'differs'}`);
+  const second = exported();
+  const baked = { codes: generated.codes.slice() };
+  applyEdits(baked, parseEdits(second), PARTS);
+  const cellOf = ({ part, x, y, z }) => `${part} ${x} ${y} ${z}`;
+  const after = new Map(parseEdits(second).map((edit) => [cellOf(edit), edit.now]));
+  const flows = parseEdits(first).filter(({ now }) => now && LIQUID_LEVEL[CODES[now]]);
+  const dried = flows.filter((edit) => !after.has(cellOf(edit))).length;
+  const changed = flows.filter((edit) => after.has(cellOf(edit)) && after.get(cellOf(edit)) !== edit.now).length;
+  check('liquid export: the text from a session with flows, then from a second session that changes and dries those saved flows, rebuilds the store exactly', reloaded && hash(baked.codes) === hash() && /water\d/.test(first) && /lava\d/.test(first) && dried > 0 && changed > 0, `${rowsOf(first).length} then ${rowsOf(second).length} rows, ${dried} saved flow cells dried out of the text, ${changed} rewritten, store ${hash(baked.codes) === hash() ? 'equal' : 'differs'}`);
   resetWorld();
-  codes.set(generated);
+  codes.set(generated.codes);
 }
 
 {

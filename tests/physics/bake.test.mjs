@@ -1,15 +1,64 @@
 import { isDeepStrictEqual } from 'node:util';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 const W = new URL('../../src/world', import.meta.url).pathname;
-const { WORLD } = await import(W + '/map/index.ts');
-const { generateWorld } = await import(W + '/worldgen/generate.ts');
+const { CODES, WORLD, decorSupportY, voxelIndex } = await import(W + '/map/index.ts');
+const { BLUEPRINT } = await import(W + '/worldgen/blueprint.ts');
+const { applyEdits } = await import(W + '/worldgen/edits.ts');
+const { checkBlueprint, generateWorld } = await import(W + '/worldgen/generate.ts');
 const { decodeWorld, encodeWorld } = await import(W + '/worldgen/bake.ts');
 
 let pass = 0, fail = 0;
 const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
 const same = (a, b) => Buffer.compare(a, b) === 0;
 
-for (const steps = generateWorld(); !steps.next().done; );
+const FIXTURE = {
+  ground(voxels) {
+    for (let x = -20; x <= 20; x++) for (let z = -20; z <= 20; z++) for (let y = -8; y <= 0; y++) voxels.codes[voxelIndex(x, y, z)] = CODES[y < 0 ? 'stone' : 'sand'];
+  },
+  parts: [
+    {
+      name: 'hall',
+      origin: [4, 1, -6],
+      min: [-6, 0, -6],
+      max: [6, 86, 6],
+      build(at) {
+        at.fill([-6, 0, -6], [6, 5, -6], 'brick');
+        at.fill([-6, 5, -5], [6, 5, 6], 'slabSmoothTop');
+        at.fill([6, 0, 6], [6, 86, 6], 'darkStone');
+        at.set(0, 4, 0, 'lantern');
+        at.set(2, 0, -5, 'stairBrickN');
+        at.machine({ x: -3, y: 0, z: -4, rotationY: 0, projectIndex: 1 });
+        at.machine({ x: 4, y: 0, z: 1, rotationY: -Math.PI / 2, projectIndex: 0 });
+      },
+    },
+    {
+      name: 'far-corner',
+      origin: [199, -8, 199],
+      min: [-2, 0, -2],
+      max: [0, 95, 0],
+      build(at) {
+        at.fill([0, 0, 0], [0, 95, 0], 'glowstone');
+        at.set(-2, 95, -2, 'water');
+        at.set(-1, 0, 0, 'lava3');
+      },
+    },
+  ],
+};
+const DECOR = {
+  tufts: [{ x: -20, z: -20, v: 0 }, { x: 5, z: 12, v: 3 }, { x: 150, z: -200, v: 1, y: 12 }],
+  flowers: [{ x: -9, z: 9, v: 2, y: 0.5 }, { x: 199, z: 199, v: 1, y: 7.9375 }],
+  mushrooms: [{ x: 0, z: 14, v: 1, y: -3 }],
+  rocks: [{ x: 11, z: -11, v: 255, y: 1 }, { x: -12, z: 3, v: 0, y: 1.25 }],
+};
+
+for (const steps = generateWorld(FIXTURE, 'hall 0 3 0 air > chain\nworld -15 1 -15 air > barrel\n'); !steps.next().done; );
+for (const [kind, spots] of Object.entries(DECOR)) {
+  for (const spot of spots) {
+    WORLD.decor[kind].push(spot);
+    const support = decorSupportY(spot);
+    for (const y of [support, support + 1]) WORLD.decorCells.add(voxelIndex(spot.x, y, spot.z));
+  }
+}
 const bytes = encodeWorld(WORLD);
 const times = [];
 let world;
@@ -53,9 +102,12 @@ console.log(`decoded in ${times.map((t) => t.toFixed(1)).join(', ')} ms`);
 }
 
 {
-  const gzip = gzipSync(bytes, { level: 9 }).length;
-  const brotli = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
-  check('at most 4 MB raw and 300 KB after brotli', bytes.length <= 4e6 && brotli <= 300e3, `raw ${bytes.length}, gzip ${gzip}, brotli ${brotli}`);
+  const { world: real, edits } = checkBlueprint();
+  applyEdits(real.voxels, edits, BLUEPRINT.parts);
+  const baked = encodeWorld(real);
+  const gzip = gzipSync(baked, { level: 9 }).length;
+  const brotli = brotliCompressSync(baked, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
+  check('the real world is at most 4 MB raw and 300 KB after brotli', baked.length <= 4e6 && brotli <= 300e3, `raw ${baked.length}, gzip ${gzip}, brotli ${brotli}`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

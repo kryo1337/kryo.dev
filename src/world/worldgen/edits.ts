@@ -1,4 +1,4 @@
-import { BLOCK_IDS, type BlockId, CODES } from '../map/blocks';
+import { BLOCK_IDS, type BlockId, CODES, LIQUID_KIND } from '../map/blocks';
 import { setVoxel, SIZE_Y, SIZE_Z, voxelAt, voxelCode, voxelIndex, type Voxels, X0, Y0, Z0 } from '../map/voxels';
 import { type Part, partAt, WORLD_PART } from './parts';
 
@@ -17,10 +17,12 @@ type Cell = [number, number, number];
 const HEADER = `# Blocks changed by hand in build mode. Save in the game rewrites this file.
 # part x y z before > after
 # x y z count from the origin of the part, or from the middle of the map for "${WORLD_PART}".
+# Git keeps the lines of both sides of a merge: run "bun run check:edits" after one and look for lines that came back.
 `;
 const LINE = /^(\S+) (-?\d+) (-?\d+) (-?\d+) (\w+) > (\w+)( floating)?$/;
 const AIR = 'air';
 const NAMED = 12;
+const NO_CELLS: ReadonlySet<number> = new Set();
 
 const NEIGHBOURS: Cell[] = [
   [1, 0, 0],
@@ -31,6 +33,9 @@ const NEIGHBOURS: Cell[] = [
   [0, 0, -1],
 ];
 
+const OUTSIDE: Cell = [X0 - 1, Y0, Z0];
+
+const isBlock = (code: number) => code > 0 && !LIQUID_KIND[code];
 const nameOf = (id: BlockId | null | undefined) => id ?? AIR;
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const compareEdits = (a: Edit, b: Edit) => compareText(a.part, b.part) || a.x - b.x || a.z - b.z || a.y - b.y;
@@ -76,7 +81,8 @@ export function applyEdits(voxels: Voxels, edits: readonly Edit[], parts: readon
   }
 }
 
-function hangingGroups(voxels: Voxels, added: ReadonlyMap<number, Cell>): Cell[][] {
+function hangingGroups(voxels: Voxels, added: ReadonlyMap<number, Cell>, machineCells: ReadonlySet<number>): Cell[][] {
+  const holds = (cell: Cell, index: number) => machineCells.has(index) || isBlock(voxelCode(voxels, ...cell));
   const seen = new Set<number>();
   const hanging: Cell[][] = [];
   for (const [start, cell] of added) {
@@ -92,7 +98,7 @@ function hangingGroups(voxels: Voxels, added: ReadonlyMap<number, Cell>): Cell[]
         if (added.has(index)) {
           if (!seen.has(index)) group.push(next);
           seen.add(index);
-        } else if (voxelCode(voxels, ...next)) held = true;
+        } else if (holds(next, index)) held = true;
       }
     }
     if (!held) hanging.push(group);
@@ -100,7 +106,13 @@ function hangingGroups(voxels: Voxels, added: ReadonlyMap<number, Cell>): Cell[]
   return hanging;
 }
 
-export function diffEdits(before: Voxels, after: Voxels, parts: readonly Part[]): Edit[] {
+export function diffEdits(
+  before: Voxels,
+  after: Voxels,
+  parts: readonly Part[],
+  { saved = [], machineCells = NO_CELLS }: { saved?: readonly Edit[]; machineCells?: ReadonlySet<number> } = {}
+): Edit[] {
+  const owners = new Map(saved.map((edit) => [voxelIndex(...(placed(parts, edit) ?? OUTSIDE)), edit.part]));
   const edits = new Map<number, Edit>();
   const added = new Map<number, Cell>();
   for (let i = 0; i < before.codes.length; i++) {
@@ -109,10 +121,10 @@ export function diffEdits(before: Voxels, after: Voxels, parts: readonly Part[])
     const column = (i - y) / SIZE_Y;
     const z = column % SIZE_Z;
     const cell: Cell = [(column - z) / SIZE_Z + X0, y + Y0, z + Z0];
-    const part = partAt(parts, ...cell);
-    const [ox, oy, oz] = part?.origin ?? [0, 0, 0];
+    const part = owners.get(i) ?? partAt(parts, ...cell)?.name ?? WORLD_PART;
+    const [ox, oy, oz] = originOf(parts, part)!;
     edits.set(i, {
-      part: part?.name ?? WORLD_PART,
+      part,
       x: cell[0] - ox,
       y: cell[1] - oy,
       z: cell[2] - oz,
@@ -120,13 +132,18 @@ export function diffEdits(before: Voxels, after: Voxels, parts: readonly Part[])
       now: BLOCK_IDS[after.codes[i] - 1] ?? null,
       floating: false,
     });
-    if (after.codes[i]) added.set(i, cell);
+    if (isBlock(after.codes[i])) added.set(i, cell);
   }
-  for (const cell of hangingGroups(after, added).flat()) edits.get(voxelIndex(...cell))!.floating = true;
+  for (const cell of hangingGroups(after, added, machineCells).flat()) edits.get(voxelIndex(...cell))!.floating = true;
   return [...edits.values()].sort(compareEdits);
 }
 
-export function checkEdits(generated: Voxels, edits: readonly Edit[], parts: readonly Part[]): string[] {
+export function checkEdits(
+  generated: Voxels,
+  edits: readonly Edit[],
+  parts: readonly Part[],
+  machineCells: ReadonlySet<number> = NO_CELLS
+): string[] {
   const problems: string[] = [];
   const byCell = new Map<number, Edit>();
   const added = new Map<number, Cell>();
@@ -147,12 +164,13 @@ export function checkEdits(generated: Voxels, edits: readonly Edit[], parts: rea
     const found = voxelAt(generated, ...cell);
     if (nameOf(found) !== nameOf(edit.was)) problems.push(`${where}: expected ${nameOf(edit.was)}, the generator now has ${nameOf(found)}`);
     if (edit.was === edit.now) problems.push(`${where}: the entry changes nothing`);
+    if (edit.now && machineCells.has(index)) problems.push(`${where}: ${edit.now} is inside a project table`);
     byCell.set(index, edit);
-    if (edit.now) added.set(index, cell);
+    if (edit.now && isBlock(CODES[edit.now])) added.set(index, cell);
   }
   const edited = { codes: generated.codes.slice() };
   applyEdits(edited, edits, parts);
-  for (const group of hangingGroups(edited, added)) {
+  for (const group of hangingGroups(edited, added, machineCells)) {
     const blocks = group.map((cell) => byCell.get(voxelIndex(...cell))!);
     if (blocks.every((edit) => edit.floating)) continue;
     const names = blocks.slice(0, NAMED).map(({ part, x, y, z, now }) => `${part} ${x} ${y} ${z} ${nameOf(now)}`);

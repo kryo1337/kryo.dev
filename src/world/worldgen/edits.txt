@@ -1,3 +1,4 @@
 # Blocks changed by hand in build mode. Save in the game rewrites this file.
 # part x y z before > after
 # x y z count from the origin of the part, or from the middle of the map for "world".
+# Git keeps the lines of both sides of a merge: run "bun run check:edits" after one and look for lines that came back.

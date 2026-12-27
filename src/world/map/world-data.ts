@@ -1,9 +1,18 @@
 import { BLOCK_IDS, BlockId, CODES, LIQUID_KIND, LIQUID_LEVEL, OPAQUE, SOLID } from './blocks';
 import { FLUID_CAP, settleFluids } from './fluids';
 import { DecorSpot, decorSupportY, PlantKind, WorldContent } from './layout';
+import type { Part } from '../worldgen/parts';
 import { createVoxels, setVoxel, SIZE_Y, SIZE_Z, voxelAt, voxelCode, voxelIndex, type Voxels, X0, Y0, Z0 } from './voxels';
 
 const DEV = process.env.NODE_ENV === 'development';
+
+export interface GeneratedWorld {
+  voxels: Voxels;
+  machineCells: ReadonlySet<number>;
+  parts: readonly Part[];
+  text: string;
+  problems: readonly string[];
+}
 
 const createWorld = (): WorldContent & { generated: boolean } => ({
   voxels: createVoxels(),
@@ -18,7 +27,7 @@ const createWorld = (): WorldContent & { generated: boolean } => ({
 const globalStore = globalThis as unknown as {
   __kryoVoxelWorld?: ReturnType<typeof createWorld>;
   __kryoVoxelHistory?: CellHistory[];
-  __kryoGeneratedVoxels?: { voxels: Voxels | null };
+  __kryoGenerated?: { world: GeneratedWorld | null };
 };
 
 export const WORLD = DEV ? (globalStore.__kryoVoxelWorld ??= createWorld()) : createWorld();
@@ -54,10 +63,10 @@ export function visibleDecor(version: number): DecorGroups {
   return decorCache.spots;
 }
 
-export const GENERATED: { voxels: Voxels | null } = DEV ? (globalStore.__kryoGeneratedVoxels ??= { voxels: null }) : { voxels: null };
+export const GENERATED: { world: GeneratedWorld | null } = DEV ? (globalStore.__kryoGenerated ??= { world: null }) : { world: null };
 
-export function keepGenerated({ codes }: Voxels) {
-  if (DEV) GENERATED.voxels = { codes: codes.slice() };
+export function keepGenerated(world: GeneratedWorld) {
+  if (DEV) GENERATED.world = { ...world, voxels: { codes: world.voxels.codes.slice() } };
 }
 
 interface CellHistory {

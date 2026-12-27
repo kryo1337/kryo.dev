@@ -7,7 +7,7 @@ import { buildParts } from './parts';
 export function checkBlueprint(blueprint = BLUEPRINT, text = EDITS_TEXT) {
   const world = buildParts(blueprint);
   const edits = parseEdits(text);
-  return { world, edits, problems: checkEdits(world.voxels, edits, blueprint.parts) };
+  return { world, edits, problems: checkEdits(world.voxels, edits, blueprint.parts, world.machineCells) };
 }
 
 export function* generateWorld(blueprint = BLUEPRINT, text = EDITS_TEXT): Generator<undefined, void> {
@@ -15,7 +15,7 @@ export function* generateWorld(blueprint = BLUEPRINT, text = EDITS_TEXT): Genera
   const { world, edits, problems } = checkBlueprint(blueprint, text);
   if (problems.length) console.warn(`The saved edits do not fit the generated world:\n${problems.join('\n')}`);
   yield;
-  keepGenerated(world.voxels);
+  keepGenerated({ voxels: world.voxels, machineCells: world.machineCells, parts: blueprint.parts, text, problems });
   applyEdits(world.voxels, edits, blueprint.parts);
   fillWorld(world);
   yield;
