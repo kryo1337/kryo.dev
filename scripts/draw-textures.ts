@@ -63,11 +63,11 @@ const masonry =
   (x, y) => {
     const rough = noise(x, y, 8, 8, seed) * 0.5 + noise(x, y, 4, 4, seed + 1) * 0.3 + hash(x, y, seed + 2) * 0.2;
     const inset = right ? SIZE - 1 - x : x;
-    const edge = noise(x, y, 8, 8, seed + 5) * 1.6;
-    const joint = y < 1.4 + edge || inset < 1 + edge;
+    const edge = noise(x, y, 8, 8, seed + 5) * 1.3;
+    const joint = y < 0.7 + edge || inset < 0.5 + edge;
     const lip = !joint && (y < 4 + edge || inset < 3.4 + edge);
     const top = y > SIZE - 3 - edge;
-    return scale(STONE, joint ? 0.46 : (0.78 + rough * 0.36) * (lip ? 0.88 : top ? 1.1 : 1));
+    return scale(STONE, joint ? 0.6 : (0.78 + rough * 0.36) * (lip ? 0.88 : top ? 1.1 : 1));
   };
 
 const ribbed: Paint = (x, y) => {
@@ -109,7 +109,7 @@ const strata =
   (x, y) => {
     const wave = noise(x, y, 16, 16, seed) * 7;
     const band = noise(x, y + wave, 32, 16, seed + 1) * 0.7 + noise(x, y + wave, 64, 4, seed + 4) * 0.3;
-    const crack = noise(x, y, 4, 16, seed + 2) > 0.87 ? 0.66 : 1;
+    const crack = noise(x, y, 32, 8, seed + 2) > 0.84 ? 0.9 : 1;
     return scale(base, (0.8 + band * 0.36) * crack * grain(x, y, seed + 3, 0.12));
   };
 
@@ -127,6 +127,60 @@ const cloth =
   (base: Rgb, seed: number): Paint =>
   (x, y) =>
     scale(base, ((x + y) % 2 ? 0.93 : 1.04) * (y % 4 === 0 ? 0.9 : 1) * cloudy(x, y, seed, 0.12) * grain(x, y, seed + 2, 0.1));
+
+const ledges: Paint = (x, y) => {
+  const wave = Math.round(noise(x, y, 32, 32, 101) * 2);
+  const rows = [0, 6, 10, 17, 21, 28, 32, 39, 45, 49, 56, 60];
+  const row = wrap(y + wave);
+  const level = rows.filter((start) => start <= row).length - 1;
+  const into = row - rows[level];
+  const tall = (rows[level + 1] ?? SIZE) - rows[level];
+  const tone = 0.82 + hash(level, 3, 102) * 0.24;
+  return scale(PLASTER, tone * (into === 0 ? 0.5 : into === 1 ? 0.78 : into === tall - 1 ? 1.14 : 1) * grain(x, y, 103, 0.07) * cloudy(x, y, 104, 0.12));
+};
+
+const split: Paint = (x, y) => {
+  const column = Math.floor(x / 5.4);
+  const shift = Math.floor(hash(column, 0, 111) * SIZE);
+  const piece = Math.floor(wrap(y + shift) / 21.4);
+  const tone = 0.62 + hash(column, piece, 112) * 0.5;
+  const gap = x - column * 5.4 < 1 || wrap(y + shift) % 21 === 0;
+  return scale(DARK_STONE, (gap ? 0.4 : tone) * grain(x, y, 113, 0.14) * cloudy(x, y, 114, 0.14));
+};
+
+const glyphs: Paint = (x, y) => {
+  const cx = Math.floor(x / 8);
+  const cy = Math.floor(y / 8);
+  const kind = hash(cx, cy, 121);
+  const px = x % 8;
+  const py = y % 8;
+  const bar = kind > 0.72 ? px > 1 && px < 7 && (py === 2 || py === 5) : kind > 0.5 ? py > 1 && py < 7 && (px === 2 || px === 5) : kind > 0.36 ? px > 1 && px < 6 && py > 2 && py < 6 : false;
+  return scale(STONE, (bar ? 0.52 : 0.96) * (y % 32 === 0 ? 0.72 : 1) * grain(x, y, 122, 0.1) * cloudy(x, y, 123, 0.16));
+};
+
+const darkFloor: Paint = (x, y) => scale(hex('#6b4a32'), (x === 0 || y === 0 ? 0.6 : 1) * cloudy(x, y, 131, 0.18) * grain(x, y, 133, 0.09));
+
+const verdigris: Paint = (x, y) => {
+  const row = Math.floor(y / 4);
+  const px = wrap(x + (row % 2) * 4) % 8;
+  const scaleEdge = y % 4 === 0 || (px === 0 && y % 4 < 3);
+  const wear = noise(x, y, 8, 16, 141);
+  return scale(mix(hex('#23403c'), hex('#6a5a34'), wear > 0.72 ? 0.55 : wear * 0.2), (scaleEdge ? 0.6 : 1.06) * grain(x, y, 142, 0.1));
+};
+
+const bark: Paint = (x, y) => {
+  const row = Math.floor(y / 8);
+  const px = wrap(x + (row % 2) * 8) % 16;
+  const tip = Math.abs(px - 7.5) * 0.7 + (y % 8);
+  return scale(hex('#8a6240'), (tip < 2.4 ? 0.5 : tip < 5 ? 0.9 : 1.12) * grain(x, y, 151, 0.16));
+};
+
+const frond: Paint = (x, y) => scale(mix(hex('#6f9a34'), hex('#a8b84e'), noise(x, y, 4, 32, 161)), (x % 4 === 0 ? 0.7 : 1) * grain(x, y, 162, 0.16));
+
+const dryLeaves: Paint = (x, y) => {
+  const leaf = hash(x >> 2, y >> 2, 171);
+  return scale(mix(hex('#7c8a36'), hex('#c0a84a'), leaf), (leaf < 0.2 ? 0.55 : 0.8 + leaf * 0.35) * grain(x, y, 172, 0.2));
+};
 
 const glow: Paint = (x, y) => scale(hex('#ffd9a0'), 0.92 + noise(x, y, 8, 8, 81) * 0.08);
 
@@ -147,6 +201,14 @@ const TEXTURES: Record<string, Paint> = {
   cloth_sand: cloth(hex('#c39a68'), 94),
   cloth_dark: cloth(hex('#2c1712'), 97),
   lamp_glow: glow,
+  strata: ledges,
+  split_stone: split,
+  glyph_stone: glyphs,
+  floor_dark: darkFloor,
+  verdigris,
+  palm_bark: bark,
+  palm_leaf: frond,
+  leaves_dry: dryLeaves,
 };
 
 for (const [name, paint] of Object.entries(TEXTURES)) {

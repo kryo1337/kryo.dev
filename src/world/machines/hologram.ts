@@ -5,13 +5,16 @@ import { INVERSE_ACES_GLSL } from '../render/inverse-aces';
 import { TIME } from '../render/shading';
 
 export const TABLE_TOP = 0.96;
-export const PANEL = { width: 3, shot: 1.8, info: 0.6, lift: 0.4, emitter: 0.5 };
+export const PANEL = { width: 3, shot: 1.8, info: 0.72, lift: 0.4, emitter: 0.5 };
 export const PANEL_HEIGHT = PANEL.shot + PANEL.info;
 
 const PIXELS = 288;
 const INFO_WIDTH = Math.round(PANEL.width * PIXELS);
 const INFO_HEIGHT = Math.round(PANEL.info * PIXELS);
 const PAD = 26;
+const TITLE_Y = 48;
+const TAGLINE = { size: 26, y: 112, gap: 40 };
+const STATUS = { size: 24, dot: 10, gap: 44 };
 
 const PANEL_VERTEX = `
 varying vec2 vUv;
@@ -109,6 +112,31 @@ export function beamGeometry(): BufferGeometry {
   return geometry;
 }
 
+function wrapped(ctx: CanvasRenderingContext2D, text: string, room: number): string[] {
+  const lines = [''];
+  for (const word of text.split(' ')) {
+    const longer = `${lines[lines.length - 1]} ${word}`.trim();
+    if (ctx.measureText(longer).width <= room) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+function drawStatuses(ctx: CanvasRenderingContext2D, project: Project, family: string): number {
+  ctx.font = `${STATUS.size}px ${family}`;
+  const statuses = statusLabels(project);
+  const left = INFO_WIDTH - PAD - Math.max(...statuses.map(({ short }) => ctx.measureText(short).width));
+  statuses.forEach(({ short, color }, i) => {
+    const y = TITLE_Y + i * STATUS.gap;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(left - STATUS.dot * 2.2, y - 1, STATUS.dot, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText(short, left, y);
+  });
+  return left - STATUS.dot * 3.2;
+}
+
 export function infoTexture(project: Project, family: string): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = INFO_WIDTH;
@@ -117,19 +145,15 @@ export function infoTexture(project: Project, family: string): CanvasTexture {
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, INFO_WIDTH, INFO_HEIGHT);
   ctx.textBaseline = 'middle';
+  const room = drawStatuses(ctx, project, family) - 2 * PAD;
   let size = 48;
   do ctx.font = `${size}px ${family}`;
-  while (ctx.measureText(project.title).width > INFO_WIDTH - 2 * PAD && (size -= 4) > 16);
+  while (ctx.measureText(project.title).width > room && (size -= 4) > 16);
   ctx.fillStyle = '#ffeccb';
-  ctx.fillText(project.title, PAD, INFO_HEIGHT * 0.36);
-  ctx.font = `24px ${family}`;
-  let x = PAD;
-  for (const { label, color } of statusLabels(project)) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, INFO_HEIGHT * 0.72 - 9, 18, 18);
-    ctx.fillText(label, x + 32, INFO_HEIGHT * 0.72 + 2);
-    x += ctx.measureText(label).width + 76;
-  }
+  ctx.fillText(project.title, PAD, TITLE_Y);
+  ctx.font = `${TAGLINE.size}px ${family}`;
+  ctx.fillStyle = '#d9b98c';
+  wrapped(ctx, project.tagline, statusLabels(project).length > 1 ? room : INFO_WIDTH - 2 * PAD).forEach((line, i) => ctx.fillText(line, PAD, TAGLINE.y + i * TAGLINE.gap));
   const texture = new CanvasTexture(canvas);
   texture.magFilter = NearestFilter;
   texture.colorSpace = SRGBColorSpace;

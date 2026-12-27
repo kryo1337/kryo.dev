@@ -32,7 +32,7 @@ const globalStore = globalThis as unknown as {
 
 export const WORLD = DEV ? (globalStore.__kryoVoxelWorld ??= createWorld()) : createWorld();
 
-export const SPAWN: [number, number, number] = [-30.5, 4.6, 0.5];
+export const SPAWN: [number, number, number] = [-128.5, 5, 0.5];
 export const SPAWN_YAW = Math.PI / 2;
 
 export function isSolid(x: number, y: number, z: number): boolean {
@@ -121,9 +121,14 @@ let editVersion = 0;
 let lanternVersion = 0;
 let decorVersion = 0;
 const history: CellHistory[] = DEV ? (globalStore.__kryoVoxelHistory ??= []) : [];
-const changes: number[] = [];
+interface Change {
+  index: number;
+  opacity: boolean;
+}
 
-export function takeChanges(): number[] {
+const changes: Change[] = [];
+
+export function takeChanges(): Change[] {
   return changes.splice(0);
 }
 
@@ -135,10 +140,12 @@ function applyCell(x: number, y: number, z: number, id: BlockId | undefined) {
   const prev = blockAt(x, y, z);
   if (prev === id) return;
   const i = voxelIndex(x, y, z);
+  const { codes } = WORLD.voxels;
+  const opaque = OPAQUE[codes[i]];
   if (prev !== undefined) tracked.get(CODES[prev])?.delete(i);
   setVoxel(WORLD.voxels, x, y, z, id);
   if (id !== undefined) tracked.get(CODES[id])?.add(i);
-  changes.push(i);
+  changes.push({ index: i, opacity: OPAQUE[codes[i]] !== opaque });
   positionCache.clear();
   editVersion++;
   if (prev === 'lantern' || id === 'lantern' || NEIGHBOUR_OFFSETS.some(([dx, dy, dz]) => blockAt(x + dx, y + dy, z + dz) === 'lantern')) {

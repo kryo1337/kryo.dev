@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { AdditiveBlending, BackSide, Box3, Mesh, ShaderMaterial, Vector3 } from 'three';
-import { HALL_LIGHT } from '../map';
+import { ROOM_LIGHTS, type RoomLight } from '../map';
 import { LOW_END } from '../quality';
 import { TIME } from '../render/shading';
 import { SUN_DIR, v3 } from './sky';
 
-const { window: sunWindow, from, to } = HALL_LIGHT;
-const BOX = new Box3(new Vector3(...from), new Vector3(...to));
-const SIZE = BOX.getSize(new Vector3());
-const CENTRE = BOX.getCenter(new Vector3());
 const STEPS = LOW_END ? 10 : 22;
 
 const VERTEX = `
@@ -20,11 +16,11 @@ void main() {
 }
 `;
 
-const FRAGMENT = `
+const fragmentOf = ({ window: sunWindow, slot, from, to }: RoomLight) => `
 uniform float uTime;
 varying vec3 vWorld;
-const vec3 LO = ${v3(BOX.min)};
-const vec3 HI = ${v3(BOX.max)};
+const vec3 LO = ${v3([...from])};
+const vec3 HI = ${v3([...to])};
 const vec3 SUN = ${v3(SUN_DIR)};
 
 float shaftHash(vec3 p) {
@@ -45,7 +41,7 @@ float lit(vec3 p) {
   float run = (${sunWindow.x.toFixed(2)} - p.x) / SUN.x;
   vec2 at = (p + SUN * run).yz - vec2(${sunWindow.y.toFixed(2)}, ${sunWindow.z.toFixed(2)});
   float circle = 1.0 - smoothstep(${(sunWindow.radius - 0.5).toFixed(2)}, ${sunWindow.radius.toFixed(2)}, length(at));
-  float slot = (1.0 - smoothstep(1.2, 1.5, abs(at.y))) * step(0.0, at.x);
+  float slot = ${slot ? '(1.0 - smoothstep(1.2, 1.5, abs(at.y))) * step(0.0, at.x)' : '0.0'};
   float bars = 0.35 + 0.9 * shaftNoise(vec3(at * vec2(0.9, 1.5), 3.0));
   return max(circle, slot) * bars * exp(-run * 0.012);
 }
@@ -72,10 +68,10 @@ void main() {
 }
 `;
 
-const createShaftMaterial = () =>
+const createShaftMaterial = (room: RoomLight) =>
   new ShaderMaterial({
     vertexShader: VERTEX,
-    fragmentShader: FRAGMENT,
+    fragmentShader: fragmentOf(room),
     uniforms: { uTime: TIME },
     side: BackSide,
     transparent: true,
@@ -83,16 +79,21 @@ const createShaftMaterial = () =>
     blending: AdditiveBlending,
   });
 
-export default function LightShafts() {
+function RoomShafts({ room }: { room: RoomLight }) {
   const mesh = useRef<Mesh>(null);
-  const material = useMemo(() => createShaftMaterial(), []);
+  const material = useMemo(() => createShaftMaterial(room), [room]);
+  const box = useMemo(() => new Box3(new Vector3(...room.from), new Vector3(...room.to)), [room]);
   useEffect(() => () => material.dispose(), [material]);
   useFrame(({ camera }) => {
-    if (mesh.current) (mesh.current.material as ShaderMaterial).depthTest = !BOX.containsPoint(camera.position);
+    if (mesh.current) (mesh.current.material as ShaderMaterial).depthTest = !box.containsPoint(camera.position);
   });
   return (
-    <mesh ref={mesh} position={CENTRE} material={material} renderOrder={5}>
-      <boxGeometry args={[SIZE.x, SIZE.y, SIZE.z]} />
+    <mesh ref={mesh} position={box.getCenter(new Vector3())} material={material} renderOrder={5}>
+      <boxGeometry args={box.getSize(new Vector3()).toArray()} />
     </mesh>
   );
+}
+
+export default function LightShafts() {
+  return ROOM_LIGHTS.map((room, i) => <RoomShafts key={i} room={room} />);
 }

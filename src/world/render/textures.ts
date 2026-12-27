@@ -7,6 +7,7 @@ import {
   ImageBitmapLoader,
   Loader,
   NearestMipmapLinearFilter,
+  RepeatWrapping,
   RGBAFormat,
   SRGBColorSpace,
 } from 'three';
@@ -22,6 +23,8 @@ class LayerLoader extends Loader<DataArrayTexture> {
         texture.image = { data: bitmap, width: LAYER_SIZE, height: LAYER_SIZE, depth: LAYERS.length } as unknown as DataArrayTexture['image'];
         texture.minFilter = NearestMipmapLinearFilter;
         texture.anisotropy = 4;
+        texture.wrapS = RepeatWrapping;
+        texture.wrapT = RepeatWrapping;
         texture.colorSpace = SRGBColorSpace;
         texture.generateMipmaps = true;
         texture.needsUpdate = true;

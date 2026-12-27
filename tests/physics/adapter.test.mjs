@@ -22,6 +22,7 @@ const liquid = (id) => id !== undefined && map.LIQUID_KIND[map.CODES[id]] > 0;
 const shaped = (id) => id !== undefined && !liquid(id) && (map.SHAPED_IDS.includes(id) || ['hedge', 'lantern', 'stairBrick'].includes(id));
 const fullAt = (x, y, z) => { const id = blockAt(x, y, z); return id !== undefined && !liquid(id) && !shaped(id); };
 const empty = (x, y, z) => blockAt(x, y, z) === undefined && !isMachineCell(x, y, z);
+const { CORNERS } = await import(W + '/render/grid.ts');
 const unpack = (m, v) => {
   const blocks = m.groups[mesher.WATER_GROUP] * 4;
   const water = v >= blocks;
@@ -30,7 +31,9 @@ const unpack = (m, v) => {
   const position = Array.from(at.subarray(i, i + 3), (n) => n / packing.POSITION_UNITS);
   if (water) return { position, normal: Array.from(at.subarray(i + 3, i + 6), (n) => n / packing.WATER_NORMAL_UNITS), uv: Array.from(at.subarray(i + 6, i + 8), (n) => n / packing.UV_UNITS) };
   const rest = m.bytes.subarray(v * 8, v * 8 + 8);
-  return { position, normal: Array.from(rest.subarray(0, 3), (n) => n / packing.BLOCK_NORMAL_UNITS), uv: Array.from(rest.subarray(4, 6), (n) => n / packing.UV_UNITS), surface: rest[3], color: [...rest.subarray(6, 8)], light: at[i + 3] };
+  const [d, grown] = rest.subarray(4, 6);
+  for (let a = 0; grown && a < 3; a++) if (a !== d >> 1) position[a] += (CORNERS[d][v % 4][a] ? -1 : 1) / packing.POSITION_UNITS;
+  return { position, normal: Array.from(rest.subarray(0, 3), (n) => n / packing.BLOCK_NORMAL_UNITS), d, grown, surface: rest[3], color: [...rest.subarray(6, 8)], light: at[i + 3] };
 };
 const cells = (pred) => { const out = []; forEachVoxel(WORLD.voxels, (x, y, z, id) => { if (Math.abs(x) <= 37 && Math.abs(z) <= 37 && pred(id)) out.push([x, y, z, id]); }); return out.sort((a, b) => a[0] - b[0] || a[2] - b[2] || a[1] - b[1]); };
 function approach(x, y, z, d) {
@@ -401,30 +404,10 @@ const yawOf = (d) => DIRS[d][2];
 }
 
 {
-  const OLD_IDS = [
-    'grass', 'grassFull', 'dirt', 'stone', 'brick', 'planks', 'path', 'leaves', 'leavesOrange', 'leavesPine', 'hedge', 'log', 'logBirch', 'lamp',
-    'glowstone', 'chiseled', 'slabBrick', 'slabBrickTop', 'fenceBrick', 'stairBrick', 'stairBrickN', 'stairBrickS', 'stairBrickE', 'stairBrickW',
-    'stairBrickNI', 'stairBrickSI', 'stairBrickEI', 'stairBrickWI', 'water', 'snowCap', 'lantern', 'ice', 'slime', 'ladder', 'ladderN', 'ladderS',
-    'ladderE', 'ladderW', 'trapdoor', 'trapdoorN', 'trapdoorNT', 'trapdoorNO', 'trapdoorNTO', 'trapdoorS', 'trapdoorST', 'trapdoorSO', 'trapdoorSTO',
-    'trapdoorE', 'trapdoorET', 'trapdoorEO', 'trapdoorETO', 'trapdoorW', 'trapdoorWT', 'trapdoorWO', 'trapdoorWTO', 'glassPane', 'ironBars',
-    'plateStart', 'plateFinish', 'sand', 'lava', 'water1', 'water2', 'water3', 'water4', 'water5', 'water6', 'water7', 'waterFall', 'lava1', 'lava2',
-    'lava3', 'lava4', 'lava5', 'lava6', 'lava7', 'lavaFall', 'leavesPink',
-    'cobble', 'cobbleMossy', 'brickMossy', 'brickCracked', 'smoothStone', 'darkStone', 'plasterWhite', 'plasterRed', 'planksDark', 'barrel', 'coarseDirt',
-    'slabWood', 'slabWoodTop', 'stairWood', 'stairWoodN', 'stairWoodS', 'stairWoodE', 'stairWoodW', 'stairWoodNI', 'stairWoodSI', 'stairWoodEI',
-    'stairWoodWI', 'slabCobble', 'slabCobbleTop', 'stairCobble', 'stairCobbleN', 'stairCobbleS', 'stairCobbleE', 'stairCobbleW', 'stairCobbleNI',
-    'stairCobbleSI', 'stairCobbleEI', 'stairCobbleWI', 'slabSmooth', 'slabSmoothTop', 'stairSmooth', 'stairSmoothN', 'stairSmoothS', 'stairSmoothE',
-    'stairSmoothW', 'stairSmoothNI', 'stairSmoothSI', 'stairSmoothEI', 'stairSmoothWI', 'slabDark', 'slabDarkTop', 'stairDark', 'stairDarkN', 'stairDarkS',
-    'stairDarkE', 'stairDarkW', 'stairDarkNI', 'stairDarkSI', 'stairDarkEI', 'stairDarkWI', 'fenceCobble', 'fenceWood', 'ivy', 'ivyN', 'ivyS', 'ivyE',
-    'ivyW', 'chain',
-  ];
-  const moved = OLD_IDS.filter((id, i) => map.BLOCK_IDS[i] !== id || map.CODES[id] !== i + 1);
-  check('codes: the first ' + OLD_IDS.length + ' block ids keep their codes, and every code fits below 255', moved.length === 0 && map.BLOCK_IDS.length < 255, `${map.BLOCK_IDS.length} ids; moved: ${moved.join(' ')}`);
-}
-
-{
   const FULL_BOX = [[0, 0, 0, 1, 1, 1]];
   const isSolidCode = (id) => map.SOLID[map.CODES[id]] === 1;
-  const cubes = ['cobble', 'cobbleMossy', 'brickMossy', 'brickCracked', 'smoothStone', 'darkStone', 'plasterWhite', 'plasterRed', 'planksDark', 'barrel', 'coarseDirt', 'clay', 'clayTile', 'pillar'];
+  const cubes = ['cobble', 'cobbleMossy', 'brickMossy', 'brickCracked', 'smoothStone', 'darkStone', 'planksDark', 'barrel', 'coarseDirt', 'pillar', 'strata', 'splitStone', 'verdigris'];
+  check('codes: every block id fits into a byte', map.BLOCK_IDS.length < 255, `${map.BLOCK_IDS.length} ids`);
   check('new full cubes: opaque, full collision and drawn full', cubes.every((id) => map.OPAQUE[map.CODES[id]] === 1 && sameBoxes(rel(id), FULL_BOX) && sameBoxes(mesher.drawBoxes(id, 0, 0, 0), FULL_BOX)));
   const STEP = {
     N: [0, 0, 1, 0.5],
@@ -449,14 +432,14 @@ const yawOf = (d) => DIRS[d][2];
     }
   }
   check(`slabs and stairs: all ${map.SHAPE_MATERIALS.length} families have the brick boxes, let light through, step up towards their facing and pick their palette id`, bad.length === 0, bad.join('; '));
-  for (const id of ['fenceCobble', 'fenceSmooth', 'fenceClay']) {
+  for (const id of ['fenceCobble', 'fenceSmooth']) {
     check(`${id}: same post as fenceBrick, 1.5 high collision`, sameBoxes(rel(id), [[0.25, 0, 0.25, 0.75, 1.5, 0.75]]) && sameBoxes(rel(id), rel('fenceBrick')) && sameBoxes(mesher.drawBoxes(id, 0, 0, 0), mesher.drawBoxes('fenceBrick', 0, 0, 0)) && map.OPAQUE[map.CODES[id]] === 0);
   }
   check('glassClay: full collision and drawn full, not occluding', sameBoxes(rel('glassClay'), FULL_BOX) && sameBoxes(mesher.drawBoxes('glassClay', 0, 0, 0), FULL_BOX) && map.OPAQUE[map.CODES.glassClay] === 0 && isSolidCode('glassClay'));
   check('chain: thin collision box, drawn as two crossed planes inside it, not occluding', sameBoxes(rel('chain'), [[0.4375, 0, 0.4375, 0.5625, 1, 0.5625]]) && sameBoxes(mesher.drawBoxes('chain', 0, 0, 0), [[0.4375, 0, 0.5, 0.5625, 1, 0.5], [0.5, 0, 0.4375, 0.5, 1, 0.5625]]) && map.OPAQUE[map.CODES.chain] === 0);
   const { PALETTE } = await import(W + '/build/palette.ts');
-  const generic = [...new Set(map.BLOCK_IDS.slice(map.CODES.leavesPink).map(map.genericId))];
-  check('palette: every new block is in it once, by its generic id', new Set(PALETTE).size === PALETTE.length && generic.every((id) => PALETTE.includes(id)) && PALETTE.every((id) => map.genericId(id) === id), generic.filter((id) => !PALETTE.includes(id)).join(' '));
+  const generic = [...new Set(map.BLOCK_IDS.filter((id) => !map.LIQUID_LEVEL[map.CODES[id]]).map(map.genericId))];
+  check('palette: every block except flowing liquids is in it once, by its generic id', new Set(PALETTE).size === PALETTE.length && generic.every((id) => PALETTE.includes(id)) && PALETTE.every((id) => map.genericId(id) === id), generic.filter((id) => !PALETTE.includes(id)).join(' '));
 }
 
 {
@@ -526,8 +509,8 @@ const yawOf = (d) => DIRS[d][2];
 {
   const [x, y, z] = [0, 40, 0];
   const joined = (id, other) => { put(x, y, z, id); put(x + 1, y, z, other); const ok = sameBoxes(rel(id, x, y, z), [[0.5, 0, 0.4375, 1, 1, 0.5625]]); clearPlaced(); return ok; };
-  const partners = ['glassPane', 'ironBars', 'glassClayPane', 'glassClay', 'lamp', 'brick', 'clay', 'pillar'];
-  const apart = ['ice', 'slime', 'slabClay', 'fenceSmooth', 'fenceClay', 'bannerN'];
+  const partners = ['glassPane', 'ironBars', 'glassClayPane', 'glassClay', 'lamp', 'brick', 'pillar'];
+  const apart = ['ice', 'slime', 'slabDark', 'fenceSmooth', 'bannerN'];
   const bad = map.PANE_IDS.flatMap((id) => [...partners.filter((o) => !joined(id, o)).map((o) => `${id} misses ${o}`), ...apart.filter((o) => joined(id, o)).map((o) => `${id} joins ${o}`)]);
   check('panes: glass, bars and clay glass join each other, the clay glass block, lamps and full cubes, but not ice, slime, slabs, wall posts or banners', bad.length === 0, bad.join('; '));
 }
@@ -625,17 +608,18 @@ const yawOf = (d) => DIRS[d][2];
   const { CHUNKS, chunkAt, drain } = await import(W + '/map/chunks.ts');
   const ARENA_CHUNKS = [...new Set(Array.from({ length: 77 * 77 }, (_, i) => chunkAt(Math.floor(i / 77) - 38, (i % 77) - 38)))];
   drain(sectors.buildMeshes(ARENA_CHUNKS, () => {}));
-  const KEYS = ['groups', 'shorts', 'bytes', 'water', 'flips'];
+  const KEYS = ['groups', 'slots', 'shorts', 'bytes', 'water', 'flips'];
   const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
   const sameMesh = (a, b) => !a === !b && (!a || KEYS.every((k) => bytes(a[k]).equals(bytes(b[k]))));
   const initial = ARENA_CHUNKS.map((c) => sectors.chunkMeshes[c]);
   const mismatches = [];
   const update = (label) => {
     const dirty = sectors.updateMeshes();
-    const lit = grid.LIGHT.slice();
+    const kept = [grid.LIGHT.slice(), grid.SKY.slice()];
     grid.lightWorld();
+    const lit = bytes(kept[0]).equals(bytes(grid.LIGHT)) && bytes(kept[1]).equals(bytes(grid.SKY));
     const stale = [...new Set([...ARENA_CHUNKS, ...dirty])].filter((c) => !sameMesh(sectors.chunkMeshes[c], mesher.meshChunk(c)));
-    if (!bytes(lit).equals(bytes(grid.LIGHT)) || stale.length) mismatches.push(`${label}: light ${bytes(lit).equals(bytes(grid.LIGHT)) ? 'ok' : 'stale'}, stale chunks ${stale}`);
+    if (!lit || stale.length) mismatches.push(`${label}: light ${lit ? 'ok' : 'stale'}, stale chunks ${stale}`);
     return dirty;
   };
   const STRUCTURE = [
@@ -651,12 +635,12 @@ const yawOf = (d) => DIRS[d][2];
     const quads = [];
     let chunks = 0;
     for (const c of dirty) {
-      const m = sectors.chunkMeshes[c];
+      const m = mesher.meshChunk(c, false);
       const before = quads.length;
       for (let q = 0; m && q < m.flips.length; q++) {
         const v = (k) => {
-          const { position: [x, y, z], normal, uv, surface = 'water', color = [], light = 0 } = unpack(m, k);
-          return [...[x - ox, y - oy, z - oz, ...normal, ...uv, ...color, light].map(f), surface].join(',');
+          const { position: [x, y, z], normal, uv = [], d = 2, surface = 'water', color = [], light = 0 } = unpack(m, k);
+          return [...[x - ox, y - oy, z - oz, ...normal, ...uv, d, ...color, light].map(f), surface].join(',');
         };
         if (unpack(m, q * 4).position[1] >= oy - 1) quads.push(`${[0, 1, 2, 3].map((k) => v(q * 4 + k)).join('|')}#${m.flips[q]}`);
       }
@@ -683,9 +667,30 @@ const yawOf = (d) => DIRS[d][2];
   const geometries = sectors.sectorGeometries(-1).flatMap((s) => [s.blocks, s.water]).filter(Boolean);
   const quads = sectors.chunkMeshes.reduce((n, m) => n + (m ? m.flips.length : 0), 0);
   const indices = geometries.reduce((n, g) => n + g.index.count, 0);
-  const contiguous = geometries.every((g) => g.groups.every((grp, i) => grp.start === (i ? g.groups[i - 1].start + g.groups[i - 1].count : 0)) && g.groups.at(-1).start + g.groups.at(-1).count === g.index.count);
+  const contiguous = geometries.every((g) => {
+    const details = g.userData.details;
+    const ends = g.groups.flatMap((group, i) => {
+      const { near, far } = details[i] ?? {};
+      if (!near) return [[group.start, group.count]];
+      return [near, far].some(({ start, count }) => start === group.start && count === group.count) ? [near, far].map(({ start, count }) => [start, count]) : [[-1, 0]];
+    });
+    return ends.every(([start], i) => start === (i ? ends[i - 1][0] + ends[i - 1][1] : 0)) && ends.at(-1)[0] + ends.at(-1)[1] === g.index.count;
+  });
   const bounded = geometries.every((g) => { const p = g.attributes.position, { center, radius } = g.boundingSphere; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - center.x, p.getY(i) - center.y, p.getZ(i) - center.z) > radius + 1e-3) return false; return true; });
   check('sector geometries hold every chunk quad once in contiguous material groups, inside their bounding spheres', indices === quads * 6 && contiguous && bounded && CHUNKS === 25, `${geometries.length} geometries, ${indices / 6} quads in sectors vs ${quads} in chunks`);
+  placeBlock(0, 70, 0, 'latticeStarX');
+  const reach = 40 + sectors.DETAIL_DISTANCE;
+  sectors.updateDetail(0, 0);
+  const shown = (x) => {
+    const switched = sectors.updateDetail(x, 0);
+    const { groups, userData } = sectors.sectorGeometries(-2).find(({ blocks }) => blocks).blocks;
+    const [shows] = userData.details;
+    return `${['near', 'far'].filter((level) => groups[0].start === shows[level].start && groups[0].count === shows[level].count)}${switched ? '!' : ''}`;
+  };
+  const levels = [0, reach + 5, reach + 7, reach + 1, reach - 1, 0].map(shown).join();
+  check('far version: a sector switches by the distance to its edge, with slack, and reports every switch once', levels === 'near,near,far!,far,near!,near', levels);
+  removeBlock(0, 70, 0);
+  sectors.sectorGeometries(-3);
 }
 
 {
@@ -884,7 +889,7 @@ const yawOf = (d) => DIRS[d][2];
 }
 
 {
-  const { CHUNKS } = await import(W + '/map/chunks.ts');
+  const { CHUNKS, chunkAt } = await import(W + '/map/chunks.ts');
   const { SURFACES, LAVA_GROUP } = await import(W + '/render/surfaces.ts');
   const grid = await import(W + '/render/grid.ts');
   const { WATER_GROUP, WATER_TOP } = mesher;
@@ -904,22 +909,66 @@ const yawOf = (d) => DIRS[d][2];
     if (id === 'hedge') { hedges++; return; }
     for (const b of liquid(id) ? [[0, 0, 0, 1, WATER_TOP, 1]] : mesher.drawBoxes(id, x, y, z)) {
       boxes++;
-      if (!b.every((c, i) => fits([x, y, z][i % 3] + c, POSITION_UNITS, 32767) && fits(c, UV_UNITS, 127) && fits(1 - c, UV_UNITS, 127))) inexact.add(id);
+      if (!b.every((c, i) => fits([x, y, z][i % 3] + c, POSITION_UNITS, 32767))) inexact.add(id);
     }
   });
-  check('packed vertices: every box corner of the world is a whole number of position and uv units, inside their integer ranges', inexact.size === 0 && boxes > 1e6, `${boxes} boxes, inexact: ${[...inexact].join(' ') || 'none'}, ${hedges} hedges of random height left out`);
+  check('packed vertices: every box corner of the world is a whole number of position units, inside their integer ranges', inexact.size === 0 && boxes > 1e6, `${boxes} boxes, inexact: ${[...inexact].join(' ') || 'none'}, ${hedges} hedges of random height left out`);
 
   grid.lightWorld();
   const same = (a, b) => Math.abs(a - b) < 1e-9;
   const mod = (n) => n - Math.floor(n + 1e-9);
   const AO = new Set([0.18, 0.33, 0.58, 1].map((n) => Math.fround(n)));
-  const bad = { position: new Set(), uv: new Set(), normal: new Set(), shade: new Set(), slope: new Set() };
+  const spans = (corners) => [0, 1, 2].map((a) => [Math.min(...corners.map(({ position }) => position[a])), Math.max(...corners.map(({ position }) => position[a]))]);
+  const areaOf = (box) => box.filter(([lo, hi]) => hi > lo).reduce((n, [lo, hi]) => n * (hi - lo), 1);
+  const faceArea = (box, d) => {
+    let area = 0;
+    const [xs, ys, zs] = box.map(([lo, hi], a) => (a === d >> 1 ? [Math.floor(lo - (d & 1 ? 0 : 1e-3)), Math.floor(lo - (d & 1 ? 0 : 1e-3))] : [Math.floor(lo), Math.ceil(hi) - 1]));
+    for (let x = xs[0]; x <= xs[1]; x++) for (let y = ys[0]; y <= ys[1]; y++) for (let z = zs[0]; z <= zs[1]; z++) {
+      const id = blockAt(x, y, z);
+      if (id === undefined) continue;
+      for (const b of mesher.drawBoxes(id, x, y, z)) {
+        if (!same([x, y, z][d >> 1] + b[(d >> 1) + (d & 1 ? 0 : 3)], box[d >> 1][0])) continue;
+        area += box.reduce((n, [lo, hi], a) => (a === d >> 1 ? n : n * Math.max(0, Math.min(hi, [x, y, z][a] + b[a + 3]) - Math.max(lo, [x, y, z][a] + b[a]))), 1);
+      }
+    }
+    return area;
+  };
+  const areas = (m) => {
+    const out = new Map();
+    for (let q = 0; q < m.groups[LAVA_GROUP]; q++) {
+      const corners = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
+      const box = spans(corners);
+      const { d, surface } = corners[0];
+      const key = `${surface},${d},${box[d >> 1][0]}`;
+      out.set(key, (out.get(key) ?? 0) + areaOf(box));
+    }
+    return out;
+  };
+  const isFar = ({ slots }, q) => (q >= slots[1] && q < slots[2]) || (q >= slots[3] && q < slots[4]);
+  let joined = 0, single = 0, grownQuads = 0;
+  const uneven = [], loose = [];
+  const bad = { position: new Set(), side: new Set(), normal: new Set(), shade: new Set(), slope: new Set() };
   let vertices = 0, sloped = 0;
   for (let c = 0; c < CHUNKS * CHUNKS; c++) {
     const m = mesher.meshChunk(c);
     if (!m) continue;
+    const plain = mesher.meshChunk(c, false);
+    joined += m.flips.length;
+    single += plain.flips.length;
+    const [want, got] = [areas(plain), areas(m)];
+    if (want.size !== got.size || [...want].some(([key, area]) => Math.abs(area - (got.get(key) ?? 0)) > 1e-6)) uneven.push(c);
     for (let q = 0; q < m.flips.length; q++) {
       const corners = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
+      if (corners[0].grown) {
+        const box = spans(corners);
+        grownQuads++;
+        if (isFar(m, q)) continue;
+        if (!corners.every(({ grown, normal, surface, d }) => grown && surface === corners[0].surface && d === corners[0].d && normal[d >> 1] === (d & 1 ? -1 : 1))) loose.push(`${c}:${q}`);
+        else if (Math.abs(faceArea(box, corners[0].d) - areaOf(box)) > 1e-6) loose.push(`${c}:${q} ${blockAt(...box.map(([lo]) => Math.floor(lo)))} ${box.join(' ')}`);
+        for (const { color, light } of corners) if (!(AO.has(Math.fround(color[0] / SHADE_UNITS)) && toned(color[1]) && lit(light))) bad.shade.add('merged');
+        continue;
+      }
+      if (isFar(m, q)) continue;
       const slope = q < m.groups[LAVA_GROUP] && corners.some(({ normal }) => normal.filter((n) => n === 0).length !== 2);
       const normal = slope ? faceOf(corners) : corners[0].normal;
       const axis = normal.findIndex((n) => Math.abs(n) === 1);
@@ -935,7 +984,7 @@ const yawOf = (d) => DIRS[d][2];
       if (slope && !(id.startsWith('sand') && corners.every((corner) => Math.abs(Math.hypot(...corner.normal) - 1) < 0.02))) bad.normal.add(id);
       const wet = liquid(id);
       const shapes = wet ? [[0, 0, 0, 1, WATER_TOP, 1], [0, WATER_TOP, 0, 1, 1, 1]] : mesher.drawBoxes(id, ...cell);
-      for (const { position, uv, color, light } of corners) {
+      for (const { position, uv, d, color, light } of corners) {
         vertices++;
         const p = position.map((n, a) => n - cell[a]);
         if (wet && !shapes.some((b) => p.every((n, a) => same(mod(n), mod(b[a])) || same(mod(n), mod(b[a + 3]))))) {
@@ -944,25 +993,96 @@ const yawOf = (d) => DIRS[d][2];
         } else if (!wet && !shapes.some((b) => p.every((n, a) => same(n, b[a]) || same(n, b[a + 3])))) bad.position.add(id);
         if (flat) {
           const want = axis === 0 ? [normal[0] > 0 ? 1 - p[2] : p[2], p[1]] : axis === 1 ? [p[0], normal[1] > 0 ? 1 - p[2] : p[2]] : [normal[2] > 0 ? p[0] : 1 - p[0], p[1]];
-          if (!want.every((n, i) => (wet ? Math.abs(mod(n - uv[i] + 0.5) - 0.5) <= 0.5 / UV_UNITS + 1e-9 : same(n, uv[i])))) bad.uv.add(id);
+          if (uv ? !want.every((n, i) => Math.abs(mod(n - uv[i] + 0.5) - 0.5) <= 0.5 / UV_UNITS + 1e-9) : normal[axis] !== (d & 1 ? -1 : 1) || d >> 1 !== axis) bad.side.add(id);
         }
         if (!wet && !(AO.has(Math.fround(color[0] / SHADE_UNITS)) && toned(color[1]) && lit(light))) bad.shade.add(id);
       }
     }
   }
   const failures = Object.entries(bad).filter(([, ids]) => ids.size).map(([kind, ids]) => `${kind}: ${[...ids].slice(0, 5).join(' ')}`);
-  check('packed vertices: the meshed world decodes to exact box corners, uvs, axis normals and the four AO values', failures.length === 0 && vertices > 2e6 && SURFACES.length <= 128, `${vertices} vertices, ${sloped} on liquid slopes, ${SURFACES.length} surfaces ${failures.join('; ')}`);
+  check('packed vertices: the meshed world decodes to exact box corners, sides, axis normals and the four AO values', failures.length === 0 && vertices > 1e6 && SURFACES.length <= 128, `${vertices} vertices, ${sloped} on liquid slopes, ${SURFACES.length} surfaces ${failures.join('; ')}`);
+
+  check('merged faces: every one lies on faces of the blocks it covers, and per side, plane and surface they cover the same area as single faces', loose.length === 0 && uneven.length === 0 && grownQuads > 1000 && joined < single, `${single} faces in ${joined} quads, ${grownQuads} merged, off faces: ${loose.slice(0, 5).join('; ')}, uneven chunks ${uneven.slice(0, 5)}`);
+
+  const codes = WORLD.voxels.codes;
+  const kept = codes.slice();
+  const cellOf = (x, y, z) => ((x - map.X0) * map.SIZE_Z + z - map.Z0) * map.SIZE_Y + y;
+  const stone = map.CODES.stone;
+  const roofed = [grid.TALL_SPACE + 10, grid.TALL_SPACE - 1].map((height) => {
+    codes.fill(0);
+    for (let x = map.X0; x < map.X0 + map.SIZE_X; x++) for (let z = map.Z0; z < map.Z0 + map.SIZE_Z; z++) {
+      codes[cellOf(x, 0, z)] = stone;
+      if (Math.abs(x) < 75 && Math.abs(z) < 75) codes[cellOf(x, height + 1, z)] = stone;
+    }
+    grid.lightWorld();
+    const level = (x) => grid.SKY[cellOf(x, 1, 0)] / grid.SKY_FULL;
+    const levels = [-76, -75, -74, -65, 0].map(level);
+    const edits = [[20, 1, 3, stone], [20, 1, 3, 0], [-40, height, -40, stone], [30, height + 1, 30, 0], [30, height + 1, 30, stone], [-74, 20, 0, stone], [-74, 20, 0, 0]].map(([x, y, z, code]) => {
+      codes[cellOf(x, y, z)] = code;
+      grid.resky(new Set([map.columnIndex(x, z)]), new Set());
+      const edited = grid.SKY.slice();
+      grid.lightWorld();
+      return Buffer.compare(edited, grid.SKY) === 0;
+    });
+    return { levels, edits };
+  });
+  const facesOf = (blocks) => {
+    codes.fill(0);
+    for (const [x, y, z, id] of blocks) codes[cellOf(x, y, z)] = map.CODES[id];
+    const m = mesher.meshChunk(chunkAt(blocks[0][0], blocks[0][2]), false);
+    return Array.from({ length: m.flips.length }, (_, q) => [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k)));
+  };
+  const floor = [0, 1, 2].flatMap((x) => [0, 1, 2].map((z) => [x, 0, z, 'sandstone']));
+  const floorTops = ['leaves', 'palmLeaf', 'stone'].map((id) => facesOf([...floor, [1, 1, 1, id]]).filter((quad) => quad.every(({ position, d }) => d === 2 && position[1] === map.Y0 + 1)).length);
+  check('hidden faces: blocks under swaying leaves keep their face, near and far, under a still block they lose it', floorTops.join() === '18,18,16', floorTops.join());
+  const between = ['steep', 'steepTop'].flatMap((id) => map.FACINGS.map((facing) => {
+    const axis = facing === 'N' || facing === 'S' ? 0 : 2;
+    const pieces = [0, 1].map((k) => [axis ? 4 : 4 + k, 0, axis ? 4 + k : 4, `${id}${facing}`]);
+    const shared = (quads) => quads.filter((quad) => quad.every(({ position }) => position[axis] === 5)).length;
+    const [alone, pair] = [facesOf(pieces.slice(0, 1)), facesOf(pieces)];
+    return shared(alone) > 0 && shared(pair) === 0 && pair.length === 2 * (alone.length - shared(alone));
+  }));
+  check('hidden faces: steep pieces side by side have none between them, near and far', between.every(Boolean), between.join());
+  codes.set(kept);
+  grid.lightWorld();
+  const falls = ({ levels }, step) => [1, 1, 1 - step, 1 - 10 * step].every((n, i) => near(levels[i], n, 1e-9));
+  check('sky light: under a roof it falls by 1/30 per block, under a very high one by a quarter of that, and edits below equal a from-scratch build', falls(roofed[0], 1 / 120) && falls(roofed[1], 1 / 30) && roofed[0].levels[4] > 0.35 && roofed[1].levels[4] === 0 && roofed.every(({ edits }) => edits.every(Boolean)), roofed.map(({ levels, edits }) => `${levels.map((n) => n.toFixed(2))} ${edits}`).join('; '));
+
+  const dunes = await import(W + '/render/dunes.ts');
+  const sizes = { near: 0, far: 0, open: 0, covered: 0 };
+  const rough = [];
+  for (let c = 0; c < CHUNKS * CHUNKS; c++) {
+    const m = mesher.meshChunk(c, false);
+    const x0 = Math.floor(c / CHUNKS) * 16, z0 = (c % CHUNKS) * 16;
+    for (let x = x0; x < x0 + 16; x++) for (let z = z0; z < z0 + 16; z++) if (dunes.isDune(x, z)) sizes.open++;
+    if (!m) continue;
+    sizes.near += m.slots[1] + m.slots[3] - m.slots[2];
+    sizes.far += m.slots[2] - m.slots[1] + m.slots[4] - m.slots[3];
+    for (let q = m.slots[1]; q < m.slots[2]; q++) {
+      const corners = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
+      const area = areaOf(spans(corners).filter((_, a) => a !== 1));
+      if (corners[0].d !== 2 || area <= 1) continue;
+      sizes.covered += area;
+      for (const { position: [x, y, z], normal } of corners) {
+        const around = [-1, 0].flatMap((dx) => [-1, 0].map((dz) => dunes.sandTop(x + dx, z + dz))).filter((top) => top > -100);
+        if (y < Math.min(...around) - 0.01 || y > Math.max(...around) + 0.01 || normal[1] < 0.3) rough.push([x, y, z].join());
+      }
+    }
+  }
+  check('far version: coarse dunes cover every open dune column once, between the sand heights around each corner', rough.length === 0 && sizes.open > 1000 && sizes.covered === sizes.open, `${sizes.open} open columns, ${sizes.near} single quads near, ${sizes.far} far, off: ${rough.slice(0, 4).join(' ')}`);
 
   const { modelAt, modelBoxes } = await import(W + '/render/models.ts');
   const inCell = (box) => box.every((n) => n >= 0 && n <= 1 && whole(n * 16)) && [0, 1, 2].every((a) => box[a] < box[a + 3]);
-  const loose = map.MODEL_IDS.filter((id) => {
+  const unfit = map.MODEL_IDS.filter((id) => {
     for (let x = 0; x < 6; x++) for (let y = 0; y < 6; y++) {
       const cells = modelAt(id, x, y, x);
+      const coarse = modelAt(id, x, y, x, true);
+      if (coarse.reduce((n, cell) => n + cell.quads.length, 0) > cells.reduce((n, cell) => n + cell.quads.length, 0) || !coarse.every(({ quads, boxes }) => quads.every(({ box }) => inCell(box)) && boxes.every(inCell)) || (coarse.length === 0)) return true;
       if (!cells.length || !cells.every(({ quads, boxes }) => quads.length && quads.every(({ box, shade }) => inCell(box) && shade > 0 && shade <= 1) && boxes.every(inCell)) || !modelBoxes(id, x, y, x).every(inCell)) return true;
     }
     return false;
   });
-  check(`small-cube models: all ${map.MODEL_IDS.length} are made of eighths of a block and stay inside their cells`, loose.length === 0, loose.join(' '));
+  check(`small-cube models: all ${map.MODEL_IDS.length} are made of eighths of a block and stay inside their cells`, unfit.length === 0, unfit.join(' '));
 
   const tops = [], corners = new Set();
   let area = 0, backwards = 0;
@@ -1012,9 +1132,52 @@ const yawOf = (d) => DIRS[d][2];
 
   placeBlock(0, 45, 0, 'stone');
   placeBlock(0, 46, 0, 'sandLayer3');
-  const onSand = { hit: [0, 46, 0], prev: [0, 47, 0], normalY: 1, yFrac: 0.3, machine: false };
+  const onSand = { hit: [0, 46, 0], cell: [0, 46, 0], prev: [0, 47, 0], normalY: 1, yFrac: 0.3, machine: false };
   const nobody = { minX: 90, minY: 90, minZ: 90, maxX: 91, maxY: 92, maxZ: 91 };
   check('a block placed on a layer of sand takes its cell', placeAtTarget('sandstone', onSand, new Vector3(0, -1, 0.1), nobody) && blockAt(0, 46, 0) === 'sandstone' && blockAt(0, 47, 0) === undefined);
+
+  const { raycastVoxel } = await import(W + '/player/raycast.ts');
+  const { pieceBounds } = await import(W + '/physics/world.ts');
+  const aim = (from, dir) => raycastVoxel(new Vector3(...from), new Vector3(...dir).normalize(), 7);
+  const at = (t) => t?.hit.join();
+  const build = (id, from, dir, player = nobody) => placeAtTarget(id, aim(from, dir), new Vector3(...dir), player);
+  resetWorld();
+  placeBlock(20, 80, 0, 'steepS');
+  const upper = aim([17.5, 81.5, 0.5], [1, 0, 0]);
+  const { center, size } = pieceBounds(upper?.hit ?? [0, 0, 0]);
+  check('build: the upper half of a steep wedge is aimed at, outlined and picked as the whole wedge', at(upper) === '20,80,0' && upper.cell.join() === '20,81,0' && map.genericId(blockAt(...upper.hit)) === 'steep' && center.join() === '20.5,81,0.5' && size.join() === '1,2,1');
+  placeBlock(20, 82, 0, 'stone');
+  const inside = placeAtTarget('stone', { hit: [20, 82, 0], cell: [20, 82, 0], prev: [20, 81, 0], normalY: -1, yFrac: 0, machine: false }, new Vector3(0, 1, 0), nobody);
+  check('build: no block goes into a wedge, one goes next to its upper half', !inside && blockAt(20, 81, 0) === undefined && build('stone', [17.5, 81.5, 0.5], [1, 0, 0]) && blockAt(19, 81, 0) === 'stone');
+  removeBlock(19, 81, 0);
+  removeBlock(...upper.hit);
+  check('build: a removed wedge leaves nothing to aim at', aim([17.5, 81.5, 0.5], [1, 0, 0]) === null && boxesIn(20, 81, 0) === 0);
+
+  placeBlock(30, 60, 0, 'stone');
+  const above = [30.5, 62.6, 0.5];
+  const standing = { minX: 30.2, minY: 61, minZ: 0.2, maxX: 30.8, maxY: 62.8, maxZ: 0.8 };
+  const refused = ['slope', 'steep', 'triangles', 'monolith', 'stoneTable'].filter((id) => build(id, above, [0, -1, 0.01], standing));
+  check('build: no piece goes into the player', refused.length === 0 && blockAt(30, 61, 0) === undefined, refused.join(' '));
+  placeBlock(30, 66, 0, 'stone');
+  const tight = build('monolith', above, [0, -1, 0.01]);
+  const fitting = build('steep', above, [0, -1, 0.01]) && blockAt(30, 61, 0) === 'steepS';
+  check('build: a piece needs all its cells free', !tight && fitting && !build('stoneTable', [27.5, 62.5, 0.5], [1, 0, 0]));
+  removeBlock(30, 61, 0);
+  const hung = build('steep', [30.5, 64, 0.5], [0, 1, 0.01]) && blockAt(30, 64, 0) === 'steepTopS' && blockAt(30, 65, 0) === undefined;
+  removeBlock(30, 64, 0);
+  placeBlock(30, 64, 0, 'stone');
+  check('build: a steep piece hangs below its ceiling and needs two free cells there', hung && !placeAtTarget('steep', { hit: [30, 66, 0], cell: [30, 66, 0], prev: [30, 65, 0], normalY: -1, yFrac: 0, machine: false }, new Vector3(0, 1, 0.01), nobody));
+
+  const desk = WORLD.machines[0];
+  const onFloor = (id, x, z) => placeAtTarget(id, { hit: [x, 0, z], cell: [x, 0, z], prev: [x, 1, z], normalY: 1, yFrac: 0, machine: false }, new Vector3(1, 0, 0), nobody);
+  const beside = ['monolith', 'stoneTable', 'carpet'].map((id) => `${onFloor(id, desk.x, desk.z + 2)} ${onFloor(id, desk.x, desk.z + 10) && removeBlock(desk.x, 1, desk.z + 10)}`);
+  check('build: no piece goes into a project table, the same piece goes beside it', beside.every((placed) => placed === 'false true'), beside.join(', '));
+
+  placeBlock(40, 60, 0, 'carpetX');
+  placeBlock(43, 59, 0, 'stone');
+  const onCarpet = aim([43.5, 61.5, 0.5], [0, -1, 0]);
+  check('build: the far end of a carpet is aimed at, and a block stands on it, not above it', at(onCarpet) === '40,60,0' && at(aim([43.5, 60.5, -2], [0, 0, 1])) === undefined && build('urn', [43.5, 61.5, 0.5], [0, -1, 0]) && blockAt(43, 60, 0) === 'urn');
+  resetWorld();
 
   const table = WORLD.machines[0];
   const eye = new Vector3(table.x + 0.5, table.y + 1.62, table.z + 5);

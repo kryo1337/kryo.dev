@@ -12,6 +12,8 @@ interface Design {
   fill: Fill;
   shade?: (x: number, y: number, z: number) => number;
   height?: number;
+  open?: boolean;
+  coarse?: readonly [step: number, share: number];
 }
 
 export interface ModelQuad {
@@ -19,6 +21,7 @@ export interface ModelQuad {
   dir: number;
   material: BlockId;
   shade: number;
+  joined: boolean;
 }
 
 export interface ModelCell {
@@ -71,6 +74,7 @@ const lattice = (pattern: (u: number, v: number) => boolean): Design[] =>
       from: [0, 0, 3],
       to: [8, 8, 5],
       fill: (x, y) => (pattern(cu + x, cv + y) ? 'bronze' : null),
+      open: true,
     };
   });
 
@@ -135,7 +139,74 @@ function ringDepth(u: number, v: number): number {
   return Math.max(1, Math.min(RING.depth, 3 + step * 1.5) - groove - (r > RING.outer - 3 ? 5 : 0));
 }
 
+const PANEL = { half: 28, height: 48, depth: 5 };
+
+function triangleDepth(u: number, v: number): number {
+  const inside = Math.min(v, (PANEL.height - 1 - v) * 0.5 - (Math.abs(u) - 1) * 0.86);
+  if (inside < 0) return 0;
+  const ring = Math.floor(inside / 2.4);
+  if (ring >= 5) return 2;
+  return PANEL.depth - ring + (inside % 2.4 < 0.8 ? -1 : 0);
+}
+
+function monolithAt(x: number, y: number, z: number): BlockId | null {
+  const u = Math.abs(x - 3.5);
+  const w = Math.abs(z - 3.5);
+  if (y < 9) return u < 17 + y * 0.8 && w < 6 + y * 0.35 ? (y === 8 || y === 0 ? 'bronze' : 'verdigris') : null;
+  const half = 11 - (y - 9) * 0.085;
+  if (u > half || w > 5.6 - (y - 9) * 0.03) return null;
+  if (y < 40 && u < 4.4 - (y - 9) * 0.1) return w < 1 && y < 38 ? 'bronze' : null;
+  if (z > 7 && Math.abs(u - half + 2.6) < 0.6) return null;
+  return y > 74 ? 'bronze' : 'verdigris';
+}
+
+const CROWN = { reach: 32, drop: 18, rise: 12, fronds: 9 };
+
+const crown = new Map<string, number>();
+for (let k = 0; k < CROWN.fronds; k++) {
+  const angle = ((k + hash(k, 7) * 0.5) / CROWN.fronds) * Math.PI * 2;
+  const length = 23 + hash(k, 3) * 6;
+  const lift = 14 + hash(k, 5) * 12;
+  for (let t = 0; t <= 1; t += 0.02) {
+    const along = 1 + length * t;
+    const height = lift * t - (lift + 13) * t * t;
+    const width = Math.min(3.4, 1 + t * 9, (1.05 - t) * 7);
+    for (let s = -width; s <= width; s += 0.5) {
+      if (Math.floor(along) % 6 < 2 && Math.abs(s) > 1.6) continue;
+      const x = Math.floor((4 + Math.cos(angle) * along - Math.sin(angle) * s) / 2);
+      const z = Math.floor((4 + Math.sin(angle) * along + Math.cos(angle) * s) / 2);
+      const y = Math.round((height - Math.abs(s) * 0.7) / 2) * 2;
+      crown.set(`${x},${z}`, Math.max(y, crown.get(`${x},${z}`) ?? -99));
+    }
+  }
+}
+
+function crownAt(x: number, y: number, z: number): boolean {
+  const top = crown.get(`${x},${z}`);
+  if (top === undefined || y > top) return false;
+  const around = [`${x + 1},${z}`, `${x - 1},${z}`, `${x},${z + 1}`, `${x},${z - 1}`].map((key) => crown.get(key) ?? top);
+  return y >= Math.min(top, Math.min(...around) + 1);
+}
+
+const SPIKES = Array.from({ length: 15 }, (_, k) => {
+  const angle = k * 2.4;
+  const lean = 0.35 + (k / 15) * 0.95;
+  return [Math.cos(angle) * Math.sin(lean), Math.cos(lean), Math.sin(angle) * Math.sin(lean)] as const;
+});
+
+function agaveAt(x: number, y: number, z: number): BlockId | null {
+  const p = [x - 3.5, y, z - 3.5];
+  for (const spike of SPIKES) {
+    const along = p[0] * spike[0] + p[1] * spike[1] + p[2] * spike[2];
+    if (along < 0 || along > 10) continue;
+    const off = Math.hypot(p[0] - spike[0] * along, p[1] - spike[1] * along, p[2] - spike[2] * along);
+    if (off < 1.05 - along * 0.05) return along > 8 ? 'leavesDry' : 'palmLeaf';
+  }
+  return null;
+}
+
 const RADIUS = 14;
+const WEDGE = [4, 0.35] as const;
 
 const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[number] | (typeof PLAIN_MODELS)[number], Design[]> = {
   latticeGrid: lattice(gridPattern),
@@ -186,6 +257,73 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
       },
     },
   ],
+  slope: [{ from: [0, 0, 0], to: [8, 8, 8], fill: (_, y, z) => (y <= z ? 'sandstone' : null), coarse: WEDGE }],
+  slopeTop: [{ from: [0, 0, 0], to: [8, 8, 8], fill: (_, y, z) => (7 - y <= z ? 'sandstone' : null), coarse: WEDGE }],
+  steep: [{ from: [0, 0, 0], to: [8, 16, 8], fill: (_, y, z) => (y >> 1 <= z ? 'sandstone' : null), coarse: WEDGE }],
+  steepTop: [{ from: [0, 0, 0], to: [8, 16, 8], fill: (_, y, z) => ((15 - y) >> 1 <= z ? 'sandstone' : null), coarse: WEDGE }],
+  triangles: [
+    {
+      from: [4 - PANEL.half, 0, 0],
+      to: [4 + PANEL.half, PANEL.height, PANEL.depth],
+      fill: (x, y, z) => (z < triangleDepth(x - 3.5, y) ? 'plasterSand' : null),
+      shade: (_, __, z) => 0.7 + z * 0.075,
+    },
+  ],
+  monolith: [{ from: [-24, 0, -8], to: [32, 80, 16], fill: monolithAt }],
+  palmTrunk: [
+    {
+      from: [0, 0, 0],
+      to: [8, 8, 8],
+      fill: (x, y, z) => (Math.max(Math.abs(x - 3.5), Math.abs(z - 3.5)) < (y === 7 ? 3 : 2) ? 'palmBark' : null),
+    },
+  ],
+  palmCrown: [
+    {
+      from: [-CROWN.reach, -CROWN.drop, -CROWN.reach],
+      to: [CROWN.reach + 8, CROWN.rise, CROWN.reach + 8],
+      fill: (x, y, z) => (crownAt(x >> 1, y, z >> 1) ? 'palmLeaf' : null),
+      shade: (x, y) => 0.8 + ((y + CROWN.drop) / (CROWN.drop + CROWN.rise)) * 0.2,
+      coarse: [4, 0.2],
+    },
+  ],
+  shrub: [
+    {
+      from: [0, 0, 0],
+      to: [8, 8, 8],
+      fill: (x, y, z) => {
+        const [i, j, k] = [x >> 1, y >> 1, z >> 1];
+        const far = Math.hypot(i - 1.5, j - 1, k - 1.5);
+        return far > 2.2 || hash(i * 3 + k, j * 5 + k * 7) < (far > 1.5 ? 0.4 : 0.05) ? null : 'leaves';
+      },
+      shade: (_, y) => 0.6 + y * 0.057,
+      coarse: [4, 0.45],
+    },
+  ],
+  agave: [{ from: [-8, 0, -8], to: [16, 10, 16], fill: agaveAt, coarse: [2, 0.3] }],
+  urn: [
+    {
+      from: [0, 0, 0],
+      to: [8, 8, 8],
+      fill: (x, y, z) => {
+        const r = Math.hypot(x - 3.5, z - 3.5);
+        const wall = [2.7, 2.2, 3, 3.6, 4.2, 4.4, 4.4, 4.8][y];
+        if (r > wall) return null;
+        return y > 5 && r < 3.3 ? (y === 6 ? 'coarseDirt' : null) : 'plasterSand';
+      },
+    },
+  ],
+  pedestal: [
+    {
+      from: [0, 0, 0],
+      to: [8, 8, 8],
+      fill: (x, y, z) => {
+        const square = Math.max(Math.abs(x - 3.5), Math.abs(z - 3.5));
+        if (y < 5) return square < 3.4 - y * 0.6 ? 'plasterSand' : null;
+        const r = Math.hypot(x - 3.5, z - 3.5);
+        return r < 2.4 + (y - 5) * 1.1 && (y < 7 || r > 3) ? 'plasterSand' : null;
+      },
+    },
+  ],
   lampRing: [
     {
       from: [-RADIUS, 0, -RADIUS],
@@ -226,6 +364,51 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
     },
   ],
 };
+
+const COARSE = [2, 0.5] as const;
+const even = (n: number) => n % 2 === 0;
+
+function keepsThinBar(fill: Fill, x: number, y: number, z: number): boolean {
+  const [a, b, c, d] = [fill(x, y, z), fill(x + 1, y, z), fill(x, y + 1, z), fill(x + 1, y + 1, z)].map(Boolean);
+  const column = x >> 1;
+  const row = y >> 1;
+  if (a === c && b === d) return even(Math.floor(column / 2));
+  if (a === b && c === d) return even(Math.floor(row / 2));
+  return even(column + row);
+}
+
+function coarsen({ from, to, fill, shade, height, open, coarse: [step, share] = COARSE }: Design): Design {
+  const cubes = new Map<number, { material: BlockId | null; shade: number }>();
+  const width = to[0] - from[0];
+  const depth = to[2] - from[2];
+  const cubeAround = (x: number, y: number, z: number) => {
+    const [x0, y0, z0] = [x, y, z].map((v, a) => v - ((v - from[a]) % step));
+    const key = ((y0 - from[1]) * depth + z0 - from[2]) * width + x0 - from[0];
+    let cube = cubes.get(key);
+    if (cube) return cube;
+    const counts = new Map<BlockId, number>();
+    let filled = 0;
+    let total = 0;
+    let shades = 0;
+    for (let i = x0; i < Math.min(to[0], x0 + step); i++) {
+      for (let j = y0; j < Math.min(to[1], y0 + step); j++) {
+        for (let k = z0; k < Math.min(to[2], z0 + step); k++) {
+          total++;
+          const material = fill(i, j, k);
+          if (!material) continue;
+          filled++;
+          shades += shade ? shade(i, j, k) : 1;
+          counts.set(material, (counts.get(material) ?? 0) + 1);
+        }
+      }
+    }
+    const [material] = [...counts].reduce<[BlockId | null, number]>((most, entry) => (entry[1] > most[1] ? entry : most), [null, 0]);
+    const kept = filled * 2 === total && open ? keepsThinBar(fill, x0, y0, z0) : filled >= total * share;
+    cubes.set(key, (cube = { material: kept ? material : null, shade: shades / Math.max(1, filled) }));
+    return cube;
+  };
+  return { from, to, height, fill: (x, y, z) => cubeAround(x, y, z).material, shade: (x, y, z) => cubeAround(x, y, z).shade };
+}
 
 const TURNS = { S: 0, E: 1, N: 2, W: 3, X: 0, Z: 3 };
 
@@ -281,7 +464,7 @@ function cubeAt({ cells }: Cubes, [ox, oy, oz]: readonly number[], x: number, y:
   return cell ? cell.codes[at(wrap(x, CUBES), wrap(y, CUBES), wrap(z, CUBES))] : 0;
 }
 
-function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes: Uint8Array, shades: Float32Array, height: number): ModelQuad[] {
+function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes: Uint8Array, shades: Float32Array, height: number, repeats: boolean): ModelQuad[] {
   const quads: ModelQuad[] = [];
   const mask = new Int32Array(CUBES * CUBES);
   const p = [0, 0, 0];
@@ -290,6 +473,13 @@ function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes:
     const a = (axis + 1) % 3;
     const b = (axis + 2) % 3;
     const n = NORMALS[dir];
+    const border = dir % 2 ? 0 : CUBES - 1;
+    const filledAcross = (i: number, j: number) => {
+      p[axis] = CUBES - 1 - border;
+      p[a] = i;
+      p[b] = j;
+      return codes[at(p[0], p[1], p[2])] > 0;
+    };
     for (let layer = 0; layer < CUBES; layer++) {
       for (let i = 0; i < CUBES; i++) {
         for (let j = 0; j < CUBES; j++) {
@@ -309,7 +499,11 @@ function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes:
           while (j + w < CUBES && mask[i * CUBES + j + w] === value) w++;
           let h = 1;
           while (i + h < CUBES && mask.subarray((i + h) * CUBES + j, (i + h) * CUBES + j + w).every((other) => other === value)) h++;
-          for (let k = i; k < i + h; k++) mask.fill(0, k * CUBES + j, k * CUBES + j + w);
+          let joined = repeats && layer === border;
+          for (let k = i; k < i + h; k++) {
+            mask.fill(0, k * CUBES + j, k * CUBES + j + w);
+            for (let m = j; joined && m < j + w; m++) joined = filledAcross(k, m);
+          }
           const box = [0, 0, 0, 0, 0, 0];
           box[axis] = layer / CUBES;
           box[axis + 3] = (layer + 1) / CUBES;
@@ -319,7 +513,7 @@ function quadsOf(cubes: Cubes, offset: readonly [number, number, number], codes:
           box[b + 3] = (j + w) / CUBES;
           box[1] *= height;
           box[4] *= height;
-          quads.push({ box: box as unknown as Box, dir, material: cubes.materials[Math.floor(value / 1000) - 1], shade: (value % 1000) / 100 });
+          quads.push({ box: box as unknown as Box, dir, material: cubes.materials[Math.floor(value / 1000) - 1], shade: (value % 1000) / 100, joined });
         }
       }
     }
@@ -352,11 +546,11 @@ function boxesOf(codes: Uint8Array): Box[] {
   return boxes;
 }
 
-function buildModel(design: Design, turns: number): ModelCell[] {
+function buildModel(design: Design, turns: number, repeats: boolean): ModelCell[] {
   const cubes = carve(design, turns);
   return [...cubes.cells.values()].map(({ offset, codes, shades }) => ({
     offset,
-    quads: quadsOf(cubes, offset, codes, shades, design.height ?? 1),
+    quads: quadsOf(cubes, offset, codes, shades, design.height ?? 1, repeats),
     boxes: boxesOf(codes),
   }));
 }
@@ -372,17 +566,18 @@ const built = new Map<string, ModelCell[]>();
 
 export const isModel = (id: BlockId): id is ModelId => MODELS.has(id);
 
-export function modelAt(id: ModelId, x: number, y: number, z: number): ModelCell[] {
+export function modelAt(id: ModelId, x: number, y: number, z: number, coarse = false): ModelCell[] {
   const { designs, turns } = SOURCES.get(id)!;
   const side = TILE / CUBES;
   const along = turns === 3 ? z : x;
   const variant = designs.length > 1 ? wrap(along, side) * side + wrap(y, side) : 0;
-  const key = `${id}${variant}`;
+  const key = `${id}${variant}${coarse ? 'c' : ''}`;
   let model = built.get(key);
-  if (!model) built.set(key, (model = buildModel(designs[variant], turns)));
+  if (!model) built.set(key, (model = buildModel(coarse ? coarsen(designs[variant]) : designs[variant], turns, designs.length === 1)));
   return model;
 }
 
 const WIDE = new Set<BlockId>(WIDE_MODEL_IDS);
 
-export const modelBoxes = (id: ModelId, x: number, y: number, z: number): Box[] => (WIDE.has(id) ? [] : modelAt(id, x, y, z)[0].boxes);
+export const modelBoxes = (id: ModelId, x: number, y: number, z: number, coarse = false): Box[] =>
+  WIDE.has(id) ? [] : (modelAt(id, x, y, z, coarse)[0]?.boxes ?? []);

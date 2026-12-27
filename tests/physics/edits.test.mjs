@@ -132,8 +132,13 @@ const TEXT = formatEdits(SAVED);
     const problems = fits(text);
     check(`${name} is reported`, problems.length === 1 && expected.test(problems[0]), show(problems));
   }
-  const unknown = ['world 0 1 0 air > latern', 'world 0 1 0 toString > lantern'].map(thrown);
-  check('an unknown block is reported with its line', /"latern" in "world 0 1 0 air > latern"/.test(unknown[0]) && /"toString"/.test(unknown[1]), show(unknown));
+  const unknown = 'world 0 1 0 air > latern\nhall 0 1 0 toString > lantern\nworld 30 1 30 clay > plasterWhite';
+  const listed = fits(unknown);
+  const names = [/^world 0 1 0 \(world 0 1 0\): .*latern$/, /^hall 0 1 0 \(world 10 2 10\): .*toString$/, /^world 30 1 30 .*clay or plasterWhite$/];
+  check('every unknown block is reported with its coordinates', listed.length === 3 && names.every((name, i) => name.test(listed[i])), show(listed));
+  const skipped = { codes: base.codes.slice() };
+  applyEdits(skipped, parseEdits(`${unknown}\nworld 0 2 0 air > lantern`), PLAN.parts);
+  check('and only its line is left out of the world', lines(diffEdits(base, skipped, PLAN.parts)).join() === 'world 0 2 0 air > lantern floating' && formatEdits(parseEdits(unknown)).includes('air > latern\n'));
   check('a line that is no edit is reported', /<<<<<<< ours/.test(thrown('<<<<<<< ours\nworld 0 1 0 air > lantern')));
 }
 

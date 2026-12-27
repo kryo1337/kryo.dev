@@ -1,10 +1,12 @@
 import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from 'three';
-import { takeChanges, trackedCells, voxelCoords, WIDE_MODEL_IDS, X0, Z0 } from '../map';
-import { chunkAt, drain, FRONTIER } from '../map/chunks';
-import { cutoutGeometry, sectorGeometry } from './geometry';
+import { SIZE_Y, takeChanges, trackedCells, voxelCoords, WIDE_MODEL_IDS, X0, Z0 } from '../map';
+import { CHUNK, chunkAt, drain, FRONTIER, SECTOR } from '../map/chunks';
+import { LOW_END } from '../quality';
+import { DUNE_REACH, forgetSand } from './dunes';
+import { cutoutGeometry, sectorGeometry, showDetail } from './geometry';
 import { markChunks, relight, resky } from './grid';
-import { forgetSand, meshChunk } from './mesher';
-import { chunkMeshes, meshWorld, packSector, SECTOR_CHUNKS, SectorBuffers, sectorOf } from './meshes';
+import { meshChunk } from './mesher';
+import { chunkMeshes, meshWorld, packSector, SECTOR_CHUNKS, SectorBuffers, sectorOf, SECTORS } from './meshes';
 import { modelAt } from './models';
 
 export { chunkMeshes };
@@ -16,6 +18,11 @@ export interface SectorGeometry {
 }
 
 const PRODUCTION = process.env.NODE_ENV === 'production';
+
+export const DETAIL_DISTANCE = LOW_END ? 24 : 110;
+const DETAIL_SLACK = 6;
+const SECTOR_BLOCKS = SECTOR * CHUNK;
+const faraway = new Uint8Array(SECTOR_CHUNKS.length);
 
 let sectors: SectorGeometry[] = SECTOR_CHUNKS.map(() => ({ blocks: null, cutout: null, water: null }));
 let seen = -1;
@@ -39,11 +46,28 @@ function releaseOnUpload(geometry: BufferGeometry): BufferGeometry {
 
 export function setSector(s: number, buffers: SectorBuffers) {
   const blocks = buffers.blocks && releaseOnUpload(sectorGeometry(buffers.blocks));
+  if (blocks) showDetail(blocks, faraway[s] ? 'far' : 'near');
   sectors[s] = {
     blocks,
     cutout: blocks && cutoutGeometry(blocks),
     water: buffers.water && releaseOnUpload(sectorGeometry(buffers.water)),
   };
+}
+
+const outside = (v: number, from: number) => Math.max(from - v, v - from - SECTOR_BLOCKS, 0);
+
+export function updateDetail(x: number, z: number): boolean {
+  let changed = false;
+  sectors.forEach(({ blocks }, s) => {
+    const distance = Math.hypot(outside(x, X0 + Math.floor(s / SECTORS) * SECTOR_BLOCKS), outside(z, Z0 + (s % SECTORS) * SECTOR_BLOCKS));
+    const far = distance > (faraway[s] ? DETAIL_DISTANCE : DETAIL_DISTANCE + DETAIL_SLACK) ? 1 : 0;
+    if (far === faraway[s]) return;
+    faraway[s] = far;
+    if (!blocks) return;
+    showDetail(blocks, far ? 'far' : 'near');
+    changed = true;
+  });
+  return changed;
 }
 
 export function takeReleased(): boolean {
@@ -73,23 +97,24 @@ function markWideModels(dirty: Set<number>) {
 
 export function updateMeshes(): Set<number> {
   const dirty = new Set<number>();
-  const cells = takeChanges().map(voxelCoords);
-  if (!cells.length) return dirty;
+  const changes = takeChanges();
+  if (!changes.length) return dirty;
   if (!meshedHere) {
     rebuild();
     return new Set(FRONTIER);
   }
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
-  for (const cell of cells) {
+  for (const { index } of changes) {
+    const cell = voxelCoords(index);
     for (let a = 0; a < 3; a++) {
       min[a] = Math.min(min[a], cell[a]);
       max[a] = Math.max(max[a], cell[a]);
     }
-    markChunks(cell[0] - X0 - 2, cell[0] - X0 + 2, cell[2] - Z0 - 2, cell[2] - Z0 + 2, dirty);
+    markChunks(cell[0] - X0 - DUNE_REACH, cell[0] - X0 + DUNE_REACH, cell[2] - Z0 - DUNE_REACH, cell[2] - Z0 + DUNE_REACH, dirty);
   }
   relight(min[0], max[0], min[1], max[1], min[2], max[2], dirty);
-  resky(min[0], max[0], min[2], max[2], dirty);
+  resky(new Set(changes.filter(({ opacity }) => opacity).map(({ index }) => Math.floor(index / SIZE_Y))), dirty);
   forgetSand();
   markWideModels(dirty);
   for (const chunk of dirty) chunkMeshes[chunk] = meshChunk(chunk);

@@ -5,6 +5,7 @@ import { CODES, LIQUID_KIND, OPAQUE } from '../map/blocks';
 import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
 import { MapVersions, WORLD } from '../map/world-data';
 import { LOW_END } from '../quality';
+import { updateDetail } from '../render/sectors';
 import { LIGHT_DISTANCE, lightBox, SHADOW_FAR, SHADOW_NEAR, SUN_COLOR, SUN_DIR, SUN_INTENSITY, WORLD_LIGHT_BOX } from './sky';
 
 const POSITION = SUN_DIR.clone().multiplyScalar(LIGHT_DISTANCE);
@@ -15,7 +16,7 @@ const FAR_SIZE = LOW_END ? 2048 : 4096;
 const HEIGHT_STEP = 16;
 
 const GROUND = Uint8Array.from(OPAQUE);
-for (const id of ['leaves', 'leavesOrange', 'leavesPine', 'leavesPink', 'log', 'logBirch'] as const) GROUND[CODES[id]] = 0;
+for (const id of ['leaves', 'leavesPine', 'leavesDry', 'log'] as const) GROUND[CODES[id]] = 0;
 for (let code = 0; code < GROUND.length; code++) if (LIQUID_KIND[code]) GROUND[code] = 1;
 
 function heightRange(cx: number, cz: number): [number, number] {
@@ -64,6 +65,7 @@ export default function SunLight({ versions }: { versions: MapVersions }) {
     if (!WORLD.generated) return;
     const c = cell.current;
     const { x, z } = camera.position;
+    if (updateDetail(x, z)) near.current!.shadow.needsUpdate = far.current!.shadow.needsUpdate = true;
     if (Math.abs(x - c.x) <= NEAR_STEP * 0.75 && Math.abs(z - c.z) <= NEAR_STEP * 0.75) return;
     c.x = Math.round(x / NEAR_STEP) * NEAR_STEP;
     c.z = Math.round(z / NEAR_STEP) * NEAR_STEP;

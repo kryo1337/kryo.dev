@@ -1,13 +1,36 @@
 import type { Vector3 } from 'three';
-import { blockAt, isFlowing, isMachineCell } from '../map';
+import { blockAt, isFlowing, isMachineCell, voxelCoords } from '../map';
+import type { Box } from '../physics/types';
+import { type Cell, widePartsAt } from '../physics/world';
 
 export type RayTarget = {
-  hit: [number, number, number];
-  prev: [number, number, number];
+  hit: Cell;
+  cell: Cell;
+  prev: Cell;
   normalY: number;
   yFrac: number;
   machine: boolean;
 } | null;
+
+function crosses(o: Vector3, d: Vector3, reach: number, b: Box): boolean {
+  let near = 0;
+  let far = reach;
+  const clip = (at: number, along: number, min: number, max: number) => {
+    const a = (min - at) / (along || 1e-10);
+    const c = (max - at) / (along || 1e-10);
+    near = Math.max(near, Math.min(a, c));
+    far = Math.min(far, Math.max(a, c));
+  };
+  clip(o.x, d.x, b.minX, b.maxX);
+  clip(o.y, d.y, b.minY, b.maxY);
+  clip(o.z, d.z, b.minZ, b.maxZ);
+  return near <= far;
+}
+
+function widePieceAt(x: number, y: number, z: number, o: Vector3, d: Vector3, reach: number): Cell | null {
+  const part = widePartsAt(x, y, z).find(({ fillsCell, boxes }) => fillsCell || boxes.some((box) => crosses(o, d, reach, box)));
+  return part ? voxelCoords(part.anchor) : null;
+}
 
 export function raycastVoxel(origin: Vector3, dir: Vector3, maxDist: number): RayTarget {
   let x = Math.floor(origin.x);
@@ -29,10 +52,13 @@ export function raycastVoxel(origin: Vector3, dir: Vector3, maxDist: number): Ra
   let axis = 1;
   while (t <= maxDist) {
     const machine = isMachineCell(x, y, z);
-    if (((blockAt(x, y, z) !== undefined && !isFlowing(x, y, z)) || machine) && t > 0) {
+    const filled = machine || (blockAt(x, y, z) !== undefined && !isFlowing(x, y, z));
+    const hit: Cell | null = t === 0 ? null : filled ? [x, y, z] : widePieceAt(x, y, z, origin, dir, maxDist);
+    if (hit) {
       const hitY = origin.y + dir.y * t;
       return {
-        hit: [x, y, z],
+        hit,
+        cell: [x, y, z],
         prev: [px, py, pz],
         normalY: axis === 1 ? -stepY : 0,
         yFrac: hitY - Math.floor(hitY),

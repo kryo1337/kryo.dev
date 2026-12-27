@@ -3,6 +3,7 @@ import { BLOCK_IDS, BlockId, columnIndex, hash2, LIQUID_IDS, LIQUID_KIND, SIZE_X
 export const CHUNK = 16;
 const ORIGIN = X0;
 export const CHUNKS = SIZE_X / CHUNK;
+export const SECTOR = 5;
 export const PIXELS = 10;
 export const MAP_SIZE = CHUNKS * PIXELS;
 
@@ -92,17 +93,13 @@ const BLOCK_COLORS: Partial<Record<BlockId, [number, number, number]>> = {
   planks: color('#a57d4c'),
   path: color('#958f84'),
   leaves: LEAVES,
-  leavesOrange: color('#b0733d'),
   leavesPine: color('#3d6a3c'),
-  leavesPink: color('#e8a6bf'),
   hedge: LEAVES,
   log: color('#6e5236'),
-  logBirch: color('#d9d3c5'),
   lamp: GLOW,
   glowstone: GLOW,
   lantern: GLOW,
   water: color('#3e6fa6'),
-  snowCap: color('#eceff1'),
   ice: color('#a9cdea'),
   slime: color('#7cc46a'),
   sand: color('#c8864a'),
@@ -127,12 +124,22 @@ const BLOCK_COLORS: Partial<Record<BlockId, [number, number, number]>> = {
   brickCracked: color('#99948d'),
   smoothStone: color('#c0bebb'),
   darkStone: color('#56606c'),
-  plasterWhite: color('#e8dfd0'),
-  plasterRed: color('#9a4439'),
   planksDark: color('#73492c'),
   barrel: color('#8c613b'),
   coarseDirt: color('#8f6e4e'),
-  clay: color('#ff1f44'),
+  clothDark: color('#33201a'),
+  strata: color('#b48a60'),
+  splitStone: color('#8a6644'),
+  glyphStone: color('#b08a60'),
+  floorDark: color('#5f432e'),
+  verdigris: color('#2f4640'),
+  palmBark: color('#6e4c2e'),
+  palmLeaf: color('#5d7a34'),
+  leavesDry: color('#8a8a44'),
+  shrub: color('#5f7a38'),
+  agave: color('#6f8a50'),
+  palmCrown: color('#5d7a34'),
+  palmTrunk: color('#6e4c2e'),
   pillar: color('#c0bebb'),
 };
 const SHAPE_COLORS: [RegExp, BlockId][] = [
@@ -140,14 +147,14 @@ const SHAPE_COLORS: [RegExp, BlockId][] = [
   [/^(slab|stair|fence)Cobble/, 'cobble'],
   [/^(slab|stair|fence)Smooth/, 'smoothStone'],
   [/^(slab|stair)Dark/, 'darkStone'],
-  [/^(slab|stair)White/, 'plasterWhite'],
-  [/^((slab|stair|fence|glass)Clay|clayTile|banner)/, 'clay'],
+  [/^(glassClay|banner)/, 'clothRed'],
   [/^ivy/, 'leaves'],
   [/^sandLayer/, 'sand'],
   [/^(slab|stair)Sand/, 'sandstone'],
-  [/^(frieze|stoneTable)/, 'sandstone'],
+  [/^(frieze|stoneTable|slope|steep|urn|pedestal)/, 'sandstone'],
   [/^(lattice|relief)/, 'bronze'],
-  [/^sunRing/, 'plasterSand'],
+  [/^(sunRing|triangles)/, 'plasterSand'],
+  [/^monolith/, 'verdigris'],
   [/^carpet/, 'clothRed'],
 ];
 const colorId = (id: BlockId, liquid: number) =>

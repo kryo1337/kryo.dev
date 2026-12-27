@@ -7,8 +7,8 @@ export interface Edit {
   x: number;
   y: number;
   z: number;
-  was: BlockId | null;
-  now: BlockId | null;
+  was: string | null;
+  now: string | null;
   floating: boolean;
 }
 
@@ -36,15 +36,11 @@ const NEIGHBOURS: Cell[] = [
 const OUTSIDE: Cell = [X0 - 1, Y0, Z0];
 
 const isBlock = (code: number) => code > 0 && !LIQUID_KIND[code];
-const nameOf = (id: BlockId | null | undefined) => id ?? AIR;
+const nameOf = (id: string | null | undefined) => id ?? AIR;
+const idOf = (name: string) => (name === AIR ? null : name);
+const isKnown = (id: string | null): id is BlockId | null => id === null || Object.hasOwn(CODES, id);
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const compareEdits = (a: Edit, b: Edit) => compareText(a.part, b.part) || a.x - b.x || a.z - b.z || a.y - b.y;
-
-function blockOf(name: string, line: string): BlockId | null {
-  if (name === AIR) return null;
-  if (!Object.hasOwn(CODES, name)) throw new Error(`Unknown block "${name}" in "${line}"`);
-  return name as BlockId;
-}
 
 export function parseEdits(text: string): Edit[] {
   return text
@@ -55,7 +51,7 @@ export function parseEdits(text: string): Edit[] {
       const match = LINE.exec(line);
       if (!match) throw new Error(`Not an edit: "${line}"`);
       const [, part, x, y, z, was, now, floating] = match;
-      return { part, x: Number(x), y: Number(y), z: Number(z), was: blockOf(was, line), now: blockOf(now, line), floating: floating !== undefined };
+      return { part, x: Number(x), y: Number(y), z: Number(z), was: idOf(was), now: idOf(now), floating: floating !== undefined };
     });
 }
 
@@ -77,7 +73,7 @@ function placed(parts: readonly Part[], { part, x, y, z }: Edit): Cell | null {
 export function applyEdits(voxels: Voxels, edits: readonly Edit[], parts: readonly Part[]) {
   for (const edit of edits) {
     const cell = placed(parts, edit);
-    if (cell) setVoxel(voxels, ...cell, edit.now ?? undefined);
+    if (cell && isKnown(edit.was) && isKnown(edit.now)) setVoxel(voxels, ...cell, edit.now ?? undefined);
   }
 }
 
@@ -160,13 +156,19 @@ export function checkEdits(
       problems.push(`${where}: outside the map`);
       continue;
     }
+    const { was, now } = edit;
+    if (!isKnown(was) || !isKnown(now)) {
+      const unknown = [...new Set([was, now])].filter((id) => !isKnown(id));
+      problems.push(`${where}: there is no block called ${unknown.join(' or ')}`);
+      continue;
+    }
     if (byCell.has(index)) problems.push(`${where}: more than one entry for this cell`);
     const found = voxelAt(generated, ...cell);
-    if (nameOf(found) !== nameOf(edit.was)) problems.push(`${where}: expected ${nameOf(edit.was)}, the generator now has ${nameOf(found)}`);
-    if (edit.was === edit.now) problems.push(`${where}: the entry changes nothing`);
-    if (edit.now && machineCells.has(index)) problems.push(`${where}: ${edit.now} is inside a project table`);
+    if (nameOf(found) !== nameOf(was)) problems.push(`${where}: expected ${nameOf(was)}, the generator now has ${nameOf(found)}`);
+    if (was === now) problems.push(`${where}: the entry changes nothing`);
+    if (now && machineCells.has(index)) problems.push(`${where}: ${now} is inside a project table`);
     byCell.set(index, edit);
-    if (edit.now && isBlock(CODES[edit.now])) added.set(index, cell);
+    if (now && isBlock(CODES[now])) added.set(index, cell);
   }
   const edited = { codes: generated.codes.slice() };
   applyEdits(edited, edits, parts);
