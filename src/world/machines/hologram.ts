@@ -7,6 +7,7 @@ import { TIME } from '../render/shading';
 export const TABLE_TOP = 0.96;
 export const PANEL = { width: 3, shot: 1.8, info: 0.72, lift: 0.4, emitter: 0.5 };
 export const PANEL_HEIGHT = PANEL.shot + PANEL.info;
+export const PANEL_TITLE = TABLE_TOP + PANEL.lift + PANEL.info;
 
 const PIXELS = 288;
 const INFO_WIDTH = Math.round(PANEL.width * PIXELS);

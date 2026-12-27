@@ -2,6 +2,11 @@ const W = new URL('../../src/world', import.meta.url).pathname;
 const { WORLD, SPAWN, X0, Y0, Z0, SIZE_X, SIZE_Y, SIZE_Z, blockAt } = await import(W + '/map/index.ts');
 const { PHYSICS_WORLD } = await import(W + '/physics/world.ts');
 const { generateWorld } = await import(W + '/worldgen/generate.ts');
+const { createPlayerState, eyePosition } = await import(W + '/physics/mc189.ts');
+const { arrivalPose } = await import(W + '/machines/arrival.ts');
+const { PANEL, PANEL_HEIGHT, TABLE_TOP } = await import(W + '/machines/hologram.ts');
+const { tappedTable } = await import(W + '/machines/tap.ts');
+const { Vector3 } = await import('three');
 
 for (const steps = generateWorld(); !steps.next().done; );
 
@@ -104,6 +109,30 @@ for (const m of WORLD.machines) {
   projects.add(m.projectIndex);
 }
 check('all eight projects are in the world', projects.size === 8 && WORLD.machines.length === 8, `${projects.size} projects, ${WORLD.machines.length} tables`);
+
+const overlap = (a, b) => ['X', 'Y', 'Z'].every((axis) => a['min' + axis] < b['max' + axis] - 1e-6 && a['max' + axis] > b['min' + axis] + 1e-6);
+WORLD.machines.forEach((m, table) => {
+  const { position, yaw, pitch } = arrivalPose(m.projectIndex);
+  const player = createPlayerState(...position, yaw);
+  const { box } = player;
+  const near = [];
+  PHYSICS_WORLD.collectBoxes(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, near);
+  const spot = at(position);
+  const cell = position.map(Math.floor);
+  const lands = Math.abs(nodes[spot].floor - position[1]) < 1e-6 && !near.some((b) => overlap(b, box)) && !PHYSICS_WORLD.material(...cell).water;
+  const { x, y, z } = eyePosition(player, 0);
+  const eye = new Vector3(x, y, z);
+  const [turn, lift] = [yaw, pitch].map((angle) => (angle * Math.PI) / 180);
+  const ahead = new Vector3(-Math.sin(turn) * Math.cos(lift), -Math.sin(lift), Math.cos(turn) * Math.cos(lift));
+  const corners = [-1, 1].flatMap((across) => [-1, 1].map((up) => new Vector3(
+    m.x + 0.5 + Math.cos(m.rotationY) * across * PANEL.width * 0.48,
+    m.y + TABLE_TOP + PANEL.lift + PANEL_HEIGHT * (0.5 + up * 0.48),
+    m.z + 0.5 - Math.sin(m.rotationY) * across * PANEL.width * 0.48
+  ).sub(eye).normalize()));
+  const seen = [ahead, ...corners].every((dir) => tappedTable(eye, dir, 8) === table);
+  check(`the teleport to project ${m.projectIndex} lands on free ground with the whole hologram in view`, lands && seen && reached[spot] === 1 && returns[spot] === 1, `at ${position.map((n) => n.toFixed(1)).join(' ')}`);
+});
+check('a project without a table has no teleport', arrivalPose(99) === null);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

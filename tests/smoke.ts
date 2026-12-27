@@ -92,6 +92,14 @@ async function checkTouch(browser: Browser) {
   await page.getByRole('button', { name: 'Pause' }).tap();
   await page.getByRole('button', { name: 'Resume' }).waitFor();
 
+  await page.getByRole('button', { name: 'Teleport' }).tap();
+  await page.getByRole('button', { name: 'tracker' }).tap();
+  await stick.waitFor();
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 90, y: 310, id: 0 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 90, y: 200, id: 0 }] });
+  await page.getByRole('button', { name: 'Inspect tracker' }).waitFor({ timeout: LOAD_MS });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
   assert.deepEqual(errors, []);
   await context.close();
 }

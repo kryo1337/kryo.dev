@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { type Camera, MathUtils, type Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { useBlockEditing } from '../build/useBlockEditing';
+import { arrivalPose } from '../machines/arrival';
 import { tappedTable } from '../machines/tap';
 import { type BlockId, SPAWN, WORLD } from '../map';
 import { createPlayerState, eyePosition, fovMultiplier, TICK_SECONDS, viewBob } from '../physics/mc189';
@@ -17,6 +18,8 @@ const INTERACT_RANGE = 3.2;
 const TAP_REACH = 8;
 const BASE_FOV = 75;
 const UNDERWATER_FOV = 60 / 70;
+
+export type Arrival = { project: number | null };
 
 type PlayerState = Simulation['player'];
 
@@ -56,7 +59,7 @@ function updateFov(camera: PerspectiveCamera, player: PlayerState, eye: { x: num
 
 export default function Player({
   active,
-  respawns,
+  arrival,
   buildMode,
   selectedBlock,
   highlightRef,
@@ -66,7 +69,7 @@ export default function Player({
   onInspect,
 }: {
   active: boolean;
-  respawns: number;
+  arrival: Arrival | null;
   buildMode: boolean;
   selectedBlock: BlockId;
   highlightRef: RefObject<Object3D | null>;
@@ -84,14 +87,14 @@ export default function Player({
   const updateEditing = useBlockEditing({ buildMode, selectedBlock, lookDir, playerBox, highlightRef, onMapChange, onPickBlock });
 
   useEffect(() => {
-    const pose = respawns ? null : devPose();
+    const pose = arrival === null ? devPose() : arrival.project === null ? null : arrivalPose(arrival.project);
     resetCamera(pose);
     const [x, y, z] = pose ? pose.position : SPAWN;
     simulation.current.player = createPlayerState(x, y, z, CAMERA.yaw);
-    posed.current = pose !== null;
+    posed.current = arrival === null && pose !== null;
     resetRun(RUN);
     publishRun(RUN);
-  }, [respawns]);
+  }, [arrival]);
 
   useFrame(({ camera }, delta) => {
     if (active) posed.current = false;
