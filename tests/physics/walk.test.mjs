@@ -89,7 +89,7 @@ const reached = flood(start, false, TALL);
 const returns = flood(start, true, TALL);
 const roomy = flood(start, false, DOOR);
 
-const bottomless = columns.filter((gaps) => !gaps.length || gaps[0][0] === null).length;
+const bottomless = columns.filter((gaps, i) => inside(Math.floor(i / SIZE_Z) + X0, (i % SIZE_Z) + Z0) && !(gaps[0]?.[0] < Y0 + SIZE_Y)).length;
 check('every column of the map has ground', bottomless === 0, `${bottomless} without`);
 
 const stuck = nodes.filter((_, i) => reached[i] && !returns[i]);
