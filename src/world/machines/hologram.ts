@@ -58,8 +58,6 @@ void main() {
   float corner = step(border, 0.034) * step(max(edge.x, edge.y), mix(0.18, 0.34, uNear));
   vec3 glow = mix(GOLD * 0.75, PALE, uNear);
   col = mix(col, glow, max(max(frame, corner), rule * 0.6));
-  float sweep = smoothstep(0.03, 0.0, abs(fract(uTime * 0.11) * (SIZE.y + 1.0) - at.y));
-  col += GOLD * sweep * 0.12;
   gl_FragColor = vec4(inverseAces(col), 1.0);
 }
 `;
