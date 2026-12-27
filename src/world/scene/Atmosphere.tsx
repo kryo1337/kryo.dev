@@ -4,7 +4,6 @@ import { Mesh, Vector3 } from 'three';
 import { layerPositions, MapVersions, TRACKED, WORLD } from '../map';
 import { lightNearest } from '../render/lamps';
 import { OPENNESS, TIME } from '../render/shading';
-import Backdrop from './Backdrop';
 import { skyShare } from './openness';
 import SkyDome from './SkyDome';
 import SunLight from './SunLight';
@@ -41,7 +40,6 @@ export default function Atmosphere({ versions, onSun }: { versions: MapVersions;
       <fog attach="fog" args={['#8c4a1c', 120, 880]} />
       <hemisphereLight args={['#ffb68c', '#8a4426', 0.72]} />
       <SunLight versions={versions} />
-      <Backdrop />
     </>
   );
 }

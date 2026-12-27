@@ -1,15 +1,17 @@
 import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from 'three';
-import { SIZE_Y, takeChanges, trackedCells, voxelCoords, WIDE_MODEL_IDS, X0, Z0 } from '../map';
+import type { Vector3Like } from 'three';
+import { SIZE_Y, takeChanges, trackedCells, voxelCoords, WIDE_MODEL_IDS, X0, Y0, Z0 } from '../map';
 import { CHUNK, chunkAt, drain, FRONTIER, SECTOR } from '../map/chunks';
 import { LOW_END } from '../quality';
 import { DUNE_REACH, forgetSand } from './dunes';
-import { cutoutGeometry, sectorGeometry, showDetail } from './geometry';
+import { cutoutGeometry, type Level, sectorGeometry, showDetail } from './geometry';
 import { markChunks, relight, resky } from './grid';
 import { meshChunk } from './mesher';
 import { chunkMeshes, meshWorld, packSector, SECTOR_CHUNKS, SectorBuffers, sectorOf, SECTORS } from './meshes';
 import { modelAt } from './models';
+import { FADE_FROM, FADE_TO } from './shading';
 
-export { chunkMeshes };
+export { chunkMeshes, type Level };
 
 export interface SectorGeometry {
   blocks: BufferGeometry | null;
@@ -19,10 +21,12 @@ export interface SectorGeometry {
 
 const PRODUCTION = process.env.NODE_ENV === 'production';
 
-export const DETAIL_DISTANCE = LOW_END ? 24 : 110;
+export const FADE = LOW_END ? null : { from: FADE_FROM, to: FADE_TO };
+export const NEARBY = FADE ? FADE.to : 8;
 const DETAIL_SLACK = 6;
 const SECTOR_BLOCKS = SECTOR * CHUNK;
-const faraway = new Uint8Array(SECTOR_CHUNKS.length);
+const TOP = Y0 + SIZE_Y;
+const levels: Level[] = SECTOR_CHUNKS.map(() => 'near');
 
 let sectors: SectorGeometry[] = SECTOR_CHUNKS.map(() => ({ blocks: null, cutout: null, water: null }));
 let seen = -1;
@@ -46,25 +50,42 @@ function releaseOnUpload(geometry: BufferGeometry): BufferGeometry {
 
 export function setSector(s: number, buffers: SectorBuffers) {
   const blocks = buffers.blocks && releaseOnUpload(sectorGeometry(buffers.blocks));
-  if (blocks) showDetail(blocks, faraway[s] ? 'far' : 'near');
+  const cutout = blocks && cutoutGeometry(blocks);
+  if (blocks) showDetail(blocks, levels[s]);
   sectors[s] = {
     blocks,
-    cutout: blocks && cutoutGeometry(blocks),
+    cutout,
     water: buffers.water && releaseOnUpload(sectorGeometry(buffers.water)),
   };
 }
 
 const outside = (v: number, from: number) => Math.max(from - v, v - from - SECTOR_BLOCKS, 0);
 
-export function updateDetail(x: number, z: number): boolean {
+const across = (v: number, from: number) => Math.max(Math.abs(v - from), Math.abs(v - from - SECTOR_BLOCKS));
+
+interface Spot {
+  x: number;
+  z: number;
+}
+
+export const distanceTo = (eye: Vector3Like, { x, z }: Spot) => Math.hypot(outside(eye.x, x), Math.max(0, eye.y - TOP), outside(eye.z, z));
+
+export function levelAt(eye: Vector3Like, spot: Spot, was: Level): Level {
+  const nearest = distanceTo(eye, spot);
+  if (!FADE) return nearest > (was === 'far' ? NEARBY : NEARBY + DETAIL_SLACK) ? 'far' : 'near';
+  const slack = was === 'both' ? DETAIL_SLACK : 0;
+  if (nearest > FADE.to + slack) return 'far';
+  return Math.hypot(across(eye.x, spot.x), eye.y - Y0, across(eye.z, spot.z)) < FADE.from - slack ? 'near' : 'both';
+}
+
+export function updateDetail(eye: Vector3Like): boolean {
   let changed = false;
   sectors.forEach(({ blocks }, s) => {
-    const distance = Math.hypot(outside(x, X0 + Math.floor(s / SECTORS) * SECTOR_BLOCKS), outside(z, Z0 + (s % SECTORS) * SECTOR_BLOCKS));
-    const far = distance > (faraway[s] ? DETAIL_DISTANCE : DETAIL_DISTANCE + DETAIL_SLACK) ? 1 : 0;
-    if (far === faraway[s]) return;
-    faraway[s] = far;
+    const level = levelAt(eye, { x: X0 + Math.floor(s / SECTORS) * SECTOR_BLOCKS, z: Z0 + (s % SECTORS) * SECTOR_BLOCKS }, levels[s]);
+    if (level === levels[s]) return;
+    levels[s] = level;
     if (!blocks) return;
-    showDetail(blocks, far ? 'far' : 'near');
+    showDetail(blocks, level);
     changed = true;
   });
   return changed;

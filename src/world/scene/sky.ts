@@ -37,7 +37,8 @@ export function lightBox(x0: number, x1: number, y0: number, y1: number, z0: num
   return { lo, hi };
 }
 
-export const WORLD_LIGHT_BOX = lightBox(X0, X0 + SIZE_X, Y0, Y0 + SIZE_Y, Z0, Z0 + SIZE_Z);
+export const SHADOW_MARGIN = 48;
+export const WORLD_LIGHT_BOX = lightBox(X0 - SHADOW_MARGIN, X0 + SIZE_X + SHADOW_MARGIN, Y0, Y0 + SIZE_Y, Z0 - SHADOW_MARGIN, Z0 + SIZE_Z + SHADOW_MARGIN);
 export const LIGHT_DISTANCE = WORLD_LIGHT_BOX.hi[2] + 10;
 export const SHADOW_NEAR = LIGHT_DISTANCE - WORLD_LIGHT_BOX.hi[2] - 1;
 export const SHADOW_FAR = LIGHT_DISTANCE - WORLD_LIGHT_BOX.lo[2] + 1;

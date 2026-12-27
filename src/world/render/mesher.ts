@@ -44,7 +44,7 @@ export interface ChunkMesh {
   flips: Uint8Array;
 }
 
-interface Range {
+export interface Range {
   start: number;
   count: number;
 }
@@ -304,7 +304,8 @@ const LEAFY = Uint8Array.of(0, ...BLOCK_IDS.map((id, i) => (OPAQUE[i + 1] && SUR
 const STILL = OPAQUE.map((opaque, code) => (LEAFY[code] ? 0 : opaque));
 
 function blocksAt(x: number, y: number, z: number, sandy: boolean): number {
-  return opaqueAt(x, y, z) && !(sandy && SANDY[codeAt(x, y, z)]) ? 1 : 0;
+  const code = codeAt(x, y, z);
+  return OPAQUE[code] && !(sandy && SANDY[code]) ? 1 : 0;
 }
 
 let lightSum = 0;
