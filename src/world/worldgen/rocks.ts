@@ -49,10 +49,10 @@ function rock({ name, at: [ox, oz], radius, height, long = 1, turn = 0 }: Shape)
 }
 
 export const rocks: Part[] = [
-  { name: 'sun-rock', at: [146, -78] as [number, number], radius: 26, height: 46, long: 1.3, turn: 0.5 },
-  { name: 'needle-rock', at: [108, -112] as [number, number], radius: 13, height: 34 },
+  { name: 'sun-rock', at: [150, -102] as [number, number], radius: 26, height: 46, long: 1.3, turn: 0.5 },
+  { name: 'needle-rock', at: [104, -132] as [number, number], radius: 13, height: 34 },
   { name: 'shade-rock', at: [-92, 104] as [number, number], radius: 24, height: 38, long: 1.4, turn: -0.6 },
   { name: 'south-rock', at: [92, 122] as [number, number], radius: 20, height: 30, long: 1.5, turn: 0.2 },
-  { name: 'court-boulder', at: [-44, -40] as [number, number], radius: 6, height: 6, long: 1.4, turn: 0.9 },
-  { name: 'low-boulder', at: [-52, 30] as [number, number], radius: 4, height: 4, long: 1.3 },
+  { name: 'court-boulder', at: [-116, -66] as [number, number], radius: 6, height: 6, long: 1.4, turn: 0.9 },
+  { name: 'low-boulder', at: [-150, 56] as [number, number], radius: 4, height: 4, long: 1.3 },
 ].map(rock);

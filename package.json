@@ -17,7 +17,7 @@
     "check:edits": "bun scripts/check-edits.ts",
     "lint": "bun --bun eslint",
     "typecheck": "bun --bun tsc --noEmit",
-    "test:physics": "bun tests/physics/vectors.test.mts && bun tests/physics/adapter.test.mjs && bun tests/physics/parkour.test.mjs && bun tests/physics/edits.test.mjs && bun tests/physics/bake.test.mjs",
+    "test:physics": "bun tests/physics/vectors.test.mts && bun tests/physics/adapter.test.mjs && bun tests/physics/parkour.test.mjs && bun tests/physics/edits.test.mjs && bun tests/physics/bake.test.mjs && bun tests/physics/walk.test.mjs",
     "test:smoke": "bun tests/smoke.ts"
   },
   "dependencies": {

@@ -1,5 +1,6 @@
 import type { BlockId } from '../map/blocks';
-import type { MachineSpot, WorldContent } from '../map/layout';
+import type { MachineSpot, PlantKind, WorldContent } from '../map/layout';
+import { hash2 } from '../map/noise';
 import { createVoxels, setVoxel, voxelAt, voxelIndex, type Voxels } from '../map/voxels';
 import { machineBox, machineCells } from './machines';
 
@@ -10,6 +11,7 @@ export interface Builder {
   get(x: number, y: number, z: number): BlockId | undefined;
   fill(from: Vec3, to: Vec3, id: BlockId | null): void;
   machine(spot: MachineSpot): void;
+  plant(kind: PlantKind, x: number, y: number, z: number): void;
 }
 
 export interface Part {
@@ -59,6 +61,12 @@ function builderOf(part: Part, world: WorldContent): Builder {
       world.machines.push(placed);
       world.machineBoxes.push(box);
       for (const cell of machineCells(box)) world.machineCells.add(cell);
+    },
+    plant(kind, x, y, z) {
+      const spot = { x: ox + x, y: oy + y, z: oz + z, v: Math.floor(hash2(x * 7 + ox, z * 13 + oz) * 60) };
+      world.decor[kind].push(spot);
+      world.decorCells.add(voxelIndex(spot.x, spot.y - 1, spot.z));
+      world.decorCells.add(voxelIndex(spot.x, spot.y, spot.z));
     },
   };
 }
