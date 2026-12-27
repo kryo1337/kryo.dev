@@ -19,7 +19,7 @@ export interface SectorGeometry {
 
 const PRODUCTION = process.env.NODE_ENV === 'production';
 
-export const DETAIL_DISTANCE = LOW_END ? 56 : 110;
+export const DETAIL_DISTANCE = LOW_END ? 24 : 110;
 const DETAIL_SLACK = 6;
 const SECTOR_BLOCKS = SECTOR * CHUNK;
 const faraway = new Uint8Array(SECTOR_CHUNKS.length);

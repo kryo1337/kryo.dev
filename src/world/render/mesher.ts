@@ -4,7 +4,7 @@ import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from '../map/voxels';
 import { blockAt, WORLD } from '../map/world-data';
 import { DUNE_CELL, isDune, sandNormal, sandTone, sandTop, SANDY, slopeSand } from './dunes';
 import { CORNERS, DIRS, LIGHT, SKY, SKY_FULL } from './grid';
-import { DEAD, mergeFlat } from './merge';
+import { DEAD, mergeFlat, simplify } from './merge';
 import { isModel, modelAt, modelBoxes, type ModelCell } from './models';
 import {
   BLOCK_NORMAL_UNITS,
@@ -28,7 +28,7 @@ import {
   WATER_SHORTS,
   WATER_UV_AT,
 } from './packing';
-import { FACE_SURFACES, SURFACE_GROUPS, WATER_GROUP } from './surfaces';
+import { FACE_SURFACES, LEAVES_GROUP, SURFACE_GROUPS, WATER_GROUP } from './surfaces';
 import { CHUNK, CHUNKS, SECTOR } from '../map/chunks';
 
 export { WATER_GROUP };
@@ -49,6 +49,11 @@ interface Range {
   count: number;
 }
 
+export interface Detail {
+  near: Range;
+  far: Range;
+}
+
 interface MeshGroup extends Range {
   material: number;
 }
@@ -58,8 +63,7 @@ export interface MeshBuffers {
   bytes: Int8Array<ArrayBuffer> | null;
   indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   groups: MeshGroup[];
-  near: Range;
-  far: Range;
+  details: Detail[];
   center: [number, number, number];
   radius: number;
 }
@@ -315,9 +319,10 @@ function addLight(x: number, y: number, z: number) {
   lightCount++;
 }
 
-export const PARTS = { detailNear: 0, sandNear: 1, both: 2, sandFar: 3, detailFar: 4 };
-const PART_COUNT = 5;
-const SLOTS = PART_COUNT + WATER_GROUP - 1;
+export const PARTS = { near: 0, far: 1, both: 2 };
+const SPLIT_GROUPS = LEAVES_GROUP + 1;
+const SPLIT_SLOTS = SPLIT_GROUPS * 2;
+const SLOTS = SPLIT_SLOTS + WATER_GROUP - SPLIT_GROUPS;
 
 let part = PARTS.both;
 const packedLight = () =>
@@ -444,9 +449,9 @@ function paintTone(tone: number) {
 }
 
 function meshModel(c: number, id: ModelId, x: number, y: number, z: number) {
-  part = PARTS.detailNear;
+  part = PARTS.near;
   meshModelCells(modelAt(id, x, y, z), c, id, x, y, z, false);
-  part = PARTS.detailFar;
+  part = PARTS.far;
   meshModelCells(modelAt(id, x, y, z, true), c, id, x, y, z, true);
   part = PARTS.both;
 }
@@ -465,7 +470,7 @@ function meshModelCells(cells: ModelCell[], c: number, id: ModelId, x: number, y
       }
       const surfaces = FACE_SURFACES[material];
       const surface = dir === 2 ? surfaces.top : dir === 3 ? surfaces.bottom : surfaces.side;
-      if (coarse && SURFACE_GROUPS[surface]) continue;
+      if (coarse && SURFACE_GROUPS[surface] > LEAVES_GROUP) continue;
       emitFace(surface, cx, cy, cz, box, dir, true);
       if (shade < 1) paintTone(shade);
     }
@@ -796,10 +801,24 @@ function emitDuneBank(cx: number, cz: number) {
   }
 }
 
+function splitDetail() {
+  const count = quads;
+  for (let q = 0; q < count; q++) {
+    if (sParts[q] !== PARTS.both || SURFACE_GROUPS[sBytes[q * 4 * BYTES + SURFACE_AT]] > LEAVES_GROUP) continue;
+    sParts[q] = PARTS.near;
+    part = PARTS.far;
+    const copy = addQuad(false);
+    sShorts.copyWithin(copy * 4 * SHORTS, q * 4 * SHORTS, (q + 1) * 4 * SHORTS);
+    sBytes.copyWithin(copy * 4 * BYTES, q * 4 * BYTES, (q + 1) * 4 * BYTES);
+    sFlips[copy] = simplify({ shorts: sShorts, bytes: sBytes, parts: sParts }, copy) ? 0 : sFlips[q];
+  }
+  part = PARTS.both;
+}
+
 function pack(): ChunkMesh {
   const slotOf = (q: number) => {
     const group = SURFACE_GROUPS[sBytes[q * 4 * BYTES + SURFACE_AT]];
-    return group ? PART_COUNT + group - 1 : sParts[q];
+    return group < SPLIT_GROUPS ? group * 2 + sParts[q] : SPLIT_SLOTS + group - SPLIT_GROUPS;
   };
   const starts = new Int32Array(SLOTS + 1);
   for (let q = 0; q < quads; q++) if (sParts[q] !== DEAD) starts[slotOf(q) + 1]++;
@@ -807,7 +826,7 @@ function pack(): ChunkMesh {
   const total = starts[SLOTS];
   const next = starts.slice();
   const mesh: ChunkMesh = {
-    groups: Int32Array.of(0, ...starts.subarray(PART_COUNT), total + waterQuads),
+    groups: Int32Array.of(0, starts[2], ...starts.subarray(SPLIT_SLOTS), total + waterQuads),
     slots: Int32Array.of(...starts, total + waterQuads),
     shorts: new Int16Array(total * 4 * SHORTS),
     bytes: new Int8Array(total * 4 * BYTES),
@@ -840,10 +859,10 @@ export function meshChunk(chunk: number, merged = true): ChunkMesh | null {
       let hi = SIZE_Y - 1;
       while (!codes[base + hi]) hi--;
       const dune = isDune(sx, sz);
-      part = PARTS.sandFar;
+      part = PARTS.far;
       if (!dune) emitDuneBank(sx, sz);
       else if (sx % DUNE_CELL === 0 && sz % DUNE_CELL === 0) emitDune(sx, sz);
-      part = dune ? PARTS.sandNear : PARTS.both;
+      part = dune ? PARTS.near : PARTS.both;
       const inner = sx > 0 && sx < SIZE_X - 1 && sz > 0 && sz < SIZE_Z - 1;
       for (let sy = lo; sy <= hi; sy++) {
         const i = base + sy;
@@ -869,6 +888,7 @@ export function meshChunk(chunk: number, merged = true): ChunkMesh | null {
     }
   }
   if (waterQuads) mergeStillTops(x0 + X0, z0 + Z0);
+  splitDetail();
   if (merged) mergeFlat({ shorts: sShorts, bytes: sBytes, parts: sParts }, quads);
   part = PARTS.both;
   return quads || waterQuads ? pack() : null;
@@ -923,10 +943,19 @@ export function packChunks(meshes: readonly (ChunkMesh | null)[], chunks: readon
   }
   starts.push(q);
   const range = (a: number, b: number): Range => ({ start: starts[a] * 6, count: (starts[b] - starts[a]) * 6 });
-  const near = range(0, water ? 1 : PARTS.sandFar);
-  const far = water ? near : range(PARTS.both, PART_COUNT);
-  const groups: MeshGroup[] = [{ ...near, material: 0 }];
-  for (let slot = PART_COUNT; !water && slot < SLOTS; slot++) groups.push({ ...range(slot, slot + 1), material: slot - PART_COUNT + 1 });
+  const details: Detail[] = [];
+  const groups: MeshGroup[] = [];
+  if (water) groups.push({ ...range(0, 1), material: 0 });
+  for (let g = 0; !water && g < SPLIT_GROUPS; g++) {
+    const [near, far] = [range(g * 2, g * 2 + 1), range(g * 2 + 1, g * 2 + 2)];
+    if (!near.count && !far.count) continue;
+    details.push({ near, far });
+    groups.push({ ...near, material: g });
+  }
+  for (let slot = SPLIT_SLOTS; !water && slot < SLOTS; slot++) {
+    const { start, count } = range(slot, slot + 1);
+    if (count) groups.push({ start, count, material: slot - SPLIT_SLOTS + SPLIT_GROUPS });
+  }
   const xs = chunks.map((chunk) => X0 + Math.floor(chunk / CHUNKS) * CHUNK);
   const zs = chunks.map((chunk) => Z0 + (chunk % CHUNKS) * CHUNK);
   const min = [Math.min(...xs), Y0, Math.min(...zs)];
@@ -936,9 +965,8 @@ export function packChunks(meshes: readonly (ChunkMesh | null)[], chunks: readon
     shorts,
     bytes,
     indices,
-    groups: groups.filter(({ count, material }) => count || (!material && far.count)),
-    near,
-    far,
+    groups,
+    details,
     center: [middle(0), middle(1), middle(2)],
     radius: (Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2) * POSITION_UNITS,
   };

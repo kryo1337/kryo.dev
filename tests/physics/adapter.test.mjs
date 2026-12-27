@@ -667,11 +667,13 @@ const yawOf = (d) => DIRS[d][2];
   const quads = sectors.chunkMeshes.reduce((n, m) => n + (m ? m.flips.length : 0), 0);
   const indices = geometries.reduce((n, g) => n + g.index.count, 0);
   const contiguous = geometries.every((g) => {
-    const { near, far } = g.userData;
-    const [solid, ...rest] = g.attributes.blockLight && g.groups[0].materialIndex === 0 ? g.groups : [null, ...g.groups];
-    const end = solid ? far.start + far.count : 0;
-    return (!solid || [near, far].some((range) => range.start === solid.start && range.count === solid.count)) && near.start === 0 && near.count >= far.start &&
-      rest.every((grp, i) => grp.start === (i ? rest[i - 1].start + rest[i - 1].count : end)) && (rest.at(-1) ? rest.at(-1).start + rest.at(-1).count : end) === g.index.count;
+    const details = g.userData.details;
+    const ends = g.groups.flatMap((group, i) => {
+      const { near, far } = details[i] ?? {};
+      if (!near) return [[group.start, group.count]];
+      return [near, far].some(({ start, count }) => start === group.start && count === group.count) ? [near, far].map(({ start, count }) => [start, count]) : [[-1, 0]];
+    });
+    return ends.every(([start], i) => start === (i ? ends[i - 1][0] + ends[i - 1][1] : 0)) && ends.at(-1)[0] + ends.at(-1)[1] === g.index.count;
   });
   const bounded = geometries.every((g) => { const p = g.attributes.position, { center, radius } = g.boundingSphere; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - center.x, p.getY(i) - center.y, p.getZ(i) - center.z) > radius + 1e-3) return false; return true; });
   check('sector geometries hold every chunk quad once in contiguous material groups, inside their bounding spheres', indices === quads * 6 && contiguous && bounded && CHUNKS === 25, `${geometries.length} geometries, ${indices / 6} quads in sectors vs ${quads} in chunks`);
@@ -681,7 +683,8 @@ const yawOf = (d) => DIRS[d][2];
   const shown = (x) => {
     const switched = sectors.updateDetail(x, 0);
     const { groups, userData } = sectors.sectorGeometries(-2).find(({ blocks }) => blocks).blocks;
-    return `${['near', 'far'].filter((level) => groups[0].start === userData[level].start && groups[0].count === userData[level].count)}${switched ? '!' : ''}`;
+    const [shows] = userData.details;
+    return `${['near', 'far'].filter((level) => groups[0].start === shows[level].start && groups[0].count === shows[level].count)}${switched ? '!' : ''}`;
   };
   const levels = [0, reach + 5, reach + 7, reach + 1, reach - 1, 0].map(shown).join();
   check('far version: a sector switches by the distance to its edge, with slack, and reports every switch once', levels === 'near,near,far!,far,near!,near', levels);
@@ -940,7 +943,7 @@ const yawOf = (d) => DIRS[d][2];
     }
     return out;
   };
-  const SAND_FAR = mesher.PARTS.sandFar;
+  const isFar = ({ slots }, q) => (q >= slots[1] && q < slots[2]) || (q >= slots[3] && q < slots[4]);
   let joined = 0, single = 0, grownQuads = 0;
   const uneven = [], loose = [];
   const bad = { position: new Set(), side: new Set(), normal: new Set(), shade: new Set(), slope: new Set() };
@@ -958,13 +961,13 @@ const yawOf = (d) => DIRS[d][2];
       if (corners[0].grown) {
         const box = spans(corners);
         grownQuads++;
-        if (q >= m.slots[SAND_FAR] && q < m.slots[SAND_FAR + 2]) continue;
+        if (isFar(m, q)) continue;
         if (!corners.every(({ grown, normal, surface, d }) => grown && surface === corners[0].surface && d === corners[0].d && normal[d >> 1] === (d & 1 ? -1 : 1))) loose.push(`${c}:${q}`);
         else if (Math.abs(faceArea(box, corners[0].d) - areaOf(box)) > 1e-6) loose.push(`${c}:${q} ${blockAt(...box.map(([lo]) => Math.floor(lo)))} ${box.join(' ')}`);
         for (const { color, light } of corners) if (!(AO.has(Math.fround(color[0] / SHADE_UNITS)) && toned(color[1]) && lit(light))) bad.shade.add('merged');
         continue;
       }
-      if (q >= m.slots[SAND_FAR] && q < m.slots[SAND_FAR + 2]) continue;
+      if (isFar(m, q)) continue;
       const slope = q < m.groups[LAVA_GROUP] && corners.some(({ normal }) => normal.filter((n) => n === 0).length !== 2);
       const normal = slope ? faceOf(corners) : corners[0].normal;
       const axis = normal.findIndex((n) => Math.abs(n) === 1);
@@ -1031,23 +1034,24 @@ const yawOf = (d) => DIRS[d][2];
   const sizes = { near: 0, far: 0, open: 0, covered: 0 };
   const rough = [];
   for (let c = 0; c < CHUNKS * CHUNKS; c++) {
-    const m = mesher.meshChunk(c);
+    const m = mesher.meshChunk(c, false);
     const x0 = Math.floor(c / CHUNKS) * 16, z0 = (c % CHUNKS) * 16;
     for (let x = x0; x < x0 + 16; x++) for (let z = z0; z < z0 + 16; z++) if (dunes.isDune(x, z)) sizes.open++;
     if (!m) continue;
-    sizes.near += m.slots[SAND_FAR - 1] - m.slots[SAND_FAR - 2];
-    sizes.far += m.slots[SAND_FAR + 1] - m.slots[SAND_FAR];
-    for (let q = m.slots[SAND_FAR]; q < m.slots[SAND_FAR + 1]; q++) {
+    sizes.near += m.slots[1] + m.slots[3] - m.slots[2];
+    sizes.far += m.slots[2] - m.slots[1] + m.slots[4] - m.slots[3];
+    for (let q = m.slots[1]; q < m.slots[2]; q++) {
       const corners = [0, 1, 2, 3].map((k) => unpack(m, q * 4 + k));
-      if (corners[0].d !== 2) continue;
-      sizes.covered += areaOf(spans(corners).filter((_, a) => a !== 1));
+      const area = areaOf(spans(corners).filter((_, a) => a !== 1));
+      if (corners[0].d !== 2 || area <= 1) continue;
+      sizes.covered += area;
       for (const { position: [x, y, z], normal } of corners) {
         const around = [-1, 0].flatMap((dx) => [-1, 0].map((dz) => dunes.sandTop(x + dx, z + dz))).filter((top) => top > -100);
         if (y < Math.min(...around) - 0.01 || y > Math.max(...around) + 0.01 || normal[1] < 0.3) rough.push([x, y, z].join());
       }
     }
   }
-  check('far version: coarse dunes cover every open dune column once, between the sand heights around each corner', rough.length === 0 && sizes.open > 1000 && sizes.covered === sizes.open, `${sizes.open} open columns, ${sizes.near} sand quads near, ${sizes.far} far, off: ${rough.slice(0, 4).join(' ')}`);
+  check('far version: coarse dunes cover every open dune column once, between the sand heights around each corner', rough.length === 0 && sizes.open > 1000 && sizes.covered === sizes.open, `${sizes.open} open columns, ${sizes.near} single quads near, ${sizes.far} far, off: ${rough.slice(0, 4).join(' ')}`);
 
   const { modelAt, modelBoxes } = await import(W + '/render/models.ts');
   const inCell = (box) => box.every((n) => n >= 0 && n <= 1 && whole(n * 16)) && [0, 1, 2].every((a) => box[a] < box[a + 3]);

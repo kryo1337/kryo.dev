@@ -1,5 +1,5 @@
 import { CORNERS, DIRS } from './grid';
-import { BLOCK_NORMAL_UNITS, BYTES, COLOR_AT, GROWN_AT, LIGHT_AT, SHORTS, SIDE_AT, SURFACE_AT } from './packing';
+import { BLOCK_NORMAL_UNITS, BYTES, COLOR_AT, GROWN_AT, LIGHT_AT, SHADE_UNITS, SHORTS, SIDE_AT, SKY_UNITS, SURFACE_AT, TONE_STEPS } from './packing';
 import { LEAVES_GROUP, SURFACE_GROUPS } from './surfaces';
 
 export const DEAD = 255;
@@ -15,7 +15,7 @@ type Rect = [quad: number, a0: number, a1: number, b0: number, b1: number, merge
 const ALONG_A = 1;
 const ALONG_B = 2;
 const AO_LEVELS = 8;
-const PARTS = 5;
+const PARTS = 3;
 const PLANE = 65536;
 const LIGHTS = 32768;
 const SHADES = 128;
@@ -115,4 +115,38 @@ export function mergeFlat(list: QuadList, quads: number) {
     }
     for (const rect of rects) if (rect[5]) writeRect(list, rect);
   }
+}
+
+const LIGHT_STEP = 30;
+const TONE_STEP = 4;
+const BRIGHTEST_TONE = SHADE_UNITS + 1 + TONE_STEPS;
+const PAIRS = [
+  [0, 1, 3, 2],
+  [0, 3, 1, 2],
+] as const;
+
+const rounded = (light: number) => Math.round(light / LIGHT_STEP) * LIGHT_STEP;
+
+export function simplify({ shorts, bytes }: QuadList, q: number): boolean {
+  const colorAt = (k: number) => (q * 4 + k) * BYTES + COLOR_AT;
+  const lightAt = (k: number) => (q * 4 + k) * SHORTS + LIGHT_AT;
+  let sky = 0;
+  let lamp = 0;
+  for (let k = 0; k < 4; k++) {
+    const packed = shorts[lightAt(k)];
+    sky += Math.floor(packed / SKY_UNITS) / 4;
+    lamp += (packed % SKY_UNITS) / 4;
+  }
+  for (let k = 0; k < 4; k++) {
+    shorts[lightAt(k)] = rounded(lamp) + rounded(sky) * SKY_UNITS;
+    const tone = bytes[colorAt(k) + 1];
+    if (tone > SHADE_UNITS) bytes[colorAt(k) + 1] = BRIGHTEST_TONE - Math.round((BRIGHTEST_TONE - tone) / TONE_STEP) * TONE_STEP;
+  }
+  const step = (a: number, b: number) => Math.abs(bytes[colorAt(a)] - bytes[colorAt(b)]);
+  const [across, up] = PAIRS.map(([a, b, c, d]) => step(a, b) + step(c, d));
+  if (!across || !up) return !across && !up;
+  const [a, b, c, d] = PAIRS[across <= up ? 0 : 1];
+  bytes[colorAt(a)] = bytes[colorAt(b)] = Math.max(bytes[colorAt(a)], bytes[colorAt(b)]);
+  bytes[colorAt(c)] = bytes[colorAt(d)] = Math.max(bytes[colorAt(c)], bytes[colorAt(d)]);
+  return false;
 }

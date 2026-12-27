@@ -13,6 +13,7 @@ interface Design {
   shade?: (x: number, y: number, z: number) => number;
   height?: number;
   open?: boolean;
+  coarse?: readonly [step: number, share: number];
 }
 
 export interface ModelQuad {
@@ -204,6 +205,7 @@ function agaveAt(x: number, y: number, z: number): BlockId | null {
 }
 
 const RADIUS = 14;
+const WEDGE = [4, 0.35] as const;
 
 const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[number] | (typeof PLAIN_MODELS)[number], Design[]> = {
   latticeGrid: lattice(gridPattern),
@@ -254,10 +256,10 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
       },
     },
   ],
-  slope: [{ from: [0, 0, 0], to: [8, 8, 8], fill: (_, y, z) => (y <= z ? 'sandstone' : null) }],
-  slopeTop: [{ from: [0, 0, 0], to: [8, 8, 8], fill: (_, y, z) => (7 - y <= z ? 'sandstone' : null) }],
-  steep: [{ from: [0, 0, 0], to: [8, 16, 8], fill: (_, y, z) => (y >> 1 <= z ? 'sandstone' : null) }],
-  steepTop: [{ from: [0, 0, 0], to: [8, 16, 8], fill: (_, y, z) => ((15 - y) >> 1 <= z ? 'sandstone' : null) }],
+  slope: [{ from: [0, 0, 0], to: [8, 8, 8], fill: (_, y, z) => (y <= z ? 'sandstone' : null), coarse: WEDGE }],
+  slopeTop: [{ from: [0, 0, 0], to: [8, 8, 8], fill: (_, y, z) => (7 - y <= z ? 'sandstone' : null), coarse: WEDGE }],
+  steep: [{ from: [0, 0, 0], to: [8, 16, 8], fill: (_, y, z) => (y >> 1 <= z ? 'sandstone' : null), coarse: WEDGE }],
+  steepTop: [{ from: [0, 0, 0], to: [8, 16, 8], fill: (_, y, z) => ((15 - y) >> 1 <= z ? 'sandstone' : null), coarse: WEDGE }],
   triangles: [
     {
       from: [4 - PANEL.half, 0, 0],
@@ -280,6 +282,7 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
       to: [CROWN.reach + 8, CROWN.rise, CROWN.reach + 8],
       fill: (x, y, z) => (crownAt(x >> 1, y, z >> 1) ? 'palmLeaf' : y > -5 && y < 1 && Math.max(Math.abs(x - 3.5), Math.abs(z - 3.5)) < 2 ? 'palmBark' : null),
       shade: (x, y) => 0.8 + ((y + CROWN.drop) / (CROWN.drop + CROWN.rise)) * 0.2,
+      coarse: [4, 0.2],
     },
   ],
   shrub: [
@@ -293,9 +296,10 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
         return hash(i + 9, j * 4 + k) > 0.62 ? 'leavesDry' : 'leaves';
       },
       shade: (_, y) => 0.6 + y * 0.057,
+      coarse: [4, 0.45],
     },
   ],
-  agave: [{ from: [-8, 0, -8], to: [16, 10, 16], fill: agaveAt }],
+  agave: [{ from: [-8, 0, -8], to: [16, 10, 16], fill: agaveAt, coarse: [4, 0.15] }],
   urn: [
     {
       from: [0, 0, 0],
@@ -361,24 +365,24 @@ const DESIGNS: Record<(typeof AXIS_MODELS)[number] | (typeof FACING_MODELS)[numb
   ],
 };
 
-const COARSE = 2;
+const COARSE = [2, 0.5] as const;
 const even = (n: number) => n % 2 === 0;
 
 function keepsThinBar(fill: Fill, x: number, y: number, z: number): boolean {
   const [a, b, c, d] = [fill(x, y, z), fill(x + 1, y, z), fill(x, y + 1, z), fill(x + 1, y + 1, z)].map(Boolean);
-  const column = Math.floor(x / COARSE);
-  const row = Math.floor(y / COARSE);
+  const column = x >> 1;
+  const row = y >> 1;
   if (a === c && b === d) return even(Math.floor(column / 2));
   if (a === b && c === d) return even(Math.floor(row / 2));
   return even(column + row);
 }
 
-function coarsen({ from, to, fill, shade, height, open }: Design): Design {
+function coarsen({ from, to, fill, shade, height, open, coarse: [step, share] = COARSE }: Design): Design {
   const cubes = new Map<number, { material: BlockId | null; shade: number }>();
   const width = to[0] - from[0];
   const depth = to[2] - from[2];
   const cubeAround = (x: number, y: number, z: number) => {
-    const [x0, y0, z0] = [x, y, z].map((v, a) => v - ((v - from[a]) % COARSE));
+    const [x0, y0, z0] = [x, y, z].map((v, a) => v - ((v - from[a]) % step));
     const key = ((y0 - from[1]) * depth + z0 - from[2]) * width + x0 - from[0];
     let cube = cubes.get(key);
     if (cube) return cube;
@@ -386,9 +390,9 @@ function coarsen({ from, to, fill, shade, height, open }: Design): Design {
     let filled = 0;
     let total = 0;
     let shades = 0;
-    for (let i = x0; i < Math.min(to[0], x0 + COARSE); i++) {
-      for (let j = y0; j < Math.min(to[1], y0 + COARSE); j++) {
-        for (let k = z0; k < Math.min(to[2], z0 + COARSE); k++) {
+    for (let i = x0; i < Math.min(to[0], x0 + step); i++) {
+      for (let j = y0; j < Math.min(to[1], y0 + step); j++) {
+        for (let k = z0; k < Math.min(to[2], z0 + step); k++) {
           total++;
           const material = fill(i, j, k);
           if (!material) continue;
@@ -399,7 +403,7 @@ function coarsen({ from, to, fill, shade, height, open }: Design): Design {
       }
     }
     const [material] = [...counts].reduce<[BlockId | null, number]>((most, entry) => (entry[1] > most[1] ? entry : most), [null, 0]);
-    const kept = filled * 2 === total && open ? keepsThinBar(fill, x0, y0, z0) : filled * 2 >= total;
+    const kept = filled * 2 === total && open ? keepsThinBar(fill, x0, y0, z0) : filled >= total * share;
     cubes.set(key, (cube = { material: kept ? material : null, shade: shades / Math.max(1, filled) }));
     return cube;
   };

@@ -1,19 +1,13 @@
 import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute, Sphere, Vector3 } from 'three';
-import type { MeshBuffers } from './mesher';
+import type { Detail, MeshBuffers } from './mesher';
 import { BYTES, COLOR_AT, LIGHT_AT, SHORTS, SIDE_AT, SURFACE_AT, WATER_NORMAL_AT, WATER_SHORTS, WATER_UV_AT } from './packing';
 import { CUTOUT_GROUP } from './surfaces';
 
-export interface Detail {
-  near: { start: number; count: number };
-  far: { start: number; count: number };
-}
-
 export function showDetail(geometry: BufferGeometry, level: keyof Detail) {
-  const group = geometry.groups[0];
-  if (group.materialIndex === 0) Object.assign(group, (geometry.userData as Detail)[level]);
+  (geometry.userData.details as Detail[]).forEach((detail, i) => Object.assign(geometry.groups[i], detail[level]));
 }
 
-export function sectorGeometry({ shorts, bytes, indices, groups, near, far, center, radius }: MeshBuffers): BufferGeometry {
+export function sectorGeometry({ shorts, bytes, indices, groups, details, center, radius }: MeshBuffers): BufferGeometry {
   const geometry = new BufferGeometry();
   const spatial = new InterleavedBuffer(shorts, bytes ? SHORTS : WATER_SHORTS);
   if (bytes) {
@@ -31,7 +25,7 @@ export function sectorGeometry({ shorts, bytes, indices, groups, near, far, cent
   }
   geometry.setIndex(new BufferAttribute(indices, 1));
   for (const { start, count, material } of groups) geometry.addGroup(start, count, material);
-  geometry.userData = { near, far } satisfies Detail;
+  geometry.userData = { details };
   geometry.boundingSphere = new Sphere(new Vector3(...center), radius);
   return geometry;
 }
