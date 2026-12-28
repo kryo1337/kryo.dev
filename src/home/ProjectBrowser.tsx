@@ -184,7 +184,7 @@ export default function ProjectBrowser({
             loading="lazy"
             src={current.image}
             srcSet={`${screenImage(current.image)} 960w, ${current.image} 1920w`}
-            sizes="(min-width: 64rem) min(640px, 43vw), min(640px, 95vw)"
+            sizes="(min-width: 64rem) min(640px, 43vw), (min-width: 40rem) 640px, 240px"
             alt={`${current.title} screenshot`}
             decoding="async"
             style={{ backgroundImage: `url(${thumbImage(current.image)})` }}

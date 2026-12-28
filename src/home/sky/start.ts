@@ -3,7 +3,6 @@ import { fetchPoints } from './points';
 import { createPrograms } from './programs';
 import { createSky, type Sky } from './sky';
 
-const FRAME_SLACK_MS = 0.9;
 const LONGEST_STEP = 0.1;
 const WARM_UP_MS = 1200;
 const WINDOW_MS = 800;
@@ -20,8 +19,8 @@ const LEAVE_MS = 1450;
 const CONTROLS = 'a, button, [role=dialog]';
 const TABLE_DROP = 0.14;
 const LOWEST_ANCHOR = 0.7;
-const PHONE = { detail: 0.5, ratio: 1.6, fps: 60 };
-const DESK = { detail: 1, ratio: Infinity, fps: 120 };
+const PHONE = { detail: 0.5, ratio: 1.6, frameMs: 10 };
+const DESK = { detail: 1, ratio: Infinity, frameMs: 7.4 };
 
 function unpack(points: Promise<ArrayBuffer>, signal: AbortSignal): Promise<Cloud> {
   return new Promise((resolve, reject) => {
@@ -75,7 +74,6 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
   if (!gl) return null;
   const context = gl;
   const limits = window.matchMedia('(pointer: coarse)').matches ? PHONE : DESK;
-  const frameMs = 1000 / limits.fps - FRAME_SLACK_MS;
   const ended = new AbortController();
   const { signal } = ended;
   let sky: Sky | null = null;
@@ -157,7 +155,7 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
   function tick(now: number) {
     if (!moving()) return hold();
     frame = requestAnimationFrame(tick);
-    if (now - before < frameMs) return;
+    if (now - before < limits.frameMs) return;
     const gap = now - before;
     before = now;
     sky!.draw(Math.min(LONGEST_STEP, gap / 1000));
