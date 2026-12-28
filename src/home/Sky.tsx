@@ -1,4 +1,5 @@
 import { type Ref, type RefObject, useEffect, useImperativeHandle, useRef } from 'react';
+import { fetchPoints } from './sky/points';
 import type { Show } from './sky/start';
 
 export interface SkyHandle {
@@ -37,17 +38,20 @@ export default function Sky({
   }, [playing]);
 
   useEffect(() => {
-    let gone = false;
+    const ended = new AbortController();
     const begin = async () => {
+      const points = fetchPoints(ended.signal);
+      points.catch(() => {});
       const { startSky } = await import('./sky/start');
-      if (gone || !canvas.current) return;
-      show.current = startSky(canvas.current, () => hologram.current, latest.current.playing, onHalt);
-      show.current?.aim(latest.current.aimed);
+      if (ended.signal.aborted || !canvas.current) return;
+      show.current = startSky({ canvas: canvas.current, hologram: () => hologram.current, playing: latest.current.playing, onHalt, points });
+      if (show.current) show.current.aim(latest.current.aimed);
+      else ended.abort();
     };
     if (document.readyState === 'complete') begin();
     else window.addEventListener('load', begin, { once: true });
     return () => {
-      gone = true;
+      ended.abort();
       window.removeEventListener('load', begin);
       show.current?.stop();
       show.current = null;

@@ -3,6 +3,7 @@ import { RootState, useFrame, useThree } from '@react-three/fiber';
 import { Camera, DirectionalLight, Material, Mesh, Object3D, Scene, ShaderMaterial, Texture, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { Composer, drawFrame } from './Effects';
 import { createStandIns, StandIns } from './standIns';
+import { isReading } from '../machines/reading';
 import { advanceFrontier, DRAWN } from '../map/chunks';
 
 export const FRAMES_NEEDED = 3;
@@ -49,6 +50,7 @@ const SLICE_MS = 8;
 const PROGRAMS_PER_BATCH = 3;
 const LINK_SHARE = 0.5;
 const UPLOAD_SHARE = 0.2;
+const READING_MS = 1000 / 30 - 1;
 const PRODUCTION = process.env.NODE_ENV === 'production';
 
 interface Program {
@@ -229,6 +231,7 @@ export function Warmup({ composer, mounted }: Inputs) {
   const steps = useRef<Steps | null>(null);
   const standIns = useRef<StandIns | null>(null);
   const warm = useRef(false);
+  const drawn = useRef({ at: 0, width: 0, height: 0 });
 
   useLayoutEffect(() => {
     inputs.current = { composer, mounted };
@@ -249,7 +252,13 @@ export function Warmup({ composer, mounted }: Inputs) {
     const draw = () => drawFrame(state.gl, composer!, state.camera, delta);
     if (warm.current) {
       reportFrame(state.clock.elapsedTime);
-      if (composer) draw();
+      if (!composer) return;
+      const { width, height } = state.gl.domElement;
+      const now = performance.now();
+      const last = drawn.current;
+      if (isReading() && now - last.at < READING_MS && width === last.width && height === last.height) return;
+      drawn.current = { at: now, width, height };
+      draw();
       return;
     }
     standIns.current ??= createStandIns();

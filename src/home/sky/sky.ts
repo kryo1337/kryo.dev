@@ -1,5 +1,5 @@
 import { createCamera, DRAWN, type Frame, orbitHeights, type Place, type View, viewOf } from './camera';
-import { CHUNK, CHUNKS, type Cloud, ORIGIN, TEXELS } from './format';
+import { CHUNK, CHUNKS, type Cloud, LAYERS, ORIGIN, ROWS, TEXELS } from './format';
 import { createMesh, type Run } from './mesh';
 import { placesOf } from './places';
 import { OUTLINED, type Program, type Programs } from './programs';
@@ -13,6 +13,10 @@ const FULL_FACE = 9;
 const NEAR_POWER = 0.65;
 const DROP = 21;
 const LOOSE = 3;
+const RISE = 6;
+const SPLIT = 12;
+const FIRST_LANDING = 0.85;
+const NEXT_LANDING = 0.3;
 const NOSE = 0.4;
 const TAIL = 0.3;
 const TUNNEL = 9;
@@ -62,7 +66,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
   let time = 0;
-  let landed = 0;
+  let landed = FIRST_LANDING;
   let left = -1;
   let scrolled = 0;
   let aimed: Place | null = null;
@@ -83,7 +87,14 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
     return true;
   }
 
-  function batchesFor(view: View, pixels: number, reach: number): Batch[] {
+  function dotsAt(away: number, pixels: number) {
+    const side = pixels / Math.max(1, away);
+    const wanted = (side * side * sky.detail * OUTLINED) / FULL_FACE;
+    const most = wanted > FULL_FACE ? FULL_FACE * (wanted / FULL_FACE) ** NEAR_POWER : Math.max(1, wanted);
+    return Math.min(MOST_DOTS, Math.ceil(most + 0.5));
+  }
+
+  function batchesFor(view: View, pixels: number, reach: number, flying: boolean): Batch[] {
     const batches: Batch[] = [];
     const [ex, ey, ez] = view.eye;
     for (let chunk = 0; chunk < CHUNKS * CHUNKS; chunk++) {
@@ -95,10 +106,19 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
       if (far > reach) continue;
       const drop = far > reach - 80 || landed < ALL_LANDED || left >= 0 ? DROP : LOOSE;
       if (!inSight(view, [x - LOOSE, bottom - drop, z - LOOSE], [x + CHUNK + LOOSE, top + LOOSE, z + CHUNK + LOOSE])) continue;
-      const side = pixels / Math.max(1, Math.hypot(far, near[1] - ey));
-      const wanted = (side * side * sky.detail * OUTLINED) / FULL_FACE;
-      const most = wanted > FULL_FACE ? FULL_FACE * (wanted / FULL_FACE) ** NEAR_POWER : Math.max(1, wanted);
-      for (const run of mesh.runs(chunk, view.eye)) batches.push([...run, Math.min(MOST_DOTS, Math.ceil(most + 0.5))]);
+      const most = dotsAt(Math.hypot(far, near[1] - ey), pixels);
+      if (most < SPLIT) {
+        for (const run of mesh.runs(chunk, view.eye)) batches.push([...run, most]);
+        continue;
+      }
+      for (let layer = 0; layer < LAYERS; layer++) {
+        const low = layer * ROWS - ORIGIN[1];
+        const high = low + ROWS;
+        if (high < bottom || low > top) continue;
+        if (!inSight(view, [x - LOOSE, low - drop, z - LOOSE], [x + CHUNK + LOOSE, high + RISE, z + CHUNK + LOOSE])) continue;
+        const dots = dotsAt(Math.hypot(far, clamp(ey, low, high) - ey), pixels);
+        for (const run of mesh.runs(chunk, view.eye, { layer, sides: flying ? undefined : 0 })) batches.push([...run, dots]);
+      }
     }
     return batches;
   }
@@ -140,7 +160,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
     },
     enter() {
       left = -1;
-      landed = 0;
+      landed = NEXT_LANDING;
     },
     draw(dt) {
       time += dt;
@@ -189,7 +209,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
       gl.viewport(0, 0, width, height);
       gl.clearColor(...BACKGROUND, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const batches = batchesFor(view, pixels, reach);
+      const batches = batchesFor(view, pixels, reach, force > 0);
 
       start(programs.solid);
       gl.colorMask(false, false, false, false);

@@ -1,7 +1,7 @@
 import { type FocusEvent, type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { Button, LinkButton } from "@/ui/Button";
 import { statusLabels } from "@/ui/status";
-import { Project, thumbImage } from "@/projects";
+import { Project, screenImage, thumbImage } from "@/projects";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -181,7 +181,10 @@ export default function ProjectBrowser({
         >
           <img
             key={current.image}
+            loading="lazy"
             src={current.image}
+            srcSet={`${screenImage(current.image)} 960w, ${current.image} 1920w`}
+            sizes="(min-width: 64rem) min(640px, 43vw), min(640px, 95vw)"
             alt={`${current.title} screenshot`}
             decoding="async"
             style={{ backgroundImage: `url(${thumbImage(current.image)})` }}

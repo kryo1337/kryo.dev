@@ -1,9 +1,9 @@
 import type { Cloud } from './format';
-import url from './points.bin?url';
+import { fetchPoints } from './points';
 import { createPrograms } from './programs';
 import { createSky, type Sky } from './sky';
 
-const FRAME_MS = 1000 / 120 - 0.9;
+const FRAME_SLACK_MS = 0.9;
 const LONGEST_STEP = 0.1;
 const WARM_UP_MS = 1200;
 const WINDOW_MS = 800;
@@ -20,9 +20,10 @@ const LEAVE_MS = 1450;
 const CONTROLS = 'a, button, [role=dialog]';
 const TABLE_DROP = 0.14;
 const LOWEST_ANCHOR = 0.7;
-const PHONE = { detail: 0.5, ratio: 1.6 };
+const PHONE = { detail: 0.5, ratio: 1.6, fps: 60 };
+const DESK = { detail: 1, ratio: Infinity, fps: 120 };
 
-function loadCloud(signal: AbortSignal): Promise<Cloud> {
+function unpack(points: Promise<ArrayBuffer>, signal: AbortSignal): Promise<Cloud> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./unpack.worker.ts', import.meta.url), { type: 'module' });
     const stop = () => worker.terminate();
@@ -37,14 +38,20 @@ function loadCloud(signal: AbortSignal): Promise<Cloud> {
       stop();
       reject(new Error(event.message || 'the points did not load'));
     };
-    worker.postMessage(url);
+    points.then(
+      (bytes) => worker.postMessage(bytes, [bytes]),
+      (error) => {
+        stop();
+        reject(error);
+      }
+    );
   });
 }
 
-const loadTwice = (signal: AbortSignal) =>
-  loadCloud(signal).catch(async () => {
+const loadCloud = (points: Promise<ArrayBuffer>, signal: AbortSignal) =>
+  unpack(points, signal).catch(async () => {
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
-    return loadCloud(signal);
+    return unpack(fetchPoints(signal), signal);
   });
 
 export interface Show {
@@ -55,17 +62,26 @@ export interface Show {
   stop: () => void;
 }
 
-export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | null, playing: boolean, onHalt: () => void): Show | null {
+export interface Stage {
+  canvas: HTMLCanvasElement;
+  hologram: () => Element | null;
+  playing: boolean;
+  onHalt: () => void;
+  points: Promise<ArrayBuffer>;
+}
+
+export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): Show | null {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const context = gl;
-  const phone = window.matchMedia('(pointer: coarse)').matches;
+  const limits = window.matchMedia('(pointer: coarse)').matches ? PHONE : DESK;
+  const frameMs = 1000 / limits.fps - FRAME_SLACK_MS;
   const ended = new AbortController();
   const { signal } = ended;
   let sky: Sky | null = null;
-  const fullDetail = phone ? PHONE.detail : 1;
-  let detail = fullDetail;
+  let detail = limits.detail;
   let settled = false;
+  let halted = false;
   let tried: { detail: number; each: number } | null = null;
   let frame = 0;
   let before = 0;
@@ -78,8 +94,7 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
   const moving = () => playing;
 
   function fit() {
-    const ratio = phone ? Math.min(devicePixelRatio, PHONE.ratio) : devicePixelRatio;
-    sky?.resize(canvas.clientWidth, canvas.clientHeight, ratio);
+    sky?.resize(canvas.clientWidth, canvas.clientHeight, Math.min(devicePixelRatio, limits.ratio));
   }
 
   function anchor() {
@@ -106,7 +121,7 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
     if (!sky) return;
     anchor();
     sky.settle();
-    sky.detail = fullDetail;
+    sky.detail = limits.detail;
     sky.draw(0);
     sky.detail = detail;
   }
@@ -134,6 +149,7 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
       sky.detail = detail = Math.max(LEAST_DETAIL, detail * Math.max(0.35, SMOOTH_MS / each));
     } else if (each > POOR_MS) {
       playing = false;
+      halted = true;
       onHalt();
     }
   }
@@ -141,7 +157,7 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
   function tick(now: number) {
     if (!moving()) return hold();
     frame = requestAnimationFrame(tick);
-    if (now - before < FRAME_MS) return;
+    if (now - before < frameMs) return;
     const gap = now - before;
     before = now;
     sky!.draw(Math.min(LONGEST_STEP, gap / 1000));
@@ -158,7 +174,7 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
 
   async function build() {
     try {
-      const [programs, cloud] = await Promise.all([createPrograms(context), loadTwice(signal)]);
+      const [programs, cloud] = await Promise.all([createPrograms(context), loadCloud(points, signal)]);
       if (signal.aborted || context.isContextLost()) return;
       sky = createSky(context, programs, cloud);
       sky.detail = detail;
@@ -196,7 +212,10 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
     cancelAnimationFrame(frame);
     sky = null;
   }, { signal });
-  canvas.addEventListener('webglcontextrestored', build, { signal });
+  canvas.addEventListener('webglcontextrestored', () => {
+    points = fetchPoints(signal);
+    build();
+  }, { signal });
   window.addEventListener('scroll', follow, { signal, passive: true });
   window.addEventListener('pointermove', (event) => event.pointerType !== 'touch' && point(event, true), { signal, passive: true });
   window.addEventListener('pointerdown', (event) => event.pointerType === 'touch' && point(event, false), { signal, passive: true });
@@ -215,8 +234,9 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
     setPlaying(next) {
       if (playing === next) return;
       playing = next;
-      if (next && detail < fullDetail) {
-        detail = fullDetail;
+      if (next && halted) {
+        halted = false;
+        detail = limits.detail;
         settled = false;
         tried = null;
         if (sky) sky.detail = detail;
