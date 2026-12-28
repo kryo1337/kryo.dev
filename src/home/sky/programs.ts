@@ -227,10 +227,11 @@ layout(location = 1) in vec2 trail;
 uniform mat4 view;
 uniform vec3 eye;
 uniform float focal;
+uniform float grain;
 flat out vec3 ink;
 void main() {
   gl_Position = view * vec4(spot.xyz, 1.0);
-  gl_PointSize = max(1.0, floor(clamp(focal / distance(spot.xyz, eye) * 0.3, 2.0, 5.0) * mix(1.0, 0.45, trail.x) + 0.5));
+  gl_PointSize = max(1.0, floor(clamp(focal / distance(spot.xyz, eye) * 0.3, 2.0 * grain, 5.0 * grain) * mix(1.0, 0.45, trail.x) + 0.5));
   ink = mix(vec3(1.0, 0.62, 0.6), vec3(1.0, 0.105, 0.205), min(1.0, trail.x * 4.0)) * spot.w * pow(1.0 - trail.x, 1.4);
 }`;
 
@@ -240,6 +241,7 @@ precision highp int;
 uniform mat4 view;
 uniform vec3 eye;
 uniform float focal;
+uniform float grain;
 uniform float time;
 uniform vec4 room;
 flat out vec3 ink;
@@ -253,7 +255,7 @@ void main() {
   vec3 p = room.xyz + (fract(seed + drift + wiggle - room.xyz / box) - 0.5) * box;
   float far = distance(p, eye);
   gl_Position = view * vec4(p, 1.0);
-  gl_PointSize = floor(clamp(focal / far * (0.14 + 0.12 * seed.y), 1.0, 3.0) + 0.5);
+  gl_PointSize = floor(clamp(focal / far * (0.14 + 0.12 * seed.y), grain, 3.0 * grain) + 0.5);
   float edge = smoothstep(0.5, 0.36, max(max(abs(p.x - room.x) / box.x, abs(p.y - room.y) / box.y), abs(p.z - room.z) / box.z));
   ink = vec3(0.9, 0.87, 0.84) * (0.35 + 0.45 * seed.z) * edge * smoothstep(2.0, 6.0, far);
 }`;

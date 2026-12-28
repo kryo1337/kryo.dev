@@ -69,6 +69,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
   let lit: Place | null = null;
   let glow = 0;
   let anchored = [0.5, 0];
+  let grain = 1;
 
   function inSight({ matrix }: View, low: readonly number[], high: readonly number[]) {
     for (const [row, sign] of [[0, 1], [0, -1], [1, 1], [1, -1], [3, 0]]) {
@@ -115,6 +116,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
     detail: 1,
     resize(width, height, ratio) {
       const scale = Math.min(ratio, 2, Math.sqrt(MAX_PIXELS / (width * height)));
+      grain = Math.max(1, scale);
       canvas.width = Math.max(1, Math.floor(width * scale));
       canvas.height = Math.max(1, Math.floor(height * scale));
     },
@@ -211,14 +213,16 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
 
       if (left >= 0) return;
       const inside = aimed ? 1 - smoothstep(40, 120, away) : 0;
-      if (dt > 0) sparks.move({ view, time, dt, far: reach * (1 - 0.72 * inside) });
+      if (dt > 0) sparks.move({ view, time, dt, far: reach * (1 - 0.72 * inside), share: clamp(aspect, 0.5, 1) });
       start(programs.motes);
       const room = 150 - 110 * inside;
       const [mx, my, mz] = view.eye.map((v, i) => v + view.forward[i] * room * 0.55);
+      gl.uniform1f(programs.motes.at.grain, grain);
       gl.uniform4f(programs.motes.at.room, mx, my, mz, room);
       gl.bindVertexArray(empty);
       gl.drawArrays(gl.POINTS, 0, MOTES);
       start(programs.sparks);
+      gl.uniform1f(programs.sparks.at.grain, grain);
       sparks.draw();
       if (!lit || glow < 0.01) return;
       const cone = 1 - smoothstep(34, 90, away);

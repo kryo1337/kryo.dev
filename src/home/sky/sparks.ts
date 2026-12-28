@@ -1,8 +1,8 @@
 import type { View } from './camera';
 import { type Cloud, isFilled, ORIGIN, TALL } from './format';
 
-const FALLING = 16;
-const FLYING = 8;
+const FALLING = 34;
+const FLYING = 16;
 const TRAIL = 16;
 const TRAIL_STEP = 0.05;
 const FIELDS = 6;
@@ -12,6 +12,7 @@ const TOUCH_EVERY = 0.09;
 
 interface Spark {
   flying: boolean;
+  rank: number;
   at: number[];
   heading: number;
   turn: number;
@@ -30,6 +31,7 @@ export interface Flow {
   time: number;
   dt: number;
   far: number;
+  share: number;
 }
 
 const between = (low: number, high: number) => low + (high - low) * Math.random();
@@ -48,6 +50,7 @@ export function createSparks(gl: WebGL2RenderingContext, { filled }: Cloud, ligh
 
   const sparks: Spark[] = Array.from({ length: FALLING + FLYING }, (_, i) => ({
     flying: i >= FALLING,
+    rank: (i * 0.618) % 1,
     at: [0, 0, 0],
     heading: 0,
     turn: 0,
@@ -88,14 +91,14 @@ export function createSparks(gl: WebGL2RenderingContext, { filled }: Cloud, ligh
 
   const rest = (spark: Spark) => {
     spark.life = 0;
-    spark.wait = between(0.4, 4);
+    spark.wait = between(0.3, 2);
   };
 
   function step(spark: Spark, flow: Flow) {
     const { dt, time, view } = flow;
     if (!spark.life) {
       spark.wait -= dt;
-      if (spark.wait > 0 || begin(spark, flow)) return;
+      if (spark.wait > 0 || spark.rank > flow.share || begin(spark, flow)) return;
       spark.wait = 0.2;
       return;
     }
