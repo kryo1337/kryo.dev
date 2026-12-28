@@ -11,9 +11,8 @@ float random(uint seed) { return float(mixBits(seed)) / 4294967296.0; }
 const WORLD = `#version 300 es
 precision highp float;
 precision highp int;
-layout(location = 0) in uvec3 place;
-layout(location = 1) in uvec4 face;
-layout(location = 2) in uvec2 look;
+layout(location = 0) in uvec4 corners;
+layout(location = 1) in uvec4 looks;
 layout(location = 4) in uvec4 touched;
 uniform mat4 view;
 uniform vec3 eye;
@@ -29,6 +28,9 @@ uniform vec4 spot;
 uniform vec4 nose;
 uniform vec4 tail;
 ${RANDOM}
+#define place corners.xyz
+#define face uvec4(corners.w & 255u, corners.w >> 8u, looks.xy)
+#define look looks.zw
 const vec3 ORIGIN = vec3(${ORIGIN.map((v) => v.toFixed(1)).join(', ')});
 
 vec3 corner() { return vec3(place) / ${UNIT.toFixed(1)} - ORIGIN; }
