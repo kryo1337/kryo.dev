@@ -213,7 +213,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
 
       if (left >= 0) return;
       const inside = aimed ? 1 - smoothstep(40, 120, away) : 0;
-      if (dt > 0) sparks.move({ view, time, dt, far: reach * (1 - 0.72 * inside), share: clamp(aspect, 0.5, 1) });
+      if (dt > 0) sparks.move({ view, time, dt });
       start(programs.motes);
       const room = 150 - 110 * inside;
       const [mx, my, mz] = view.eye.map((v, i) => v + view.forward[i] * room * 0.55);

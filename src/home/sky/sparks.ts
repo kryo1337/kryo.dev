@@ -1,21 +1,25 @@
 import type { View } from './camera';
-import { type Cloud, isFilled, ORIGIN, TALL } from './format';
+import { CHUNK, CHUNKS, type Cloud, FACES, isFilled, ORIGIN, SIDE, TALL } from './format';
 
-const FALLING = 34;
-const FLYING = 16;
+const FALLING = 10;
+const FLYING = 6;
 const TRAIL = 16;
-const TRAIL_STEP = 0.05;
+const TRAIL_STEP = 0.07;
 const FIELDS = 6;
 const ALOFT = 1.6;
+const LEAST_FALL = 10;
 const LOOK_UP = 5;
+const FLUTTER = 5;
+const CALM = 1.4;
+const SPREAD = 130;
+const UP = 2;
 const TOUCH_EVERY = 0.09;
 
 interface Spark {
   flying: boolean;
-  rank: number;
   at: number[];
   heading: number;
-  turn: number;
+  drift: number[];
   speed: number;
   age: number;
   life: number;
@@ -30,13 +34,12 @@ export interface Flow {
   view: View;
   time: number;
   dt: number;
-  far: number;
-  share: number;
 }
 
 const between = (low: number, high: number) => low + (high - low) * Math.random();
 
-export function createSparks(gl: WebGL2RenderingContext, { filled }: Cloud, light: (hit: readonly number[], radius: number, time: number) => void) {
+export function createSparks(gl: WebGL2RenderingContext, { quads, starts, filled }: Cloud, light: (hit: readonly number[], radius: number, time: number) => void) {
+  const places = new Uint16Array(quads.buffer);
   const data = new Float32Array((FALLING + FLYING) * TRAIL * FIELDS);
   const buffer = gl.createBuffer();
   const layout = gl.createVertexArray();
@@ -50,15 +53,14 @@ export function createSparks(gl: WebGL2RenderingContext, { filled }: Cloud, ligh
 
   const sparks: Spark[] = Array.from({ length: FALLING + FLYING }, (_, i) => ({
     flying: i >= FALLING,
-    rank: (i * 0.618) % 1,
     at: [0, 0, 0],
     heading: 0,
-    turn: 0,
+    drift: [0, 0, 0],
     speed: 0,
     age: 0,
     life: 0,
     floor: 0,
-    wait: between(0.5, 6),
+    wait: between(0.5, 4),
     touched: 0,
     stepped: 0,
     trail: [],
@@ -70,44 +72,53 @@ export function createSparks(gl: WebGL2RenderingContext, { filled }: Cloud, ligh
     return -Infinity;
   }
 
-  function begin(spark: Spark, { view, far }: Flow) {
-    const [u, v] = [between(-0.9, 0.9), between(-0.9, 0.5)];
-    const across = (u + view.shift[0]) / view.focal[0];
-    const along = (v + view.shift[1]) / view.focal[1];
-    const away = far * between(0.18, 0.7);
-    const at = view.eye.map((e, i) => e + (view.forward[i] + view.right[i] * across + view.up[i] * along) * away);
-    const floor = floorBelow([at[0], at[1] + far * 0.12, at[2]]);
-    if (floor === -Infinity) return false;
+  function anyFloor() {
+    const [cx, cz] = [0, 2].map((axis) => Math.floor((between(-SPREAD, SPREAD) + ORIGIN[axis]) / CHUNK));
+    const run = (cx * CHUNKS + cz) * FACES + UP;
+    const quad = Math.floor(between(starts[run], starts[run + 1]));
+    return quad < starts[run + 1] ? [0, 1, 2].map((axis) => (places[quad * 6 + axis] >> 4) - ORIGIN[axis]) : null;
+  }
+
+  function begin(spark: Spark) {
+    const place = anyFloor();
+    if (!place) return false;
+    const [x, floor, z] = place;
+    const wanted = spark.flying ? ALOFT : between(12, 26);
+    let headroom = 1;
+    while (headroom < wanted && !isFilled(filled, x + ORIGIN[0], floor + headroom + ORIGIN[1], z + ORIGIN[2])) headroom++;
+    if (!spark.flying && headroom < LEAST_FALL) return false;
     spark.floor = floor;
-    spark.at = [at[0], floor + (spark.flying ? ALOFT : far * between(0.06, 0.16)), at[2]];
+    spark.at = [x + 0.5, floor + Math.min(headroom, wanted) - 0.2, z + 0.5];
     spark.heading = between(0, Math.PI * 2);
-    spark.turn = between(-0.5, 0.5);
-    spark.speed = away * (spark.flying ? between(0.05, 0.09) : between(0.03, 0.05)) + 0.6;
+    spark.drift = [0, 0, 0];
+    spark.speed = spark.flying ? between(4, 7) : between(2.5, 4.5);
     spark.age = 0;
-    spark.life = spark.flying ? between(5, 10) : Infinity;
+    spark.life = spark.flying ? between(9, 18) : Infinity;
     spark.trail = [];
     return true;
   }
 
   const rest = (spark: Spark) => {
     spark.life = 0;
-    spark.wait = between(0.3, 2);
+    spark.wait = between(0.2, 1.5);
   };
 
   function step(spark: Spark, flow: Flow) {
     const { dt, time, view } = flow;
     if (!spark.life) {
       spark.wait -= dt;
-      if (spark.wait > 0 || spark.rank > flow.share || begin(spark, flow)) return;
+      if (spark.wait > 0 || begin(spark)) return;
       spark.wait = 0.2;
       return;
     }
     const { at } = spark;
     spark.age += dt;
-    spark.heading += (spark.turn + Math.sin(spark.age * 1.7 + spark.turn * 20) * 0.9) * dt;
-    const pace = spark.speed * dt * (spark.flying ? 1 : 0.6);
-    at[0] += Math.cos(spark.heading) * pace;
-    at[2] += Math.sin(spark.heading) * pace;
+    spark.heading += between(-1, 1) * 3 * Math.sqrt(dt);
+    spark.drift = spark.drift.map((v) => v * Math.exp(-dt * CALM) + between(-1, 1) * FLUTTER * Math.sqrt(dt));
+    const pace = spark.speed * (spark.flying ? 1 : 0.35);
+    at[0] += (Math.cos(spark.heading) * pace + spark.drift[0]) * dt;
+    at[1] += spark.drift[1] * 0.6 * dt;
+    at[2] += (Math.sin(spark.heading) * pace + spark.drift[2]) * dt;
     const away = Math.hypot(...at.map((v, i) => v - view.eye[i]));
     const radius = Math.min(2.2, Math.max(1.05, away * 0.012));
     if (spark.flying) {
@@ -118,7 +129,7 @@ export function createSparks(gl: WebGL2RenderingContext, { filled }: Cloud, ligh
         spark.floor = floor;
         if (Math.abs(at[1] - floor) < ALOFT * 2) light([at[0], floor - 0.5, at[2]], radius, time);
       }
-      at[1] += (spark.floor + ALOFT - at[1]) * (1 - Math.exp(-dt * 6));
+      at[1] += (spark.floor + ALOFT - at[1]) * (1 - Math.exp(-dt * 4));
     } else {
       at[1] -= spark.speed * dt;
       if (at[1] <= spark.floor) {
@@ -126,8 +137,8 @@ export function createSparks(gl: WebGL2RenderingContext, { filled }: Cloud, ligh
         return rest(spark);
       }
     }
-    const ahead = at.reduce((sum, v, i) => sum + (v - view.eye[i]) * view.forward[i], 0);
-    if (spark.age > spark.life || ahead < 0 || away > flow.far * 1.3) rest(spark);
+    const lost = [0, 2].some((axis) => Math.abs(at[axis] + ORIGIN[axis] - SIDE / 2) > SIDE / 2);
+    if (spark.age > spark.life || lost) rest(spark);
   }
 
   return {
