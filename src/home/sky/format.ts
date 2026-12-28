@@ -16,7 +16,9 @@ export const SOLID = 0;
 export const WATER = 1;
 export const LEAF = 2;
 
-const HEADER = 5;
+export const TABLE_FIELDS = 4;
+
+const HEADER = 6;
 const FIELDS = 8;
 const SHAPE_BYTES = 11;
 
@@ -27,6 +29,8 @@ export interface Cloud {
   spans: Int16Array;
   tops: Uint8Array;
   textures: Uint8Array;
+  tables: Int16Array;
+  filled: Uint8Array;
 }
 
 export interface Encoded {
@@ -36,12 +40,13 @@ export interface Encoded {
   ids: Uint16Array;
   light: Uint8Array;
   textures: Uint8Array;
+  tables: Int16Array<ArrayBuffer>;
 }
 
 const split = (values: Uint16Array) => [Uint8Array.from(values, (v) => v & 255), Uint8Array.from(values, (v) => v >> 8)];
 
-export function packCloud({ shapes, counts, heights, ids, light, textures }: Encoded): Uint8Array<ArrayBuffer> {
-  const sizes = Uint32Array.of(shapes.length, shapes.reduce((sum, shape) => sum + shape.length / FIELDS, 0), ids.length, light.length, textures.length);
+export function packCloud({ shapes, counts, heights, ids, light, textures, tables }: Encoded): Uint8Array<ArrayBuffer> {
+  const sizes = Uint32Array.of(shapes.length, shapes.reduce((sum, shape) => sum + shape.length / FIELDS, 0), ids.length, light.length, textures.length, tables.byteLength);
   const quads = shapes.flatMap((shape) => Array.from({ length: shape.length / FIELDS }, (_, i) => shape.slice(i * FIELDS, (i + 1) * FIELDS)));
   const planes = new Uint8Array(quads.length * SHAPE_BYTES);
   quads.forEach(([x, y, z, ...rest], i) => {
@@ -49,7 +54,7 @@ export function packCloud({ shapes, counts, heights, ids, light, textures }: Enc
     bytes.forEach((byte, plane) => (planes[plane * quads.length + i] = byte));
   });
   const lengths = Uint16Array.from(shapes, (shape) => shape.length / FIELDS);
-  const parts = [new Uint8Array(sizes.buffer), ...split(lengths), planes, counts, heights, ...split(ids), light, textures];
+  const parts = [new Uint8Array(sizes.buffer), new Uint8Array(tables.buffer), ...split(lengths), planes, counts, heights, ...split(ids), light, textures];
   const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let at = 0;
   for (const part of parts) {
@@ -60,13 +65,14 @@ export function packCloud({ shapes, counts, heights, ids, light, textures }: Enc
 }
 
 export function unpackCloud(bytes: Uint8Array<ArrayBuffer>): Cloud {
-  const [shapeCount, shapeQuads, cells, count, texels] = new Uint32Array(bytes.buffer, bytes.byteOffset, HEADER);
+  const [shapeCount, shapeQuads, cells, count, texels, tableBytes] = new Uint32Array(bytes.buffer, bytes.byteOffset, HEADER);
   let at = HEADER * 4;
   const take = (length: number) => bytes.subarray(at, (at += length));
   const joined = (length: number) => {
     const [low, high] = [take(length), take(length)];
     return Uint16Array.from(low, (v, i) => v | (high[i] << 8));
   };
+  const tables = new Int16Array(take(tableBytes).slice().buffer);
   const lengths = joined(shapeCount);
   const planes = take(shapeQuads * SHAPE_BYTES);
   const counts = take(SIDE * SIDE);
@@ -127,5 +133,63 @@ export function unpackCloud(bytes: Uint8Array<ArrayBuffer>): Cloud {
     spans[chunk] = Math.min(spans[chunk], y);
     spans[chunk + 1] = Math.max(spans[chunk + 1], y);
   }
-  return { quads, count, starts, spans, tops, textures };
+  const filled = fillCells(words, quads, count);
+  markEdges(words, quads, count);
+  return { quads, count, starts, spans, tops, textures, tables, filled };
+}
+
+const cellAt = (x: number, y: number, z: number) => (x * SIDE + z) * TALL + y;
+
+export function isFilled(filled: Uint8Array, x: number, y: number, z: number) {
+  if (x < 0 || y < 0 || z < 0 || x >= SIDE || y >= TALL || z >= SIDE) return false;
+  const cell = cellAt(x, y, z);
+  return (filled[cell >> 3] & (1 << (cell & 7))) !== 0;
+}
+
+function fillCells(words: Uint16Array, quads: Uint8Array, count: number) {
+  const filled = new Uint8Array((SIDE * SIDE * TALL) / 8);
+  for (let i = 0; i < count; i++) {
+    if ((quads[i * QUAD_BYTES + 10] & 3) === WATER) continue;
+    const dir = quads[i * QUAD_BYTES + 6];
+    const [x, y, z] = [0, 1, 2].map((axis) => (words[i * 6 + axis] - Number(dir === axis * 2)) >> 4);
+    const cell = cellAt(x, y, z);
+    filled[cell >> 3] |= 1 << (cell & 7);
+  }
+  return filled;
+}
+
+const IN_PLANE = [[2, 1], [0, 2], [0, 1]] as const;
+const SLOTS = 1 << 21;
+
+function markEdges(words: Uint16Array, quads: Uint8Array, count: number) {
+  const known = new Float64Array(SLOTS).fill(-1);
+  const keyOf = (dir: number, level: number, u: number, v: number) => (((dir * SIDE * UNIT + level) * SIDE + u) * SIDE) + v;
+  const slotOf = (key: number) => {
+    let slot = (Math.imul(key % 4294967296, 0x9e3779b1) ^ (key / 4096)) & (SLOTS - 1);
+    while (known[slot] !== -1 && known[slot] !== key) slot = (slot + 1) & (SLOTS - 1);
+    return slot;
+  };
+  const visit = (each: (i: number, key: (du: number, dv: number) => number, start: number[]) => void) => {
+    for (let i = 0; i < count; i++) {
+      const dir = quads[i * QUAD_BYTES + 6];
+      const [a, b] = IN_PLANE[dir >> 1];
+      const [u, v] = [words[i * 6 + a], words[i * 6 + b]];
+      each(i, (du, dv) => keyOf(dir, words[i * 6 + (dir >> 1)], (u >> 4) + du, (v >> 4) + dv), [u & 15, v & 15]);
+    }
+  };
+  visit((_, key) => {
+    const own = key(0, 0);
+    known[slotOf(own)] = own;
+  });
+  visit((i, key, [u, v]) => {
+    const at = i * QUAD_BYTES;
+    const alone = (du: number, dv: number) => known[slotOf(key(du, dv))] === -1;
+    const edges = [
+      u > 0 || alone(-1, 0),
+      u + quads[at + 8] < UNIT || alone(1, 0),
+      v > 0 || alone(0, -1),
+      v + quads[at + 9] < UNIT || alone(0, 1),
+    ];
+    edges.forEach((edge, bit) => (quads[at + 6] |= Number(edge) << (bit + 3)));
+  });
 }

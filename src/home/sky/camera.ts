@@ -10,12 +10,14 @@ const ORBIT_SPEED = 0.062;
 const START_ANGLE = 3.72;
 const WIDER = 0.24;
 const HIGHER = 62;
-const NEAR = 1;
+const NEAR = 0.3;
 const FAR = 900;
 
-const REACH = [262, 332] as const;
+export const REACH = [262, 332] as const;
 
 const X = 0;
+const Y = 1;
+const Z = 2;
 const YAW = 3;
 const PITCH = 4;
 const SHIFT_X = 5;
@@ -25,14 +27,28 @@ export const DRAWN = 8;
 
 export type Pose = number[];
 
+export interface Place {
+  at: readonly [number, number, number];
+  facing: number;
+  distance: number;
+  height: number;
+  side: number;
+  pitch: number;
+  field: number;
+  reach: number;
+}
+
 export interface Frame {
   wide: boolean;
   aspect: number;
   scroll: number;
+  anchor: readonly number[];
 }
 
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const lens = (field: number) => 1 / Math.tan((field * Math.PI) / 360);
+const nearest = (angle: number) => angle - Math.round(angle / TURN) * TURN;
 
 const ringAt = (angle: number, wider = 1): [number, number] => [
   CENTER[0] + RADII[0] * wider * Math.cos(angle),
@@ -94,8 +110,122 @@ function basis(yaw: number, pitch: number) {
 
 const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-export function createCamera(heights: number[]) {
-  return (time: number, frame: Frame): Pose => orbitPose(heights, START_ANGLE + time * ORBIT_SPEED, frame);
+const SWAY = 0.09;
+const SWAY_SPEED = 0.22;
+
+function placePose({ at, facing, distance, height, side, pitch, field, reach }: Place, time: number, { anchor, aspect }: Frame): Pose {
+  const angle = facing + side + Math.sin(time * SWAY_SPEED) * SWAY;
+  const target = [at[0] + 0.5, at[1] + 1, at[2] + 0.5];
+  const eye = [target[0] + Math.sin(angle) * distance, target[1] + height + Math.sin(time * 0.31) * 0.15, target[2] + Math.cos(angle) * distance];
+  const [yaw] = aimed(eye, target);
+  const { forward, right, up } = basis(yaw, pitch);
+  const to = target.map((v, i) => v - eye[i]);
+  const depth = dot(to, forward);
+  const zoom = lens(field);
+  return [...eye, yaw, pitch, ((zoom / aspect) * dot(to, right)) / depth - anchor[0], (zoom * dot(to, up)) / depth - anchor[1], field, reach];
+}
+
+const SHORTEST = 2;
+const LONGEST = 3.5;
+const flightTime = (distance: number) => clamp(mix(SHORTEST, LONGEST, (distance - 30) / 170), SHORTEST, LONGEST);
+
+const fade = (s: number) => 1 - s ** 3 * (10 - 15 * s + 6 * s * s);
+const glide = (s: number) => s - s ** 3 * (6 - 8 * s + 3 * s * s);
+const ease = (s: number) => 0.5 * s * s * (1 - s) ** 3;
+const hump = (s: number, peak: number) => {
+  const at = s ** (Math.log(0.5) / Math.log(peak));
+  return 64 * (at * (1 - at)) ** 3;
+};
+
+type Target = Place | null;
+
+interface Flight {
+  start: number;
+  length: number;
+  offset: Pose;
+  speed: Pose;
+  push: Pose;
+  back: { forward: number[]; reach: number; peak: number }[];
+}
+
+const RETREAT = 26;
+const APPROACH = 38;
+
+export interface Camera {
+  aim: (target: Target, time: number) => void;
+  settle: () => void;
+  sample: (time: number, frame: Frame) => { pose: Pose; velocity: number[] };
+}
+
+export function createCamera(heights: number[]): Camera {
+  let target: Target = null;
+  let angle = START_ANGLE;
+  let since = 0;
+  let flight: Flight | null = null;
+  let latest: Frame = { wide: true, aspect: 1.6, scroll: 0, anchor: [0, 0] };
+
+  const goal = (to: Target, time: number) => (to ? placePose(to, time, latest) : orbitPose(heights, angle + (time - since) * ORBIT_SPEED, latest));
+
+  function poseAt(time: number): Pose {
+    const pose = goal(target, time);
+    if (!flight || time >= flight.start + flight.length) return pose;
+    const s = clamp((time - flight.start) / flight.length, 0, 1);
+    const [a, b, c] = [fade(s), glide(s) * flight.length, ease(s) * flight.length ** 2];
+    for (let i = 0; i < pose.length; i++) pose[i] += flight.offset[i] * a + flight.speed[i] * b + flight.push[i] * c;
+    for (const { forward, reach, peak } of flight.back) {
+      const pull = reach * hump(s, peak);
+      for (let i = X; i <= Z; i++) pose[i] -= forward[i] * pull;
+      pose[Y] += pull * 0.3;
+    }
+    return pose;
+  }
+
+  const H = 1 / 240;
+  function motion(time: number) {
+    const [p0, p1, p2] = [0, H, 2 * H].map((back) => poseAt(Math.max(flight?.start ?? 0, time - back)));
+    return { pose: p0, speed: p0.map((v, i) => (v - p1[i]) / H), push: p0.map((v, i) => (v - 2 * p1[i] + p2[i]) / (H * H)) };
+  }
+
+  return {
+    aim(next, time) {
+      if (next === target) return;
+      const { pose, speed, push } = motion(time);
+      const left = target;
+      target = next;
+      if (!next) {
+        angle = Math.atan2((pose[Z] - CENTER[1]) / RADII[1], (pose[X] - CENTER[0]) / RADII[0]) + 0.25;
+        since = time;
+      }
+      const ends = goal(next, time + 3);
+      const distance = Math.hypot(...[X, Y, Z].map((i) => ends[i] - pose[i]));
+      const length = flightTime(distance);
+      const begin = goal(next, time);
+      const later = goal(next, time + H);
+      const offset = pose.map((v, i) => v - begin[i]);
+      offset[YAW] = nearest(offset[YAW]);
+      const still = !flight || time >= flight.start + flight.length;
+      const near = Math.min(1, distance / 70);
+      flight = {
+        start: time,
+        length,
+        offset,
+        speed: speed.map((v, i) => v - (later[i] - begin[i]) / H),
+        push: still ? push.map(() => 0) : push,
+        back: [
+          ...(left && still ? [{ forward: basis(pose[YAW], pose[PITCH]).forward, reach: RETREAT * near, peak: 0.36 }] : []),
+          ...(next ? [{ forward: basis(ends[YAW], ends[PITCH]).forward, reach: APPROACH * near, peak: 0.6 }] : []),
+        ],
+      };
+    },
+    settle() {
+      flight = null;
+    },
+    sample(time, frame) {
+      latest = frame;
+      const { pose, speed } = motion(time);
+      return { pose, velocity: speed.slice(X, Z + 1) };
+    },
+  };
 }
 
 export interface View {
@@ -109,7 +239,7 @@ export interface View {
 }
 
 export function viewOf(pose: Pose, aspect: number): View {
-  const eye = pose.slice(X, YAW);
+  const eye = pose.slice(X, Z + 1);
   const { forward, right, up } = basis(pose[YAW], pose[PITCH]);
   const zoom = lens(pose[FIELD]);
   const [fx, fy, sx, sy] = [zoom / aspect, zoom, pose[SHIFT_X], pose[SHIFT_Y]];

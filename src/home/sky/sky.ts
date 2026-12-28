@@ -1,175 +1,235 @@
-import { createCamera, DRAWN, orbitHeights, type View, viewOf } from './camera';
-import { CHUNK, CHUNKS, type Cloud, FACES, ORIGIN, QUAD_BYTES, TEXELS, UNIT } from './format';
-import type { Program, Programs } from './programs';
-import { MOST_DOTS, spreadSlots } from './slots';
+import { createCamera, DRAWN, type Frame, orbitHeights, type Place, type View, viewOf } from './camera';
+import { CHUNK, CHUNKS, type Cloud, ORIGIN, TEXELS } from './format';
+import { createMesh, type Run } from './mesh';
+import { placesOf } from './places';
+import { OUTLINED, type Program, type Programs } from './programs';
+import { MOST_DOTS } from './slots';
+import { createSparks } from './sparks';
+import { createTouch, ticksOf } from './touch';
 
 const MAX_PIXELS = 3.7e6;
-const MARGIN = 9;
 const ALL_LANDED = 8;
 const FULL_FACE = 9;
 const NEAR_POWER = 0.65;
+const DROP = 21;
+const LOOSE = 3;
+const NOSE = 0.4;
+const TAIL = 0.3;
+const TUNNEL = 9;
+const BEAM_DOTS = 2600;
+const BEAM_TALL = 130;
+const CONE_TALL = 9;
+const MOTES = 260;
 const BACKGROUND = [13 / 255, 10 / 255, 12 / 255] as const;
 
-type Run = [start: number, count: number];
 type Batch = [...Run, dots: number];
 
 export interface Sky {
   resize: (width: number, height: number, ratio: number) => void;
   draw: (dt: number) => void;
-  land: () => void;
+  settle: () => void;
+  aim: (project: number | null) => void;
+  point: (x: number, y: number, move: boolean) => void;
+  ring: (x: number, y: number) => void;
+  out: () => void;
+  leave: () => void;
+  enter: () => void;
+  anchor: readonly [number, number];
   scroll: number;
   detail: number;
 }
 
 const approach = (rate: number, dt: number) => 1 - Math.exp(-dt * rate);
-const beyond = (distance: number, half: number) => Math.max(0, Math.abs(distance) - half);
+const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
+const smoothstep = (low: number, high: number, v: number) => {
+  const t = clamp((v - low) / (high - low), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
-export function createSky(gl: WebGL2RenderingContext, { solid, dots }: Programs, { quads, starts, spans, tops, textures }: Cloud): Sky {
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, quads, gl.STATIC_DRAW);
-  const slots = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, slots);
-  gl.bufferData(gl.ARRAY_BUFFER, spreadSlots(), gl.STATIC_DRAW);
+export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud: Cloud): Sky {
+  const mesh = createMesh(gl, cloud);
+  const touch = createTouch(mesh, cloud);
+  const sparks = createSparks(gl, cloud, touch.light);
+  const places = placesOf(cloud.tables);
+  const camera = createCamera(orbitHeights(cloud.tops));
+  const empty = gl.createVertexArray();
+  const { canvas } = gl;
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, TEXELS, TEXELS, textures.length / TEXELS ** 2, 0, gl.RED, gl.UNSIGNED_BYTE, textures);
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, TEXELS, TEXELS, cloud.textures.length / TEXELS ** 2, 0, gl.RED, gl.UNSIGNED_BYTE, cloud.textures);
   gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
-  const layouts = new Map<number, WebGLVertexArrayObject>();
-  const camera = createCamera(orbitHeights(tops));
-  const canvas = gl.canvas;
   let time = 0;
   let landed = 0;
+  let left = -1;
   let scrolled = 0;
+  let aimed: Place | null = null;
+  let lit: Place | null = null;
+  let glow = 0;
+  let anchored = [0.5, 0];
 
-  function layoutAt(start: number) {
-    let layout = layouts.get(start);
-    if (layout) return layout;
-    layout = gl.createVertexArray();
-    gl.bindVertexArray(layout);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    for (const [index, size, type, offset] of [
-      [0, 3, gl.UNSIGNED_SHORT, 0],
-      [1, 4, gl.UNSIGNED_BYTE, 6],
-      [2, 2, gl.UNSIGNED_BYTE, 10],
-    ]) {
-      gl.enableVertexAttribArray(index);
-      gl.vertexAttribIPointer(index, size, type, QUAD_BYTES, start * QUAD_BYTES + offset);
-      gl.vertexAttribDivisor(index, 1);
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, slots);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0);
-    layouts.set(start, layout);
-    return layout;
-  }
-
-  function runsOf(chunk: number, eye: readonly number[]): Run[] {
-    const x = Math.floor(chunk / CHUNKS) * CHUNK - ORIGIN[0];
-    const z = (chunk % CHUNKS) * CHUNK - ORIGIN[2];
-    const low = spans[chunk * 2] / UNIT - ORIGIN[1];
-    const high = spans[chunk * 2 + 1] / UNIT - ORIGIN[1];
-    const facing = [eye[0] > x - MARGIN, eye[0] < x + CHUNK + MARGIN, eye[1] > low - MARGIN, eye[1] < high + MARGIN, eye[2] > z - MARGIN, eye[2] < z + CHUNK + MARGIN];
-    const runs: Run[] = [];
-    for (let face = 0; face < FACES; face++) {
-      const start = starts[chunk * FACES + face];
-      const count = starts[chunk * FACES + face + 1] - start;
-      if (!count || !facing[face]) continue;
-      const last = runs[runs.length - 1];
-      if (last && last[0] + last[1] === start) last[1] += count;
-      else runs.push([start, count]);
-    }
-    return runs;
-  }
-
-  function batchesFor({ eye, forward, focal, shift }: View, pixels: number, reach: number): Batch[] {
-    const batches: Batch[] = [];
-    const half = Math.atan((1 + Math.abs(shift[0])) / focal[0]) + 0.05;
-    const level = Math.hypot(forward[0], forward[2]);
-    for (let chunk = 0; chunk < CHUNKS * CHUNKS; chunk++) {
-      const dx = (Math.floor(chunk / CHUNKS) + 0.5) * CHUNK - ORIGIN[0] - eye[0];
-      const dz = ((chunk % CHUNKS) + 0.5) * CHUNK - ORIGIN[2] - eye[2];
-      const far = Math.hypot(dx, dz);
-      if (far > reach + 12) continue;
-      if (far > 40) {
-        const turn = Math.acos(Math.min(1, (dx * forward[0] + dz * forward[2]) / (far * level)));
-        if (turn > half + Math.asin(Math.min(1, 30 / far)) + 0.12) continue;
+  function inSight({ matrix }: View, low: readonly number[], high: readonly number[]) {
+    for (const [row, sign] of [[0, 1], [0, -1], [1, 1], [1, -1], [3, 0]]) {
+      let most = 0;
+      for (let k = 0; k < 4; k++) {
+        const slope = matrix[k * 4 + 3] + sign * matrix[k * 4 + row];
+        most += slope * (k === 3 ? 1 : slope > 0 ? high[k] : low[k]);
       }
-      const above = Math.max(0, eye[1] - spans[chunk * 2 + 1] / UNIT + ORIGIN[1]);
-      const side = pixels / Math.max(1, Math.hypot(beyond(dx, CHUNK / 2), beyond(dz, CHUNK / 2), above));
-      const wanted = (side * side * sky.detail) / 9;
+      if (most < 0) return false;
+    }
+    return true;
+  }
+
+  function batchesFor(view: View, pixels: number, reach: number): Batch[] {
+    const batches: Batch[] = [];
+    const [ex, ey, ez] = view.eye;
+    for (let chunk = 0; chunk < CHUNKS * CHUNKS; chunk++) {
+      const x = Math.floor(chunk / CHUNKS) * CHUNK - ORIGIN[0];
+      const z = (chunk % CHUNKS) * CHUNK - ORIGIN[2];
+      const [bottom, top] = [mesh.bottom(chunk), mesh.top(chunk)];
+      const near = [clamp(ex, x, x + CHUNK), Math.min(ey, top), clamp(ez, z, z + CHUNK)];
+      const far = Math.hypot(near[0] - ex, near[2] - ez);
+      if (far > reach) continue;
+      const drop = far > reach - 80 || landed < ALL_LANDED || left >= 0 ? DROP : LOOSE;
+      if (!inSight(view, [x - LOOSE, bottom - drop, z - LOOSE], [x + CHUNK + LOOSE, top + LOOSE, z + CHUNK + LOOSE])) continue;
+      const side = pixels / Math.max(1, Math.hypot(far, near[1] - ey));
+      const wanted = (side * side * sky.detail * OUTLINED) / FULL_FACE;
       const most = wanted > FULL_FACE ? FULL_FACE * (wanted / FULL_FACE) ** NEAR_POWER : Math.max(1, wanted);
-      for (const run of runsOf(chunk, eye)) batches.push([...run, Math.min(MOST_DOTS, Math.ceil(most + 0.5))]);
+      for (const run of mesh.runs(chunk, view.eye)) batches.push([...run, Math.min(MOST_DOTS, Math.ceil(most + 0.5))]);
     }
     return batches;
   }
 
-  function start({ program, at }: Program, view: View, pixels: number, reach: number) {
-    gl.useProgram(program);
-    gl.uniformMatrix4fv(at.view, false, view.matrix);
-    gl.uniform3fv(at.eye, view.eye);
-    gl.uniform1f(at.focal, pixels);
-    gl.uniform1f(at.time, time);
-    gl.uniform1f(at.landed, landed);
-    gl.uniform1f(at.reach, reach);
-    gl.uniform1f(at.detail, sky.detail);
+  function shine(dt: number) {
+    if (lit !== aimed) {
+      glow *= Math.exp(-dt * 6);
+      if (glow < 0.04) lit = aimed;
+    } else if (lit) glow += (1 - glow) * approach(2.2, dt);
   }
 
   const sky: Sky = {
+    anchor: [0.5, 0],
     scroll: 0,
     detail: 1,
-    land() {
-      landed = ALL_LANDED;
-      scrolled = sky.scroll;
-    },
     resize(width, height, ratio) {
       const scale = Math.min(ratio, 2, Math.sqrt(MAX_PIXELS / (width * height)));
       canvas.width = Math.max(1, Math.floor(width * scale));
       canvas.height = Math.max(1, Math.floor(height * scale));
     },
+    settle() {
+      landed = ALL_LANDED;
+      scrolled = sky.scroll;
+      anchored = [...sky.anchor];
+      lit = aimed;
+      glow = lit ? 1 : 0;
+      camera.settle();
+    },
+    aim(project) {
+      aimed = project === null ? null : places[project];
+      camera.aim(aimed, time);
+    },
+    point: touch.point,
+    ring: touch.ring,
+    out: touch.out,
+    leave() {
+      left = 0;
+    },
+    enter() {
+      left = -1;
+      landed = 0;
+    },
     draw(dt) {
       time += dt;
       landed += dt;
+      if (left >= 0) left += dt;
       scrolled += (sky.scroll - scrolled) * approach(3, dt);
+      anchored = anchored.map((v, i) => v + (sky.anchor[i] - v) * approach(12, dt));
+      shine(dt);
+
       const { width, height } = canvas;
       const aspect = width / height;
-      const pose = camera(time, { wide: aspect > 1, aspect, scroll: scrolled });
+      const frame: Frame = { wide: aspect > 1, aspect, scroll: scrolled, anchor: anchored };
+      const { pose, velocity } = camera.sample(time, frame);
       const reach = pose[DRAWN];
       const view = viewOf(pose, aspect);
       const pixels = (height * view.focal[1]) / 2;
-      const batches = batchesFor(view, pixels, reach);
+      const force = smoothstep(18, 45, Math.hypot(...velocity));
+      const nose = view.eye.map((v, i) => v + velocity[i] * NOSE);
+      const tail = view.eye.map((v, i) => v - velocity[i] * TAIL);
+      const rings = touch.rings(time);
+      const away = lit ? Math.hypot(...lit.at.map((v, i) => v - view.eye[i])) : 0;
 
-      gl.viewport(0, 0, width, height);
+      const start = ({ program, at }: Program) => {
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(at.view, false, view.matrix);
+        gl.uniform3fv(at.eye, view.eye);
+        gl.uniform1f(at.focal, pixels);
+        gl.uniform1f(at.time, time);
+        gl.uniform1f(at.landed, landed);
+        gl.uniform1f(at.left, left);
+        gl.uniform1f(at.reach, reach);
+        gl.uniform1f(at.detail, sky.detail);
+        gl.uniform1ui(at.now, ticksOf(time));
+        gl.uniform4fv(at['rings[0]'], rings);
+        gl.uniform4f(at.nose, nose[0], nose[1], nose[2], force);
+        gl.uniform4f(at.tail, tail[0], tail[1], tail[2], TUNNEL);
+        gl.uniform4f(at.spot, (lit?.at[0] ?? 0) + 0.5, (lit?.at[2] ?? 0) + 0.5, clamp(80 / Math.max(1, away), 1, 3), glow);
+      };
+
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(true);
       gl.colorMask(true, true, true, true);
+      gl.disable(gl.BLEND);
+      touch.read(view, time, reach);
+      gl.viewport(0, 0, width, height);
       gl.clearColor(...BACKGROUND, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const batches = batchesFor(view, pixels, reach);
 
-      start(solid, view, pixels, reach);
-      gl.disable(gl.BLEND);
+      start(programs.solid);
       gl.colorMask(false, false, false, false);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
       for (const [first, count] of batches) {
-        gl.bindVertexArray(layoutAt(first));
+        mesh.bind(first);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
       }
 
-      start(dots, view, pixels, reach);
+      start(programs.dots);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.colorMask(true, true, true, true);
       gl.depthMask(false);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       for (const [first, count, most] of batches) {
-        gl.bindVertexArray(layoutAt(first));
+        mesh.bind(first);
         gl.drawArraysInstanced(gl.POINTS, 0, most, count);
       }
+
+      if (left >= 0) return;
+      const inside = aimed ? 1 - smoothstep(40, 120, away) : 0;
+      if (dt > 0) sparks.move({ view, time, dt, far: reach * (1 - 0.72 * inside) });
+      start(programs.motes);
+      const room = 150 - 110 * inside;
+      const [mx, my, mz] = view.eye.map((v, i) => v + view.forward[i] * room * 0.55);
+      gl.uniform4f(programs.motes.at.room, mx, my, mz, room);
+      gl.bindVertexArray(empty);
+      gl.drawArrays(gl.POINTS, 0, MOTES);
+      start(programs.sparks);
+      sparks.draw();
+      if (!lit || glow < 0.01) return;
+      const cone = 1 - smoothstep(34, 90, away);
+      const tall = BEAM_TALL + (CONE_TALL - BEAM_TALL) * cone;
+      gl.disable(gl.DEPTH_TEST);
+      gl.bindVertexArray(empty);
+      start(programs.beam);
+      gl.uniform4f(programs.beam.at.beam, lit.at[0] + 0.5, lit.at[1] + 1, lit.at[2] + 0.5, glow);
+      gl.uniform1f(programs.beam.at.tall, tall);
+      gl.uniform1f(programs.beam.at.cone, cone);
+      gl.drawArrays(gl.POINTS, 0, BEAM_DOTS);
     },
   };
   return sky;

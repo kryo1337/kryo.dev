@@ -1,13 +1,14 @@
 import { ButtonHTMLAttributes, ReactNode } from 'react';
 
-type Size = 'lg' | 'md';
+type Size = 'xl' | 'lg' | 'md';
 
 const BASE =
-  'inline-flex items-center justify-center gap-3 px-4 font-minecraft text-[16px] leading-none whitespace-nowrap border-2 outline-none select-none';
+  'inline-flex items-center justify-center gap-3 font-minecraft leading-none whitespace-nowrap border-2 outline-none select-none';
 
 const SIZES: Record<Size, string> = {
-  lg: 'h-11',
-  md: 'h-10',
+  xl: 'h-14 px-6 text-[20px] md:h-16 md:px-8 md:text-[24px]',
+  lg: 'h-11 px-4 text-[16px]',
+  md: 'h-10 px-4 text-[16px]',
 };
 
 const ENABLED = 'cursor-pointer active:pt-1';

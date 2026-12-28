@@ -1,43 +1,69 @@
-import { useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import ImageLightbox from "@/ui/ImageLightbox";
 import Hero from "./Hero";
 import ProjectBrowser from "./ProjectBrowser";
-import Sky from "./Sky";
+import Sky, { type SkyHandle } from "./Sky";
 import { useMotion } from "./motion";
 import { personalProjects } from "@/projects";
+
+const plainClick = (event: MouseEvent) => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
 export default function HomePage() {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
   const [contactFlash, setContactFlash] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [playing, toggleMotion] = useMotion();
+  const sky = useRef<SkyHandle>(null);
+  const hologram = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const restore = ({ persisted }: PageTransitionEvent) => {
+      if (!persisted) return;
+      setLeaving(false);
+      sky.current?.enter();
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
+
+  const enter = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!plainClick(event)) return;
+    const { href } = event.currentTarget;
+    const length = sky.current?.leave() ?? 0;
+    if (!length) return;
+    event.preventDefault();
+    setLeaving(true);
+    window.setTimeout(() => window.location.assign(href), length);
+  };
 
   return (
-    <main className="relative isolate min-h-screen text-foreground selection:bg-mauve-dim/30">
-      <Sky playing={playing} />
-      <Hero
-        playing={playing}
-        onToggleMotion={toggleMotion}
-        onContact={() => {
-          document
-            .getElementById("contact")
-            ?.scrollIntoView({ behavior: "smooth" });
-          setContactFlash(true);
-          window.setTimeout(() => setContactFlash(false), 1600);
-        }}
-      />
+    <main className="relative isolate min-h-screen text-foreground [--muted:#9d989e] selection:bg-mauve-dim/30">
+      <Sky ref={sky} playing={playing} hologram={hologram} />
+      <div inert={leaving} className={`page-text transition-opacity duration-[450ms] ${leaving ? "opacity-0" : ""}`}>
+        <Hero
+          playing={playing}
+          onToggleMotion={toggleMotion}
+          onEnter={enter}
+          onContact={() => {
+            document
+              .getElementById("contact")
+              ?.scrollIntoView({ behavior: "smooth" });
+            setContactFlash(true);
+            window.setTimeout(() => setContactFlash(false), 1600);
+          }}
+        />
 
-      <section id="projects" aria-label="Projects" className="soft-veil">
-        <div className="mx-auto max-w-[1600px] px-4 pt-10 pb-20 md:px-8">
+        <section id="projects" aria-label="Projects" className="projects-veil relative">
           <ProjectBrowser
             projects={personalProjects}
+            hologram={hologram}
+            onAim={(project) => sky.current?.aim(project)}
             onZoom={(project) => setLightbox({ src: project.image, alt: project.title })}
           />
-        </div>
-      </section>
+        </section>
 
-      <footer id="contact" className="bg-[rgb(8_6_7/0.72)]">
-        <div className="mx-auto max-w-[1600px] px-4 py-6 text-center text-[14px] md:px-8">
-          <p>
+        <footer id="contact" className="mx-auto max-w-[1600px] px-4 py-6 text-center text-[16px] md:px-8">
+          <p className="text-veil text-veil-small mx-auto w-fit">
             &copy; kryo.dev ·{" "}
             <a
               href="mailto:contact@kryo.dev"
@@ -46,8 +72,8 @@ export default function HomePage() {
               contact@kryo.dev
             </a>
           </p>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
       <ImageLightbox image={lightbox} onClose={() => setLightbox(null)} />
     </main>
