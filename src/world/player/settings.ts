@@ -4,10 +4,6 @@ export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sprint' |
 
 export type Binds = Record<Action, string>;
 
-export const UPSCALINGS = ['auto', 'on', 'off'] as const;
-
-export type Upscaling = (typeof UPSCALINGS)[number];
-
 export type Settings = {
   binds: Binds;
   toggleSprint: boolean;
@@ -15,7 +11,6 @@ export type Settings = {
   fullscreenOnPlay: boolean;
   viewBobbing: boolean;
   ultra: boolean;
-  upscaling: Upscaling;
 };
 
 export const ACTIONS: Action[] = ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'sneak', 'interact', 'zoom', 'restart'];
@@ -53,7 +48,6 @@ const DEFAULT_SETTINGS: Settings = {
   fullscreenOnPlay: true,
   viewBobbing: true,
   ultra: false,
-  upscaling: 'auto',
 };
 
 const STORAGE_KEY = 'kryo.world.settings';
@@ -85,7 +79,6 @@ function load(): Settings {
       fullscreenOnPlay: pick(raw.fullscreenOnPlay, DEFAULT_SETTINGS.fullscreenOnPlay),
       viewBobbing: pick(raw.viewBobbing, DEFAULT_SETTINGS.viewBobbing),
       ultra: pick(raw.ultra, DEFAULT_SETTINGS.ultra),
-      upscaling: UPSCALINGS.find((mode) => mode === raw.upscaling) ?? DEFAULT_SETTINGS.upscaling,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -108,7 +101,7 @@ export function updateSettings(patch: Partial<Settings>) {
   listeners.forEach((listener) => listener());
 }
 
-export function subscribeSettings(listener: () => void) {
+function subscribeSettings(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

@@ -30,7 +30,6 @@ import Effects, { type Composer } from './scene/Effects';
 import Lanterns from './scene/Lanterns';
 import { resetOpening } from './scene/opening';
 import Particles from './scene/Particles';
-import { resetUpscaling, useUpscaling } from './scene/upscaling';
 import { resetWarmup, Warmup } from './scene/warmup';
 import Hud from './ui/Hud';
 import PauseMenu from './ui/PauseMenu';
@@ -49,7 +48,6 @@ export default function World() {
   const [versions, setVersions] = useState(() => {
     resetWorld();
     resetWarmup();
-    resetUpscaling();
     resetOpening();
     resetChunks();
     personalProjects.forEach(preloadScreen);
@@ -65,7 +63,6 @@ export default function World() {
   const [composer, setComposer] = useState<Composer | null>(null);
   const [scale, setScale] = useState(1);
   const { ultra } = useSettings();
-  const plan = useUpscaling();
   const [mounted, setMounted] = useState(false);
   const { building, dialog, selected, pickBlock, leave } = useBuildMode(locked && !TOUCH);
   const onMapChange = useCallback(() => setVersions(mapVersions()), []);
@@ -101,14 +98,14 @@ export default function World() {
       <Canvas
         ref={canvasRef}
         shadows="percentage"
-        dpr={canvasDpr(scale, ultra, plan)}
+        dpr={canvasDpr(scale, ultra)}
         gl={{ antialias: false, stencil: false, powerPreference: 'high-performance' }}
         camera={{ fov: 75, near: 0.1, far: 1000 }}
       >
         <Atmosphere versions={versions} onSun={setSunRef} />
         <BlockHighlight ref={highlightRef} />
         {sun && <Effects sun={sun} onComposer={setComposer} />}
-        <AdaptiveResolution active={locked && openTable === null} onScale={setScale} />
+        {TOUCH && <AdaptiveResolution active={locked && openTable === null} onScale={setScale} />}
         <Warmup composer={composer} mounted={mounted} />
 
         <Suspense fallback={null}>

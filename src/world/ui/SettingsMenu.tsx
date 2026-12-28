@@ -1,8 +1,7 @@
 import { ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Action, ACTION_LABELS, ACTIONS, DEFAULT_BINDS, getSettings, keyLabel, updateSettings, UPSCALINGS, useSettings } from '../player/settings';
+import { Action, ACTION_LABELS, ACTIONS, DEFAULT_BINDS, getSettings, keyLabel, updateSettings, useSettings } from '../player/settings';
 import { TOUCH } from '../player/touch';
 import { LOW_END } from '../quality';
-import { useUpscaling } from '../scene/upscaling';
 import { Button } from '@/ui/Button';
 import Panel from '@/ui/Panel';
 import Slider from './Slider';
@@ -24,9 +23,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export default function SettingsMenu({ onBack }: { onBack: () => void }) {
   const settings = useSettings();
-  const upscaled = useUpscaling() !== null;
   const { binds } = settings;
-  const ultra = !LOW_END && settings.ultra;
   const [capturing, setCapturing] = useState<Action | null>(null);
   const swallowUp = useRef<string | null>(null);
 
@@ -121,22 +118,13 @@ export default function SettingsMenu({ onBack }: { onBack: () => void }) {
         />
       </Section>
 
-      <Section title="Graphics">
-        <div className="flex flex-col gap-2">
-          {!LOW_END && (
-            <Button aria-pressed={ultra} onClick={() => updateSettings({ ultra: !ultra })}>
-              Ultra: {ultra ? 'ON' : 'OFF'}
-            </Button>
-          )}
-          <Button
-            disabled={ultra}
-            onClick={() => updateSettings({ upscaling: UPSCALINGS[(UPSCALINGS.indexOf(settings.upscaling) + 1) % UPSCALINGS.length] })}
-            className={TOGGLE}
-          >
-            AI upscaling: {ultra ? 'OFF' : settings.upscaling === 'auto' ? `AUTO (${upscaled ? 'ON' : 'OFF'})` : settings.upscaling.toUpperCase()}
+      {!LOW_END && (
+        <Section title="Graphics">
+          <Button aria-pressed={settings.ultra} onClick={() => updateSettings({ ultra: !settings.ultra })} className="w-full">
+            Ultra: {settings.ultra ? 'ON' : 'OFF'}
           </Button>
-        </div>
-      </Section>
+        </Section>
+      )}
 
       <Section title="Gameplay">
         <div className={TOUCH ? 'flex flex-col gap-2' : 'grid grid-cols-2 gap-2'}>

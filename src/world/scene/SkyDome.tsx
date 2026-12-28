@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BackSide, Mesh, Quaternion, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
-import { GRAIN, TIME } from '../render/shading';
+import { TIME } from '../render/shading';
 import { SKY_GLSL, SUN_DIR, SUN_DISTANCE, SUN_HALF_ANGLE, v3 } from './sky';
 
 const SUN_SIZE = 2 * Math.tan(SUN_HALF_ANGLE) * SUN_DISTANCE;
@@ -44,7 +44,6 @@ float dustBands(vec2 p) {
 
 const DOME_FRAGMENT = `
 uniform float uTime;
-uniform float uGrain;
 varying vec3 vDir;
 ${SKY_GLSL}
 ${NOISE}
@@ -68,7 +67,7 @@ void main() {
   vec2 around = vec2(dot(d.xz, vec2(-SKY_SUN_H.y, SKY_SUN_H.x)), d.y);
   float streak = dustBands(vec2(around.x * 2.2 + uTime * 0.002, around.y * 15.0 - around.x * 2.4 + dustBands(around * 4.0) * 2.2));
   col *= 1.0 + (streak - 0.5) * 0.3 * smoothstep(0.0, 0.08, d.y) * (1.0 - smoothstep(0.35, 0.8, d.y));
-  float n = fract(sin(dot(gl_FragCoord.xy + uGrain, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   gl_FragColor = vec4(col * (1.0 + n * 0.035), 1.0);
 }
 `;
@@ -105,7 +104,7 @@ export default function SkyDome({ onSun }: { onSun: (m: Mesh | null) => void }) 
     const material = new ShaderMaterial({
       vertexShader: DOME_VERTEX,
       fragmentShader: DOME_FRAGMENT,
-      uniforms: { uTime: TIME, uGrain: GRAIN },
+      uniforms: { uTime: TIME },
       side: BackSide,
       depthWrite: false,
     });

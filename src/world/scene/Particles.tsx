@@ -2,17 +2,15 @@ import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Points, ShaderMaterial } from 'three';
 import { hash2 } from '../map';
-import { LOOSE, TIME } from '../render/shading';
+import { TIME } from '../render/shading';
 import { MOTE_BOX, moteBases } from './particles';
 import { SKY_GLSL, v3 } from './sky';
-import { drawnRatio } from './upscaling';
 
 const VIEWPORT = { value: 900 };
 
 const VERTEX = `
 uniform float uTime;
 uniform float uViewport;
-uniform float uLoose;
 attribute vec2 seed;
 varying vec4 vColor;
 ${SKY_GLSL}
@@ -27,12 +25,11 @@ void main() {
   float dist = length(ray);
   float scatter = pow(max(dot(ray / max(dist, 1e-3), SKY_SUN), 0.0), 5.0);
   float fade = smoothstep(2.0, 5.0, dist) * (1.0 - smoothstep(11.0, 17.0, dist));
+  vColor = vec4(vec3(1.0, 0.5, 0.2) * (0.08 + 1.1 * scatter), fade);
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float size = 0.02 + 0.016 * seed.y;
-  float across = min(size * uViewport * projectionMatrix[1][1] * 0.5 / max(-mv.z, 0.1), uViewport * 0.006);
-  gl_PointSize = max(across, 1.0);
-  vColor = vec4(vec3(1.0, 0.5, 0.2) * (0.08 + 1.1 * scatter) * mix(1.0, min(1.0, across * across), uLoose), fade);
+  gl_PointSize = min(size * uViewport * projectionMatrix[1][1] * 0.5 / max(-mv.z, 0.1), uViewport * 0.006);
 }
 `;
 
@@ -46,7 +43,7 @@ void main() {
 
 export const createMoteMaterial = () =>
   new ShaderMaterial({
-    uniforms: { uTime: TIME, uViewport: VIEWPORT, uLoose: LOOSE },
+    uniforms: { uTime: TIME, uViewport: VIEWPORT },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     transparent: true,
@@ -75,7 +72,7 @@ export default function Particles() {
   );
 
   useFrame(({ gl }) => {
-    VIEWPORT.value = gl.domElement.height / drawnRatio();
+    VIEWPORT.value = gl.domElement.height;
   });
 
   return <primitive object={points} />;

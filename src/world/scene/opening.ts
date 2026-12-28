@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { BufferAttribute, BufferGeometry, type Camera, CustomBlending, GLSL3, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, RawShaderMaterial, Scene, Vector2, Vector3, type WebGLRenderer } from 'three';
 import type { Composer } from './Effects';
-import { allowUpscaling } from './upscaling';
 
 const DELAY = 0.2;
 const SECONDS = 1.5;
@@ -118,7 +117,6 @@ function finish() {
   overlay?.material.dispose();
   overlay = null;
   enter('open');
-  setTimeout(allowUpscaling);
 }
 
 function createOverlay() {
