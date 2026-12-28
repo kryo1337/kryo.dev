@@ -123,8 +123,8 @@ body {
   inset: -6rem 0 0;
   z-index: -1;
   pointer-events: none;
-  background: rgb(9 6 8 / 0.72);
-  mask-image: linear-gradient(transparent, #000 14rem, #000 86%, transparent);
+  background: rgb(9 6 8 / 0.5);
+  mask-image: linear-gradient(transparent, #000 8.5rem, #000 calc(100% - 4rem), transparent);
 }
 
 .project-row-on {
@@ -236,6 +236,18 @@ body {
   background: rgb(9 6 8 / 0.86);
   mask-image: linear-gradient(transparent, #000 var(--rise), #000 calc(100% - var(--rise)), transparent), linear-gradient(90deg, transparent, #000 var(--side), #000 calc(100% - var(--side)), transparent);
   mask-composite: intersect;
+}
+
+@media (width < 64rem) {
+  .list-veil::before {
+    content: "";
+    position: absolute;
+    inset: -6rem 0 0;
+    z-index: -1;
+    pointer-events: none;
+    background: rgb(9 6 8 / 0.66);
+    mask-image: linear-gradient(transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+  }
 }
 
 @media (width >= 64rem) {

@@ -46,7 +46,7 @@ void main() {
   ink = mix(mix(dust, hot, min(1.0, flown * 3.0)), mix(landed, hot, max(hit, wave)), step(1.0, flown));
   bool shown = dot(ink, vec3(1.0)) > 0.02;
   gl_Position = shown ? vec4(at / room * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-  gl_PointSize = mix(box.w, max(box.w, floor(box.z / ${MAP_CELLS.toFixed(1)})), step(1.0, flown));
+  gl_PointSize = mix(box.w, max(box.w, floor(box.z / ${MAP_CELLS.toFixed(1)} + 0.5)), step(1.0, flown));
 }`;
 
 const FRAGMENT = `#version 300 es
