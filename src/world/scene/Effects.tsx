@@ -7,9 +7,10 @@ import {
   Vignette,
 } from '@react-three/postprocessing';
 import { useThree } from '@react-three/fiber';
-import { Mesh, Vector2, WebGLRenderer } from 'three';
+import { type Camera, Mesh, Vector2, WebGLRenderer } from 'three';
 import { LOW_END } from '../quality';
 import { LightShafts } from './LightShafts';
+import { drawOpening } from './opening';
 import { SunRays } from './SunRays';
 
 const ADD = 0;
@@ -28,12 +29,13 @@ function fitComposer(gl: WebGLRenderer, composer: Composer) {
   composer.setSize(size.x, size.y);
 }
 
-export function drawFrame(gl: WebGLRenderer, composer: Composer, delta: number) {
+export function drawFrame(gl: WebGLRenderer, composer: Composer, camera: Camera, delta: number) {
   fitComposer(gl, composer);
   const { autoClear } = gl;
   gl.autoClear = LOW_END;
   composer.render(delta);
   gl.autoClear = autoClear;
+  drawOpening(gl, composer, camera);
 }
 
 const Effects = memo(function Effects({ sun, onComposer }: { sun: Mesh; onComposer: (composer: Composer | null) => void }) {

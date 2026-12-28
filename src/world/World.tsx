@@ -7,7 +7,7 @@ import { PALETTE } from './build/palette';
 import ProblemsDialog from './build/ProblemsDialog';
 import SaveDialog from './build/SaveDialog';
 import { useBuildMode } from './build/useBuildMode';
-import LoadingOverlay from './LoadingOverlay';
+import LoadingOverlay from './loading/LoadingOverlay';
 import { preloadScreen } from './machines/HologramTable';
 import Machines from './machines/Machines';
 import ProjectPanel from './machines/ProjectPanel';
@@ -28,6 +28,7 @@ import Backdrop from './scene/Backdrop';
 import Decorations from './scene/Decorations';
 import Effects, { type Composer } from './scene/Effects';
 import Lanterns from './scene/Lanterns';
+import { resetOpening } from './scene/opening';
 import Particles from './scene/Particles';
 import { resetWarmup, Warmup } from './scene/warmup';
 import Hud from './ui/Hud';
@@ -47,6 +48,7 @@ export default function World() {
   const [versions, setVersions] = useState(() => {
     resetWorld();
     resetWarmup();
+    resetOpening();
     resetChunks();
     personalProjects.forEach(preloadScreen);
     return mapVersions();

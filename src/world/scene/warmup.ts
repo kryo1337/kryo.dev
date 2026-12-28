@@ -93,14 +93,14 @@ function* compileObjects(gl: WebGLRenderer, root: Object3D, scene: Scene, camera
   target.dispose();
 }
 
-function compilePasses(gl: WebGLRenderer, composer: Composer, scene: Scene) {
+function compilePasses(gl: WebGLRenderer, composer: Composer, scene: Scene, camera: Camera) {
   const { render, clear } = gl;
   gl.clear = () => {};
-  gl.render = (pass, camera) => {
-    if (pass !== scene && descendants(pass).some((object) => uncompiled(gl, object))) gl.compile(pass, camera);
+  gl.render = (pass, view) => {
+    if (pass !== scene && descendants(pass).some((object) => uncompiled(gl, object))) gl.compile(pass, view);
   };
   try {
-    drawFrame(gl, composer, 0);
+    drawFrame(gl, composer, camera, 0);
   } finally {
     Object.assign(gl, { render, clear });
   }
@@ -135,7 +135,7 @@ function* warmUp({ gl, scene, camera }: RootState, standIns: StandIns, inputs: {
   yield* compileObjects(gl, standIns.drawn, scene, camera);
   yield* compileObjects(gl, standIns.shadows, scene, camera, null);
   while (!inputs.current.composer) yield 'wait';
-  compilePasses(gl, inputs.current.composer, scene);
+  compilePasses(gl, inputs.current.composer, scene, camera);
   yield 'slice';
 
   const programs = gl.info.programs as unknown as Program[];
@@ -246,7 +246,7 @@ export function Warmup({ composer, mounted }: Inputs) {
   );
 
   useFrame((state, delta) => {
-    const draw = () => drawFrame(state.gl, composer!, delta);
+    const draw = () => drawFrame(state.gl, composer!, state.camera, delta);
     if (warm.current) {
       reportFrame(state.clock.elapsedTime);
       if (composer) draw();
