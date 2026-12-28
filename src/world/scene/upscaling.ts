@@ -30,10 +30,12 @@ function planned(): Plan {
   return { dpr, ratio: Math.min(MOST, Math.max(LEAST, (LEAST * dpr) / today)) };
 }
 
+const inUltra = () => !LOW_END && getSettings().ultra;
+
 function decide() {
-  const { ultra, upscaling } = getSettings();
+  const { upscaling } = getSettings();
   const helps = LOW_END ? share <= 1 : slow && share < CLEAR_WIN;
-  const wanted = ready && !ultra && (upscaling === 'on' || (upscaling === 'auto' && helps));
+  const wanted = ready && !inUltra() && (upscaling === 'on' || (upscaling === 'auto' && helps));
   if (wanted === (chosen !== null)) return;
   chosen = plan = wanted ? planned() : null;
   listeners.forEach((listener) => listener());
@@ -53,6 +55,7 @@ export function allowUpscaling() {
 }
 
 export function reportSlow() {
+  if (inUltra()) return;
   slow = true;
   decide();
 }
@@ -88,7 +91,7 @@ export function* race(gl: WebGLRenderer, draw: () => void): Generator<'slice', v
   try {
     for (const next of [null, planned()]) {
       plan = next;
-      gl.setPixelRatio(next?.dpr ?? dpr);
+      gl.setPixelRatio(next?.dpr ?? usualDpr());
       draw();
       finish();
       yield 'slice';

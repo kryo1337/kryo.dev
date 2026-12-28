@@ -107,6 +107,7 @@ export function createCutoutDepthMaterial(): MeshDepthMaterial {
   material.onBeforeCompile = (shader) => {
     withSurface(shader, true);
     withFaceUv(shader);
+    shader.uniforms.uSharper = { value: 0 };
   };
   material.customProgramCacheKey = () => 'voxel-depth-cutout';
   return material;

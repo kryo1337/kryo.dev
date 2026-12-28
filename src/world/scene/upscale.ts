@@ -213,6 +213,7 @@ class Upscaler {
   private readonly scene = new Scene();
   private readonly passes: Record<'look' | 'gather' | 'show', RawShaderMaterial>;
   private step = 0;
+  private burst = false;
 
   constructor() {
     const triangle = new BufferGeometry();
@@ -266,7 +267,8 @@ class Upscaler {
     camera.getWorldPosition(this.spot);
     if (this.spot.distanceTo(this.eye) > CUT_METRES) this.forget();
     this.eye.copy(this.spot);
-    for (let left = this.kept.value ? 1 : BURST; left > 0; left--) this.add(gl, composer, depths, camera, render);
+    this.burst = !this.kept.value && !this.burst;
+    for (let left = this.burst ? BURST : 1; left > 0; left--) this.add(gl, composer, depths, camera, render);
     this.run(gl, camera, 'show', null, { past: this.pasts[1].texture });
   }
 
@@ -303,10 +305,8 @@ class Upscaler {
     GRAIN.value = GRAIN_STEP * this.step;
     SHARPER.value = Math.log2(this.low.x / this.full.x);
     LOOSE.value = 1;
-    const last = composer.passes[composer.passes.length - 1];
-    last.renderToScreen = false;
+    composer.passes.at(-1)!.renderToScreen = false;
     render();
-    last.renderToScreen = true;
     GRAIN.value = SHARPER.value = LOOSE.value = 0;
     projectionMatrix.copy(this.plain);
     projectionMatrixInverse.copy(projectionMatrix).invert();
@@ -323,15 +323,27 @@ class Upscaler {
     this.kept.value = 1;
   }
 
-  dispose() {
+  rest() {
     [...this.looks, ...this.pasts].forEach((each) => each.dispose());
+  }
+
+  dispose() {
+    this.rest();
     Object.values(this.passes).forEach((each) => each.dispose());
     this.mesh.geometry.dispose();
   }
 }
 
+type Blur = BloomEffect['mipmapBlurPass'] & Record<'downsamplingMipmaps' | 'upsamplingMipmaps', WebGLRenderTarget[]>;
+
 let upscaler: Upscaler | null = null;
 let drawing = false;
+
+function setLevels(blur: Blur, levels: number) {
+  blur.dispose = () => [...blur.downsamplingMipmaps, ...blur.upsamplingMipmaps].forEach((each) => each.dispose());
+  blur.levels = levels;
+  delete (blur as Partial<Blur>).dispose;
+}
 
 function tune(composer: Composer, ratio: number, vignette: number) {
   const finer = Math.log2(ratio);
@@ -341,7 +353,7 @@ function tune(composer: Composer, ratio: number, vignette: number) {
       if (effect.name !== 'BloomEffect') continue;
       const bloom = effect as BloomEffect;
       bloom.intensity = BLOOM.intensity * BLOOM.radius ** finer;
-      bloom.mipmapBlurPass.levels = BLOOM.levels - Math.round(finer);
+      setLevels(bloom.mipmapBlurPass as Blur, BLOOM.levels - Math.round(finer));
     }
   }
 }
@@ -366,6 +378,8 @@ export function dropUpscaler() {
 export function leaveUpscaling(composer: Composer, samples: number) {
   if (!drawing) return;
   drawing = false;
+  upscaler?.rest();
   composer.multisampling = samples;
+  composer.passes.at(-1)!.renderToScreen = true;
   tune(composer, 1, VIGNETTE.darkness);
 }

@@ -14,8 +14,7 @@ const touchDpr = () =>
 
 export const usualDpr = () => (TOUCH ? touchDpr() : LOW_END ? 1 : Math.min(1.5, Math.max(1, window.devicePixelRatio)));
 
-export const canvasDpr = (scale: number, ultra: boolean, plan: Plan | null) => {
-  if (plan) return plan.dpr * scale;
-  if (ultra && !LOW_END) return Math.min(2, Math.max(1, window.devicePixelRatio) * ULTRA_SCALE);
-  return usualDpr() * scale;
+export const canvasDpr = (scale: number, ultra: boolean, plan: Plan | null): number | [number, number] => {
+  if (LOW_END) return (plan?.dpr ?? usualDpr()) * scale;
+  return ultra ? Math.min(2, Math.max(1, window.devicePixelRatio) * ULTRA_SCALE) : [1, 1.5];
 };

@@ -100,7 +100,7 @@ function compilePasses(gl: WebGLRenderer, composer: Composer, scene: Scene, came
   const { render, clear } = gl;
   gl.clear = () => {};
   gl.render = (pass, view) => {
-    if (pass !== scene && descendants(pass).some((object) => uncompiled(gl, object))) gl.compile(pass, view);
+    if (pass !== scene) gl.compile(pass, view);
   };
   try {
     drawFrame(gl, composer, camera, 0);
@@ -198,7 +198,7 @@ function* warmUp({ gl, scene, camera }: RootState, standIns: StandIns, inputs: {
     shown.forEach((visible, material) => (material.visible = visible));
   }
   requestShadows(scene);
-  yield* race(gl, () => drawFrame(gl, inputs.current.composer!, camera, 0));
+  yield* race(gl, () => drawFrame(gl, inputs.current.composer!, camera, 0, false));
 }
 
 function requestShadows(scene: Scene) {

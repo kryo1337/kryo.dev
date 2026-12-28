@@ -33,7 +33,7 @@ function fitComposer(gl: WebGLRenderer, composer: Composer) {
   composer.setSize(size.x, size.y);
 }
 
-export function drawFrame(gl: WebGLRenderer, composer: Composer, camera: Camera, delta: number) {
+export function drawFrame(gl: WebGLRenderer, composer: Composer, camera: Camera, delta: number, opening = true) {
   const { autoClear } = gl;
   const render = () => {
     gl.autoClear = LOW_END;
@@ -45,7 +45,7 @@ export function drawFrame(gl: WebGLRenderer, composer: Composer, camera: Camera,
   leaveUpscaling(composer, SAMPLES);
   fitComposer(gl, composer);
   render();
-  drawOpening(gl, composer, camera);
+  if (opening) drawOpening(gl, composer, camera);
 }
 
 const Effects = memo(function Effects({ sun, onComposer }: { sun: Mesh; onComposer: (composer: Composer | null) => void }) {

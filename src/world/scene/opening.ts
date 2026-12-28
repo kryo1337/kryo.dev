@@ -118,7 +118,7 @@ function finish() {
   overlay?.material.dispose();
   overlay = null;
   enter('open');
-  allowUpscaling();
+  setTimeout(allowUpscaling);
 }
 
 function createOverlay() {

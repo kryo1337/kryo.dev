@@ -26,6 +26,7 @@ export default function SettingsMenu({ onBack }: { onBack: () => void }) {
   const settings = useSettings();
   const upscaled = useUpscaling() !== null;
   const { binds } = settings;
+  const ultra = !LOW_END && settings.ultra;
   const [capturing, setCapturing] = useState<Action | null>(null);
   const swallowUp = useRef<string | null>(null);
 
@@ -121,18 +122,18 @@ export default function SettingsMenu({ onBack }: { onBack: () => void }) {
       </Section>
 
       <Section title="Graphics">
-        <div className={LOW_END ? 'flex flex-col' : 'grid grid-cols-2 gap-2'}>
+        <div className="flex flex-col gap-2">
           {!LOW_END && (
-            <Button aria-pressed={settings.ultra} onClick={() => updateSettings({ ultra: !settings.ultra })}>
-              Ultra: {settings.ultra ? 'ON' : 'OFF'}
+            <Button aria-pressed={ultra} onClick={() => updateSettings({ ultra: !ultra })}>
+              Ultra: {ultra ? 'ON' : 'OFF'}
             </Button>
           )}
           <Button
-            disabled={settings.ultra}
+            disabled={ultra}
             onClick={() => updateSettings({ upscaling: UPSCALINGS[(UPSCALINGS.indexOf(settings.upscaling) + 1) % UPSCALINGS.length] })}
             className={TOGGLE}
           >
-            AI upscaling: {settings.ultra ? 'OFF' : settings.upscaling === 'auto' ? `AUTO (${upscaled ? 'ON' : 'OFF'})` : settings.upscaling.toUpperCase()}
+            AI upscaling: {ultra ? 'OFF' : settings.upscaling === 'auto' ? `AUTO (${upscaled ? 'ON' : 'OFF'})` : settings.upscaling.toUpperCase()}
           </Button>
         </div>
       </Section>
