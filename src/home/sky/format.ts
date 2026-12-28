@@ -5,7 +5,9 @@ export const UNIT = 16;
 export const CHUNK = 16;
 export const CHUNKS = SIDE / CHUNK;
 export const FACES = 6;
-const RUNS = CHUNKS * CHUNKS * FACES;
+export const ROWS = 8;
+export const LAYERS = TALL / ROWS;
+const RUNS = CHUNKS * CHUNKS * FACES * LAYERS;
 export const QUAD_BYTES = 12;
 
 export const TEXELS = 16;
@@ -26,6 +28,7 @@ export interface Cloud {
   quads: Uint8Array<ArrayBuffer>;
   count: number;
   starts: Uint32Array;
+  layers: Uint32Array;
   spans: Int16Array;
   tops: Uint8Array;
   textures: Uint8Array;
@@ -94,7 +97,7 @@ export function unpackCloud(bytes: Uint8Array<ArrayBuffer>): Cloud {
   const places = new Uint16Array(count * 3);
   const sources = new Uint32Array(count);
   const runs = new Uint16Array(count);
-  const starts = new Uint32Array(RUNS + 1);
+  const layers = new Uint32Array(RUNS + 1);
   const tops = new Uint8Array(SIDE * SIDE);
   const chunkAt = (v: number) => Math.min(CHUNKS - 1, v >> 8);
   let cell = 0;
@@ -110,17 +113,21 @@ export function unpackCloud(bytes: Uint8Array<ArrayBuffer>): Cloud {
       for (let i = firsts[id]; i < firsts[id + 1]; i++, quad++) {
         const px = Math.max(0, x * UNIT + shape[i * 3]);
         const pz = Math.max(0, z * UNIT + shape[i * 3 + 2]);
+        const py = Math.max(0, y * UNIT + shape[i * 3 + 1]);
         places[quad * 3] = px;
-        places[quad * 3 + 1] = Math.max(0, y * UNIT + shape[i * 3 + 1]);
+        places[quad * 3 + 1] = py;
         places[quad * 3 + 2] = pz;
         sources[quad] = i;
-        starts[(runs[quad] = (chunkAt(px) * CHUNKS + chunkAt(pz)) * FACES + plane(6, i)) + 1]++;
+        const face = (chunkAt(px) * CHUNKS + chunkAt(pz)) * FACES + plane(6, i);
+        runs[quad] = face * LAYERS + Math.min(LAYERS - 1, Math.floor(py / UNIT / ROWS));
+        layers[runs[quad] + 1]++;
       }
     }
   }
-  for (let i = 0; i < RUNS; i++) starts[i + 1] += starts[i];
+  for (let i = 0; i < RUNS; i++) layers[i + 1] += layers[i];
+  const starts = layers.filter((_, i) => i % LAYERS === 0);
 
-  const next = starts.slice();
+  const next = layers.slice();
   const quads = new Uint8Array(count * QUAD_BYTES);
   const words = new Uint16Array(quads.buffer);
   const spans = new Int16Array(CHUNKS * CHUNKS * 2);
@@ -133,13 +140,13 @@ export function unpackCloud(bytes: Uint8Array<ArrayBuffer>): Cloud {
     words[to * 6 + 2] = places[i * 3 + 2];
     for (let k = 6; k < 11; k++) quads[to * QUAD_BYTES + k] = planes[k * shapeQuads + sources[i]];
     quads[to * QUAD_BYTES + 11] = light[i];
-    const chunk = Math.floor(runs[i] / FACES) * 2;
+    const chunk = Math.floor(runs[i] / LAYERS / FACES) * 2;
     spans[chunk] = Math.min(spans[chunk], y);
     spans[chunk + 1] = Math.max(spans[chunk + 1], y);
   }
   const filled = fillCells(words, quads, count);
   markEdges(words, quads, count);
-  return { quads, count, starts, spans, tops, textures, tables, filled };
+  return { quads, count, starts, layers, spans, tops, textures, tables, filled };
 }
 
 const cellAt = (x: number, y: number, z: number) => (x * SIDE + z) * TALL + y;

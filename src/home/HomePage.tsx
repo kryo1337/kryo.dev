@@ -1,15 +1,20 @@
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
-import ImageLightbox from "@/ui/ImageLightbox";
+import { lazy, type MouseEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Hero from "./Hero";
 import ProjectBrowser from "./ProjectBrowser";
 import Sky, { type SkyHandle } from "./Sky";
 import { useMotion } from "./motion";
-import { personalProjects } from "@/projects";
+import { personalProjects, type Project, screenImage } from "@/projects";
+
+const FLOWN_MS = 4000;
+const loadLightbox = () => import("@/ui/ImageLightbox");
+const ImageLightbox = lazy(loadLightbox);
 
 const plainClick = (event: MouseEvent) => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
 export default function HomePage() {
-  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string; placeholder: string } | null>(null);
+  const [viewed, setViewed] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const [contactFlash, setContactFlash] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [wanted, toggleMotion] = useMotion();
@@ -28,7 +33,21 @@ export default function HomePage() {
     return () => window.removeEventListener("pageshow", restore);
   }, []);
 
+  useEffect(() => {
+    if (!lightbox) return;
+    const flown = window.setTimeout(() => setHidden(true), FLOWN_MS);
+    return () => {
+      window.clearTimeout(flown);
+      setHidden(false);
+    };
+  }, [lightbox]);
+
   const halt = useCallback(() => setHalted(true), []);
+
+  const zoom = ({ image, title }: Project) => {
+    setViewed(true);
+    setLightbox({ src: image, alt: title, placeholder: screenImage(image) });
+  };
 
   const enter = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!plainClick(event)) return;
@@ -42,7 +61,7 @@ export default function HomePage() {
 
   return (
     <main className="relative isolate min-h-screen overflow-x-clip text-foreground [--muted:#9d989e] selection:bg-mauve-dim/30">
-      <Sky ref={sky} playing={playing} hologram={hologram} onHalt={halt} />
+      <Sky ref={sky} playing={playing && !hidden} hologram={hologram} onHalt={halt} />
       <div inert={leaving} className={`page-text transition-opacity duration-[450ms] ${leaving ? "opacity-0" : ""}`}>
         <Hero
           playing={playing}
@@ -57,12 +76,12 @@ export default function HomePage() {
           }}
         />
 
-        <section id="projects" aria-label="Projects" className="projects-veil relative">
+        <section id="projects" aria-label="Projects" onPointerEnter={loadLightbox} onFocus={loadLightbox} className="projects-veil relative">
           <ProjectBrowser
             projects={personalProjects}
             hologram={hologram}
             onAim={(project) => sky.current?.aim(project)}
-            onZoom={(project) => setLightbox({ src: project.image, alt: project.title })}
+            onZoom={zoom}
           />
         </section>
 
@@ -79,7 +98,11 @@ export default function HomePage() {
         </footer>
       </div>
 
-      <ImageLightbox image={lightbox} onClose={() => setLightbox(null)} />
+      {viewed && (
+        <Suspense>
+          <ImageLightbox image={lightbox} onClose={() => setLightbox(null)} />
+        </Suspense>
+      )}
     </main>
   );
 }
