@@ -3,7 +3,7 @@ import { Effect, EffectAttribute } from 'postprocessing';
 import { type Camera, Matrix4, Uniform, Vector3 } from 'three';
 import { ROOM_LIGHTS, type RoomLight } from '../map';
 import { LOW_END } from '../quality';
-import { TIME } from '../render/shading';
+import { GRAIN, TIME } from '../render/shading';
 import { SUN_DIR, v3 } from './sky';
 
 const STEPS = LOW_END ? 10 : 22;
@@ -15,6 +15,7 @@ const FRAGMENT = `
 uniform mat4 uUnproject;
 uniform vec3 uEye;
 uniform float uTime;
+uniform float uGrain;
 
 float shaftHash(vec3 p) {
   return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
@@ -69,7 +70,7 @@ float roomHaze(vec3 ray, float reach, vec3 low, vec3 high, vec4 opening, float s
   float end = min(min(leave.x, min(leave.y, leave.z)), reach);
   if (end <= start) return 0.0;
   float size = (end - start) / ${STEPS.toFixed(1)};
-  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uGrain, vec2(0.06711056, 0.00583715))));
   vec2 lit = beamSpan(ray, opening, slotted);
   int first = max(0, int(ceil((max(lit.x, start) - start) / size - jitter)));
   int last = min(${STEPS - 1}, int(floor((min(lit.y, end) - start) / size - jitter)));
@@ -102,6 +103,7 @@ class LightShaftsEffect extends Effect {
     this.uniforms.set('uUnproject', new Uniform(this.unproject));
     this.uniforms.set('uEye', new Uniform(this.eye));
     this.uniforms.set('uTime', TIME as Uniform<number>);
+    this.uniforms.set('uGrain', GRAIN as Uniform<number>);
   }
 
   override update() {

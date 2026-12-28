@@ -5,6 +5,7 @@ import { Composer, drawFrame } from './Effects';
 import { createStandIns, StandIns } from './standIns';
 import { isReading } from '../machines/reading';
 import { advanceFrontier, DRAWN } from '../map/chunks';
+import { race, rehearse } from './upscaling';
 
 export const FRAMES_NEEDED = 3;
 
@@ -139,6 +140,8 @@ function* warmUp({ gl, scene, camera }: RootState, standIns: StandIns, inputs: {
   while (!inputs.current.composer) yield 'wait';
   compilePasses(gl, inputs.current.composer, scene, camera);
   yield 'slice';
+  rehearse(() => compilePasses(gl, inputs.current.composer!, scene, camera));
+  yield 'slice';
 
   const programs = gl.info.programs as unknown as Program[];
   let readyBefore = -1;
@@ -195,6 +198,7 @@ function* warmUp({ gl, scene, camera }: RootState, standIns: StandIns, inputs: {
     shown.forEach((visible, material) => (material.visible = visible));
   }
   requestShadows(scene);
+  yield* race(gl, () => drawFrame(gl, inputs.current.composer!, camera, 0));
 }
 
 function requestShadows(scene: Scene) {

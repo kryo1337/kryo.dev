@@ -1,7 +1,7 @@
 import { Color, CustomBlending, DataArrayTexture, DoubleSide, Material, MeshDepthMaterial, MeshStandardMaterial, OneFactor, ZeroFactor } from 'three';
 import { LIGHT_UNITS, POSITION_UNITS, SKY_UNITS, TONE_FLOOR, TONE_STEPS } from './packing';
 import { LOW_END } from '../quality';
-import { type FadeSide, withDetailFade, withFaceUv, withFog, withLeafSway, withPackedColor, withSurface } from './shading';
+import { type FadeSide, GRAIN, LOOSE, withDetailFade, withFaceUv, withFog, withLeafSway, withPackedColor, withSurface } from './shading';
 import { SHADOW_FAR, SHADOW_NEAR, SUN_COLOR } from '../scene/sky';
 import { createLavaMaterial } from './lava';
 
@@ -53,6 +53,13 @@ function createBlockMaterial(map: DataArrayTexture, variant: Variant, fade: Fade
     if (fade !== 'all') withDetailFade(shader, fade);
     withSurface(shader, true);
     if (variant === 'leaves') withLeafSway(shader, LEAF_SWAY * POSITION_UNITS);
+    if (variant === 'glass') {
+      shader.uniforms.uGrain = GRAIN;
+      shader.uniforms.uLoose = LOOSE;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uGrain;\nuniform float uLoose;')
+        .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\nif (uLoose > 0.5 && diffuseColor.a < fract(52.9829189 * fract(dot(gl_FragCoord.xy + uGrain, vec2(0.06711056, 0.00583715))))) discard;');
+    }
     withFaceUv(shader);
     withPackedColor(shader);
     shader.vertexShader = shader.vertexShader
