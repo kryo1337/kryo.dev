@@ -2,7 +2,7 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Doubl
 import type { Project } from '@/projects';
 import { statusLabels } from '@/ui/status';
 import { INVERSE_ACES_GLSL } from '../render/inverse-aces';
-import { TIME } from '../render/shading';
+import { SHARPER, TIME } from '../render/shading';
 
 export const TABLE_TOP = 0.96;
 export const PANEL = { width: 3, shot: 1.8, info: 0.72, lift: 0.4, emitter: 0.5 };
@@ -26,6 +26,7 @@ void main() {
 `;
 
 const PANEL_FRAGMENT = `
+uniform float uSharper;
 uniform sampler2D uShot;
 uniform sampler2D uInfo;
 uniform vec2 uSize;
@@ -59,9 +60,9 @@ void main() {
   vec2 from = at + vec2((hash(row) - 0.5) * step(0.72, hash(row + 9.0)) * uSlip * 0.5, 0.0);
   vec3 col = vec3(0.012, 0.007, 0.005);
   vec2 info = vec2(from.x / INFO.x + 0.5, low / INFO.y);
-  if (inside(info)) col += texture2D(uInfo, info).rgb * uFolded;
+  if (inside(info)) col += texture2D(uInfo, info, uSharper).rgb * uFolded;
   vec2 shot = (from - uShotBox.xy) / uShotBox.zw + 0.5;
-  if (inside(shot)) col = mix(col, texture2D(uShot, shot).rgb * mix(0.86, 1.0, uNear), uShown);
+  if (inside(shot)) col = mix(col, texture2D(uShot, shot, uSharper).rgb * mix(0.86, 1.0, uNear), uShown);
   col += GOLD * uSlip * (0.3 * exp(-border * 20.0) + 0.03 * hash(row + 3.0));
   float line = 0.94 + 0.06 * smoothstep(0.25, 0.75, abs(fract(low * 44.0 - uTime * 0.6) * 2.0 - 1.0));
   col *= line;
@@ -86,6 +87,7 @@ export const createPanelMaterial = (shot: Texture, info: Texture) =>
       uFolded: { value: 1 },
       uSlip: { value: 0 },
       uNear: { value: 0 },
+      uSharper: SHARPER,
       uTime: TIME,
     },
     vertexShader: PANEL_VERTEX,

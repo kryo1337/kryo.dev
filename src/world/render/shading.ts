@@ -9,6 +9,9 @@ export type Shader = WebGLProgramParametersWithUniforms;
 
 export const TIME = { value: 0 };
 export const OPENNESS = { value: 1 };
+export const GRAIN = { value: 0 };
+export const SHARPER = { value: 0 };
+export const LOOSE = { value: 0 };
 
 const WIND_GLSL = `
 uniform float uTime;
@@ -104,12 +107,13 @@ export const FADE_TO = 170;
 
 export function withDetailFade(shader: Shader, side: FadeSide, also = '0.0') {
   shader.uniforms.uKeep = { value: KEEPS[side] };
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uKeep;').replace(
+  shader.uniforms.uGrain = GRAIN;
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uKeep;\nuniform float uGrain;').replace(
     '#include <clipping_planes_fragment>',
     `#include <clipping_planes_fragment>
 if (uKeep != 0.0) {
   float coarse = max(smoothstep(${FADE_FROM.toFixed(1)}, ${FADE_TO.toFixed(1)}, length(vFogRay)), ${also});
-  float speck = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float speck = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uGrain, vec2(0.06711056, 0.00583715))));
   if (uKeep > 0.0 ? speck < (coarse - 0.4) / 0.6 : speck >= coarse / 0.6) discard;
 }`
   );
@@ -154,9 +158,10 @@ export function withUpNormal(shader: Shader) {
 }
 
 function withLayerMap(shader: Shader, layer: string, repeat = true) {
+  shader.uniforms.uSharper = SHARPER;
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <map_pars_fragment>', 'uniform sampler2DArray map;')
-    .replace('#include <map_fragment>', `vec4 sampledDiffuseColor = texture(map, vec3(${repeat ? 'vMapUv' : 'clamp(vMapUv, 0.0, 1.0)'}, ${layer}));\ndiffuseColor *= sampledDiffuseColor;`);
+    .replace('#include <map_pars_fragment>', 'uniform sampler2DArray map;\nuniform float uSharper;')
+    .replace('#include <map_fragment>', `vec4 sampledDiffuseColor = texture(map, vec3(${repeat ? 'vMapUv' : 'clamp(vMapUv, 0.0, 1.0)'}, ${layer}), uSharper);\ndiffuseColor *= sampledDiffuseColor;`);
 }
 
 export const withLayer = (shader: Shader, path: string) => withLayerMap(shader, layerOf(path).toFixed(1));

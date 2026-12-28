@@ -1,5 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { TOUCH } from '../player/touch';
+import { reportSlow } from './upscaling';
 
 const SCALES = [1, 0.85, 0.7];
 const WINDOW = 2;
@@ -28,6 +30,10 @@ export default function AdaptiveResolution({ active, onScale }: { active: boolea
     s.slow = fps < SLOW_FPS ? s.slow + 1 : 0;
     s.fast = fps > FAST_FPS ? s.fast + 1 : 0;
 
+    if (!TOUCH) {
+      if (s.slow >= SLOW_WINDOWS) reportSlow();
+      return;
+    }
     const q = quality.current;
     if (s.slow >= SLOW_WINDOWS && q.level < SCALES.length - 1) {
       q.level++;
