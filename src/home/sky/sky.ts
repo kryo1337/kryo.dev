@@ -2,7 +2,7 @@ import { createCamera, DRAWN, type Frame, orbitHeights, type Place, type View, v
 import { CHUNK, CHUNKS, type Cloud, FRAYED, LAYERS, ORIGIN, ROUNDING, ROWS, TEXELS } from './format';
 import { createMesh, type Run } from './mesh';
 import { placesOf } from './places';
-import { OUTLINED, type Program, type Programs } from './programs';
+import { LANDING_SPEED, LANDS_AFTER, OUTLINED, type Program, type Programs } from './programs';
 import { MOST_DOTS } from './slots';
 import { createSparks } from './sparks';
 import { createTouch, ticksOf } from './touch';
@@ -116,7 +116,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
       const near = [clamp(ex, x, x + CHUNK), Math.min(ey, top), clamp(ez, z, z + CHUNK)];
       const far = Math.hypot(near[0] - ex, near[2] - ez);
       const rim = insideRim(x + CHUNK / 2, z + CHUNK / 2);
-      if (far > reach || rim < -CHUNK) continue;
+      if (far > reach || rim < -CHUNK || far > (landed - LANDS_AFTER) * LANDING_SPEED) continue;
       const drop = far > reach - 80 || rim < FRAYED + CHUNK || landed < ALL_LANDED || left >= 0 ? DROP : LOOSE;
       if (!inSight(view, [x - LOOSE, bottom - drop, z - LOOSE], [x + CHUNK + LOOSE, top + LOOSE + lift, z + CHUNK + LOOSE])) continue;
       const most = dotsAt(Math.hypot(far, near[1] - ey), pixels);

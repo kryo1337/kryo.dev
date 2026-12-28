@@ -5,6 +5,8 @@ import { TUNNEL_STOPS } from './tunnel';
 
 export const OUTLINED = 0.88;
 const PLAIN = 0.32;
+export const LANDS_AFTER = 0.15;
+export const LANDING_SPEED = 95;
 
 const RANDOM = `
 uint mixBits(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
@@ -65,7 +67,7 @@ float rim(vec3 p, float seed) {
 float landing(vec3 p, float seed) {
   float far = distance(p.xz, eye.xz);
   float edge = clamp((reach - far - seed * 38.0) / 6.0, 0.0, 1.0);
-  float opening = clamp((landed - 0.15 - far / 95.0 - seed * 0.6) / 0.7, 0.0, 1.0);
+  float opening = clamp((landed - ${LANDS_AFTER} - far / ${LANDING_SPEED.toFixed(1)} - seed * 0.6) / 0.7, 0.0, 1.0);
   float gone = left < 0.0 ? 0.0 : clamp((left - 0.95 * max(0.0, 1.0 - far / reach) - 0.38 * seed) / 0.57, 0.0, 1.0);
   return min(min(edge, rim(p, seed)), min(opening, 1.0 - gone));
 }
@@ -164,13 +166,23 @@ float veiled(vec2 at) {
   return min(0.96, veil.x * mix(hero, list, veil.y) + veil.z);
 }
 
-void hide() { gl_Position = vec4(3.0); gl_PointSize = 1.0; ink = vec3(0.0); radius = 0.5; }
+void hide() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; ink = vec3(0.0); radius = 0.5; }
+
+float dotsFor(float side, bool outlined) {
+  float wanted = side * side * detail / 9.0 * (outlined ? ${OUTLINED} : ${PLAIN});
+  return wanted > 9.0 ? 9.0 * pow(wanted / 9.0, 0.65) : wanted;
+}
 
 void main() {
   uint kind = look.x & 3u;
   vec3 base = corner();
   uint quad = place.x + place.y * 6151u + place.z * 92821u + (face.x & 7u) * 7u;
   uint id = quad * 256u + uint(gl_VertexID);
+  float order = float(gl_VertexID) + random(quad) - 0.5;
+  if (order >= clamp(dotsFor(focal / max(0.1, distance(base, eye) - 1.5), face.x >> 3u != 0u), 0.5, 225.0)) { hide(); return; }
+  float seed = random(blockSeed());
+  float k = landing(base, seed);
+  if (k <= 0.0) { hide(); return; }
   vec2 at = fract(slot + vec2(random(quad + 5u), random(quad + 6u)) + (vec2(random(id), random(id + 7777777u)) - 0.5) * (gl_VertexID < 9 ? 0.22 : 0.05));
   uint edges = face.x >> 3u;
   float line = 0.0;
@@ -187,17 +199,13 @@ void main() {
   float far = distance(p, eye);
   float side = focal / far;
   float facing = abs(eye[int(face.x & 7u) >> 1] - p[int(face.x & 7u) >> 1]) / far;
-  float wanted = side * side * detail / 9.0 * (edges != 0u ? ${OUTLINED} : ${PLAIN}) * mix(1.0, clamp(facing * 2.0, 0.16, 1.0), smoothstep(8.0, 20.0, side));
-  float count = clamp(wanted > 9.0 ? 9.0 * pow(wanted / 9.0, 0.65) : wanted, 0.5, 225.0);
-  float part = clamp(count - float(gl_VertexID) - random(quad) + 0.5, 0.0, 1.0) * min(1.0, facing / (int(face.x & 7u) >> 1 == 1 ? 0.1 : 0.34));
+  float count = clamp(dotsFor(side * sqrt(mix(1.0, clamp(facing * 2.0, 0.16, 1.0), smoothstep(8.0, 20.0, side))), edges != 0u), 0.5, 225.0);
+  float part = clamp(count - order, 0.0, 1.0) * min(1.0, facing / (int(face.x & 7u) >> 1 == 1 ? 0.1 : 0.34));
   if (part <= 0.0) { hide(); return; }
   float area = float(face.z * face.w) / 256.0;
   if (random(id + 31u) > min(1.0, area * (kind == 2u ? 3.2 : 1.6))) { hide(); return; }
-  float seed = random(blockSeed());
   vec4 stir = stirred(seed);
   if (turnedAway(base + stir.xyz)) { hide(); return; }
-  float k = landing(base, seed);
-  if (k <= 0.0) { hide(); return; }
 
   int dir = int(face.x & 7u);
   int axis = dir >> 1;
