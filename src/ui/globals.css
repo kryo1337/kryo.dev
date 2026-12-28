@@ -28,14 +28,10 @@ html {
    --font-minecraft: "Press Start 2P", "Press Start 2P Fallback";
    --font-tui: "VT323", "VT323 Fallback";
    --background: #0d0a0c;
-   --bg-elevated: #181a1d;
-   --bg-elevated-2: #1f2226;
    --foreground: #d4d4d4;
    --muted: #80868f;
    --color-mauve: #FF1F44;
    --color-mauve-dim: #CC1936;
-   --color-mauve-dark: #991329;
-   --border-subtle: #26292f;
  }
 
 @custom-variant tall (@media (min-height: 1200px) and (min-width: 1600px));
@@ -43,24 +39,13 @@ html {
 
 @theme inline {
   --color-background: var(--background);
-  --color-bg-elevated: var(--bg-elevated);
-  --color-bg-elevated-2: var(--bg-elevated-2);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-mauve: var(--color-mauve);
   --color-mauve-dim: var(--color-mauve-dim);
-  --color-mauve-dark: var(--color-mauve-dark);
-  --color-border-subtle: var(--border-subtle);
-  
+
   --font-sans: var(--font-tui);
   --font-mono: var(--font-tui);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0d0a0c;
-    --foreground: #d4d4d4;
-  }
 }
 
 * {
@@ -95,13 +80,7 @@ body {
   }
 }
 
-.font-consolas {
-  font-family: Consolas, monospace !important;
-  font-size: 0.8rem !important;
-}
-
-.font-tui,
-.font-mono {
+.font-tui {
   font-family: var(--font-tui), "VT323", monospace !important;
 }
 
@@ -109,27 +88,19 @@ body {
   .link-tui {
     @apply inline-flex items-center min-h-11 px-2 text-[20px] leading-tight text-foreground cursor-pointer;
   }
-
-  .cmd-tui {
-    @apply inline-flex items-center min-h-11 px-2 whitespace-nowrap cursor-pointer;
-  }
 }
 
-.link-tui,
-.cmd-tui {
+.link-tui {
   transition: color 150ms, background-color 150ms;
 }
 
 .link-tui:hover,
-.link-tui:focus-visible,
-.cmd-tui:hover,
-.cmd-tui:focus-visible {
+.link-tui:focus-visible {
   background-color: var(--color-mauve);
   color: var(--background);
 }
 
-.link-tui:focus-visible,
-.cmd-tui:focus-visible {
+.link-tui:focus-visible {
   outline: 2px solid var(--foreground);
   outline-offset: 2px;
 }

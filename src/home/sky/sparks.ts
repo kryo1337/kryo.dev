@@ -30,7 +30,7 @@ interface Spark {
   trail: number[][];
 }
 
-export interface Flow {
+interface Flow {
   view: View;
   time: number;
   dt: number;

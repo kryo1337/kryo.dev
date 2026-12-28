@@ -13,7 +13,7 @@ const HIGHER = 62;
 const NEAR = 0.3;
 const FAR = 900;
 
-export const REACH = [262, 332] as const;
+const REACH = [262, 332] as const;
 
 const X = 0;
 const Y = 1;
@@ -25,7 +25,7 @@ const SHIFT_Y = 6;
 const FIELD = 7;
 export const DRAWN = 8;
 
-export type Pose = number[];
+type Pose = number[];
 
 export interface Place {
   at: readonly [number, number, number];
@@ -45,7 +45,7 @@ export interface Frame {
   anchor: readonly number[];
 }
 
-export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const lens = (field: number) => 1 / Math.tan((field * Math.PI) / 360);
 const nearest = (angle: number) => angle - Math.round(angle / TURN) * TURN;
@@ -151,7 +151,7 @@ interface Flight {
 const RETREAT = 26;
 const APPROACH = 38;
 
-export interface Camera {
+interface Camera {
   aim: (target: Target, time: number) => void;
   settle: () => void;
   sample: (time: number, frame: Frame) => { pose: Pose; velocity: number[] };
