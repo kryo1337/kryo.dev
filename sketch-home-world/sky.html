@@ -1,0 +1,116 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#0d0a0c;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas><script type="module">
+const q=new URLSearchParams(location.search);const num=(k,d)=>q.has(k)?+q.get(k):d;
+const canvas=document.querySelector('canvas');const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:q.has('keep'),powerPreference:'high-performance'});
+const get=async(p)=>new Uint8Array(await(await fetch(p)).arrayBuffer());
+const [bytes,tops,meta]=await Promise.all([get('quads.bin'),get('tops.bin'),fetch('meta.json').then(r=>r.json())]);
+const count=bytes.length/12,cells=new Uint16Array(bytes.buffer),touch=new Uint16Array(count*4);
+const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
+const pr=(v,f)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n)}return{p,u}};
+const FRAG=`#version 300 es
+precision highp float;flat in vec3 ink;flat in float r;out vec4 o;void main(){float l=length(gl_PointCoord-0.5)*(2.0*r+1.0);o=vec4(ink*clamp(r+0.5-l,0.0,1.0),1.0);}`;
+const HEAD=`#version 300 es
+precision highp float;precision highp int;
+layout(location=0) in uvec3 a;layout(location=1) in uvec4 b;layout(location=2) in uint kind;layout(location=3) in uvec4 touch;
+uniform mat4 vp;uniform vec3 eye;uniform float px;uniform float time;uniform float reach;uniform uint now;uniform vec4 rings[3];uniform vec3 spot;uniform float leave;
+uint h(uint x){x^=x>>16u;x*=0x7feb352du;x^=x>>15u;x*=0x846ca68bu;x^=x>>16u;return x;}
+float rn(uint s){return float(h(s))/4294967296.0;}
+vec3 base(){return vec3(a)/16.0-vec3(200.0,8.0,200.0);}
+vec3 along(vec2 u){vec2 e=u*vec2(b.zw)/16.0;int k=int(b.x)>>1;return k==0?vec3(0.0,e.y,e.x):k==1?vec3(e.x,0.0,e.y):vec3(e.x,e.y,0.0);}
+uint name(){uvec3 w=a>>4u;return w.x+w.z*512u+w.y*300007u;}
+float jump(vec3 c,float o){float d=distance(c.xz,eye.xz);float k=min(clamp((reach-d-o*38.0)/6.0,0.0,1.0),clamp((time-0.15-d/95.0-o*0.6)/0.7,0.0,1.0));if(leave>=0.0)k=min(k,1.0-clamp((leave-max(0.0,300.0-d)/380.0-o*0.3)/0.42,0.0,1.0));return k;}
+float back(float k){float q=k-1.0;return 1.0+2.7*q*q*q+1.7*q*q;}
+vec2 felt(float o){vec3 c=vec3(a>>4u)+0.5-vec3(200.0,8.0,200.0);float far=clamp(distance(c,eye)/85.0,1.0,2.4);float heat=0.0,lift=0.0;
+if(touch.z>0u){float s=float(touch.z)/255.0,on=float((now-touch.x)&65535u)/100.0,off=float((now-touch.y)&65535u)/100.0;
+heat=s*smoothstep(0.0,0.1,on)*exp(-max(0.0,off-0.1)*(1.5+3.8*o));lift=heat*heat*(0.25+0.6*o)+s*0.9*(0.3+o)*sin(min(on/0.38,1.0)*3.1416);}
+for(int i=0;i<3;i++){if(rings[i].w<0.0)continue;float d=distance(c,rings[i].xyz),t=rings[i].w;float e=(d+(o-0.5)*5.0-t*46.0)/1.7;float r=exp(-e*e-t*1.5)*smoothstep(0.12,0.5,rn(name()+41u));heat=max(heat,r);lift+=r*(0.8+2.2*o);}
+if(spot.z>0.0){float r=spot.z*(1.0-smoothstep(5.0,8.0+8.0*o,distance(c.xz,spot.xy)))*(0.6+0.4*sin(time*2.2+o*6.283));heat=max(heat,r);lift+=r*0.5*o;}
+return vec2(heat,lift*far);}
+`;
+const SOLID=`vec3 c=base();float o=rn(name());if(kind==1u||jump(c,o)<0.98){gl_Position=vec4(2,2,2,1);return;}vec2 u=vec2(float(gl_VertexID==1||gl_VertexID==3||gl_VertexID==4),float(gl_VertexID==2||gl_VertexID==4||gl_VertexID==5));`;
+const solid=pr(HEAD+`void main(){${SOLID}c.y+=felt(o).y;gl_Position=vp*vec4(c+along(u),1.0);}`,`#version 300 es
+precision lowp float;out vec4 o;void main(){o=vec4(0);}`);
+const pick=pr(HEAD+`flat out uvec3 cell;void main(){cell=a>>4u;${SOLID}gl_Position=vp*vec4(c+along(u),1.0);}`,`#version 300 es
+precision highp float;precision highp int;flat in uvec3 cell;out vec4 o;void main(){o=vec4(float(cell.x&255u),float(cell.y),float(cell.z&255u),float(128u|(cell.x>>8u)|((cell.z>>8u)<<1u)))/255.0;}`);
+const dots=pr(HEAD+`flat out vec3 ink;flat out float r;
+void gone(){gl_Position=vec4(3);gl_PointSize=1.0;ink=vec3(0);r=0.5;}
+void main(){uint face=a.x+a.y*6151u+a.z*92821u+b.x*7u,id=face*16u+uint(gl_VertexID);vec3 c=base();float o=rn(name()),k=jump(c,o);if(k<=0.0){gone();return;}
+int slot=int[9](4,0,8,2,6,1,7,3,5)[gl_VertexID];vec2 u=(vec2(float(slot%3),float(slot/3))+0.5+(vec2(rn(id),rn(id+7777777u))-0.5)*0.35)/3.0;
+vec3 p=c+along(u);float d=distance(p,eye);
+float area=float(b.z*b.w)/256.0;if(rn(id+31u)>min(1.0,area*(kind==2u?3.2:1.6))){gone();return;}
+float side=px/d,n=clamp(side*side/9.0,1.0,9.0);float part=clamp(n-float(gl_VertexID)-rn(face)+0.5,0.0,1.0);if(part<=0.0){gone();return;}
+int f=int(b.x);float lum=float(b.y)/255.0;
+float sun=f==2?0.62:f==1?1.1:f==5?0.84:f==4?0.5:f==0?0.46:0.3;
+float light=pow(lum,0.8)*sun*(f==2||f==3?1.0:mix(0.65,1.2,u.y))*(0.65+0.7*rn(id+99u));
+if(kind==1u)light=0.1+0.9*pow(0.5+0.5*sin(p.x*0.6+p.z*0.35-time*1.6+4.0*rn(id)),6.0);
+if(kind==2u)light*=0.8;
+vec2 hit=felt(o);p.y+=hit.y;p.y-=(1.0-back(k))*20.0;p+=(vec3(rn(id+11u),rn(id+12u),rn(id+13u))-0.5)*8.0*(1.0-k)*(1.0-k);
+light+=0.95*smoothstep(0.2,0.75,k)*(1.0-smoothstep(0.75,1.0,k));
+float hot=clamp(max(smoothstep(0.03,0.35,hit.x),1.0-smoothstep(0.85,1.0,k)),0.0,1.0);light=light*(1.0+0.6*hit.x)+0.45*hit.x;
+float size=clamp(side*0.205,1.6,3.6);float fog=exp(-pow(d/430.0,2.5))*smoothstep(3.0,14.0,d);
+gl_Position=vp*vec4(p,1.0);gl_PointSize=size+1.0;r=size*0.5;
+vec3 mid=mix(vec3(0.80,0.785,0.75),vec3(1.0,0.105,0.205),hot),hi=mix(vec3(1.0,0.99,0.96),vec3(1.0,0.42,0.40),hot);
+float l=clamp(light*1.25,0.0,2.0);ink=(l<1.0?mid*l:mix(mid,hi,(l-1.0)*0.75))*fog*part;
+}`,FRAG);
+const beams=pr(`#version 300 es
+precision highp float;precision highp int;uniform mat4 vp;uniform vec3 eye;uniform float px;uniform float time;uniform vec4 at;flat out vec3 ink;flat out float r;
+uint h(uint x){x^=x>>16u;x*=0x7feb352du;x^=x>>15u;x*=0x846ca68bu;x^=x>>16u;return x;}float rn(uint s){return float(h(s))/4294967296.0;}
+void main(){uint id=uint(gl_VertexID);float up=fract(rn(id)+time*(0.03+0.06*rn(id+3u)));float an=rn(id+1u)*6.2832+time*0.6+up*9.0;float w=0.5+1.9*rn(id+2u);
+vec3 p=at.xyz+vec3(cos(an)*w,up*130.0,sin(an)*w);float d=distance(p,eye);float size=clamp(px/d*0.3,1.3,3.2);
+gl_Position=vp*vec4(p,1.0);gl_PointSize=size+1.0;r=size*0.5;ink=mix(vec3(1.0,0.12,0.24),vec3(1.0,0.6,0.58),rn(id+5u)*rn(id+6u))*at.w*pow(1.0-up,1.1);}`,FRAG);
+const vao=gl.createVertexArray();gl.bindVertexArray(vao);const quadBuf=gl.createBuffer(),touchBuf=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);gl.bufferData(gl.ARRAY_BUFFER,bytes,gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,touchBuf);gl.bufferData(gl.ARRAY_BUFFER,touch,gl.DYNAMIC_DRAW);
+for(const i of [0,1,2,3]){gl.enableVertexAttribArray(i);gl.vertexAttribDivisor(i,1)}
+const empty=gl.createVertexArray();
+const at=s=>{gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);gl.vertexAttribIPointer(0,3,gl.UNSIGNED_SHORT,12,s*12);gl.vertexAttribIPointer(1,4,gl.UNSIGNED_BYTE,12,s*12+6);gl.vertexAttribIPointer(2,1,gl.UNSIGNED_BYTE,12,s*12+10);gl.bindBuffer(gl.ARRAY_BUFFER,touchBuf);gl.vertexAttribIPointer(3,4,gl.UNSIGNED_SHORT,8,s*8)};
+const PICKS=4,fbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);for(const [f,a] of [[gl.RGBA8,gl.COLOR_ATTACHMENT0],[gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]]){const b=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,b);gl.renderbufferStorage(gl.RENDERBUFFER,f,PICKS,1);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,a,gl.RENDERBUFFER,b)}gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+const pbo=gl.createBuffer();gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pbo);gl.bufferData(gl.PIXEL_PACK_BUFFER,PICKS*4,gl.STREAM_READ);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+const sub=(a,b)=>a.map((v,i)=>v-b[i]),cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nz=a=>{const l=Math.hypot(...a);return a.map(v=>v/l)},dt3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],mix=(a,b,t)=>a+(b-a)*t;
+const mul=(a,b)=>{const o=Array(16).fill(0);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)o[c*4+r]+=a[k*4+r]*b[c*4+k];return o};
+const TAU=Math.PI*2,N=360;const spotAt=(a,r)=>[14+196*r*Math.cos(a),178*r*Math.sin(a)];
+const need=Array.from({length:N},(_,i)=>{let m=0;for(const r of [1,1.12]){const [x,z]=spotAt(i/N*TAU,r);for(let u=-9;u<=9;u+=3)for(let v=-9;v<=9;v+=3){const X=Math.floor(x+u+200),Z=Math.floor(z+v+200);if(X>=0&&Z>=0&&X<400&&Z<400)m=Math.max(m,tops[X*400+Z]-8)}}return Math.max(num('low',64),m+14)});
+const wide=need.map((_,i)=>{let m=0;for(let k=-14;k<=14;k++)m=Math.max(m,need[(i+k+N)%N]);return m});
+const high=wide.map((_,i)=>{let s=0,w=0;for(let k=-22;k<=22;k++){const g=Math.exp(-k*k/150);s+=g*wide[(i+k+N)%N];w+=g}return s/w});
+const height=a=>{const f=((a/TAU)%1+1)%1*N,i=Math.floor(f);return mix(high[i],high[(i+1)%N],f-i)};
+const VIEW={pureReaction:3.75,valdog:2.5,letsgamba:3.95,'YTVOD Pipeline':0.55,infiniteJumps:3.5,preaim:3.45,kurwahub:4.35,tracker:2.35};
+let left=-1;addEventListener('message',e=>{if(e.data&&'leave'in e.data)left=performance.now()});let hot=-1,scroll=0,ease=0,angle=num('at',3.72),pull=0,pullV=0,turn=num('speed',0.062),aim=null,shown=null,asked=-1,askedAt=0,focus=[[0,0],[0,0],[0,0]],glow=0,was=0,t0=0,pending=null,last=null;
+const hand={on:false,path:[]},rings=[];
+addEventListener('message',e=>{const d=e.data||{};if('hot'in d)hot=d.hot;if('scroll'in d)scroll=d.scroll;if('x'in d){hand.on=true;hand.path.push([d.x,d.y]);if(hand.path.length>24)hand.path.shift()}if('out'in d){hand.on=false;hand.path.length=0;last=null}if('click'in d&&last){rings.push({at:last,born:performance.now()});if(rings.length>3)rings.shift()}});
+const clock=()=>Math.floor((performance.now()-t0)/10)&65535;
+const cleared=new Map();
+function light(hit,eye){const d=Math.hypot(hit[0]-eye[0],hit[1]-eye[1],hit[2]-eye[2]);const R=Math.min(6.5,Math.max(2.4,d*0.031)),now=clock();const cx=Math.floor((hit[0]+200)),cy=Math.floor(hit[1]+8),cz=Math.floor(hit[2]+200);
+for(let gx=Math.max(0,cx-7>>4);gx<=Math.min(24,cx+7>>4);gx++)for(let gz=Math.max(0,cz-7>>4);gz<=Math.min(24,cz+7>>4);gz++){const c=gx*25+gz,s=meta.starts[c*6],n=meta.starts[c*6+6];let any=false;for(let i=s;i<n;i++){const x=cells[i*6]>>4,y=cells[i*6+1]>>4,z=cells[i*6+2]>>4;const far=Math.hypot(x-cx,y-cy,z-cz);if(far>R)continue;const rnd=Math.abs(Math.sin(x*12.9898+y*37.719+z*78.233)*43758.5453)%1;const force=Math.min(1,Math.max(0,(1-far/R)*1.35+0.95*(rnd-0.62)));if(force<=0.05)continue;const j=i*4,old=(now-touch[j+1])&65535;if(!touch[j+2]||old>45)touch[j]=now;touch[j+1]=now;touch[j+2]=Math.max(old>45?0:touch[j+2],force*255);any=true}
+if(any){cleared.set(c,performance.now());gl.bindBuffer(gl.ARRAY_BUFFER,touchBuf);gl.bufferSubData(gl.ARRAY_BUFFER,s*8,touch,s*4,(n-s)*4)}}}
+function tidy(){const now=performance.now();for(const [c,t] of cleared)if(now-t>7000){const s=meta.starts[c*6],n=meta.starts[c*6+6];touch.fill(0,s*4,n*4);gl.bindBuffer(gl.ARRAY_BUFFER,touchBuf);gl.bufferSubData(gl.ARRAY_BUFFER,s*8,touch,s*4,(n-s)*4);cleared.delete(c)}}
+const facing=(c,e)=>{const x=Math.floor(c/25)*16-200,z=(c%25)*16-200,[lo,hi]=meta.tall[c],see=[e[0]>x-9,e[0]<x+25,true,e[1]<hi,e[2]>z-9,e[2]<z+25],out=[];for(let d=0;d<6;d++){if(!see[d])continue;const s=meta.starts[c*6+d],n=meta.starts[c*6+d+1];if(n===s)continue;const l=out[out.length-1];if(l&&l[0]+l[1]===s)l[1]+=n-s;else out.push([s,n-s])}return out};
+window.stats={frames:0,points:0,hits:0};const got=new Uint8Array(PICKS*4);
+const gap=1000/num('fps',120)-0.9;function draw(ms){if(ms-was<gap){requestAnimationFrame(draw);return}t0||=performance.now();const t=(performance.now()-t0)/1000,dt=Math.min(0.05,(ms-was)/1000);was=ms;
+const dpr=Math.min(devicePixelRatio,2,Math.sqrt(3.7e6/(innerWidth*innerHeight))),w=innerWidth*dpr|0,hh=innerHeight*dpr|0;if(canvas.width!==w||canvas.height!==hh){canvas.width=w;canvas.height=hh}
+const f=1/Math.tan(num('fov',50)*Math.PI/360),near=1,far=900;ease+=(scroll-ease)*(1-Math.exp(-dt*3));
+if(hot!==asked){asked=hot;askedAt=performance.now()}if(performance.now()-askedAt>140)aim=meta.projects.find(p=>p.index===asked)??null;
+const chase=(x,v,to,w)=>{const a=-2*w*v-w*w*(x-to);const nv=v+a*dt;return[x+nv*dt,nv]};
+if(aim){const want=VIEW[aim.title]??3.5,gap=((want-angle)%TAU+TAU*1.5)%TAU-Math.PI,w=1.25;const a=Math.max(-0.9,Math.min(0.9,w*w*gap-2*w*turn));turn=Math.max(-0.6,Math.min(0.6,turn+a*dt))}else turn+=(num('speed',0.062)-turn)*(1-Math.exp(-dt*1.1));angle+=turn*dt;
+if(aim&&pull<0.02)focus.forEach((c,i)=>{c[0]=[aim.at[0],Math.min(34,aim.at[1]+8),aim.at[2]][i];c[1]=0});
+if(aim)[aim.at[0],Math.min(34,aim.at[1]+8),aim.at[2]].forEach((to,i)=>{focus[i]=chase(focus[i][0],focus[i][1],to,1.5)});
+[pull,pullV]=chase(pull,pullV,aim?1:0,aim?1.5:0.9);if(shown!==aim){glow*=Math.exp(-dt*6);if(glow<0.04)shown=aim}else if(shown)glow+=(1-glow)*(1-Math.exp(-dt*2.2));
+const [ex,ez]=spotAt(angle,1+ease*0.24);const e=[ex,height(angle)+ease*62,ez];const wideScreen=innerWidth>=1024;const g=[14+22*Math.cos(angle+0.9),30-ease*22,20*Math.sin(angle+0.9)];
+for(let i=0;i<3;i++)g[i]=mix(g[i],focus[i][0],pull*0.65);
+const F=nz(sub(g,e)),S=nz(cr(F,[0,1,0])),U=cr(S,F);const V=[S[0],U[0],-F[0],0,S[1],U[1],-F[1],0,S[2],U[2],-F[2],0,-dt3(S,e),-dt3(U,e),dt3(F,e),1];
+const sx=wideScreen?mix(-0.16,mix(-0.42,-0.62,pull),ease):0,sy=mix(num('sy',0.2),mix(0.1,0.58,pull),ease),A=f*hh/w;const m=mul([A,0,0,0,0,f,0,0,sx,sy,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0],V);
+const R=num('reach',262)+ease*70,now=clock();
+const set=P=>{gl.useProgram(P.p);gl.uniformMatrix4fv(P.u.vp,false,m);gl.uniform3fv(P.u.eye,e);gl.uniform1f(P.u.px,hh*f/2);gl.uniform1f(P.u.time,t);gl.uniform1f(P.u.reach,R);gl.uniform1ui(P.u.now,now);gl.uniform1f(P.u.leave,left<0?-1:(performance.now()-left)/1000);
+const list=new Float32Array(12).fill(-1);rings.forEach((r,i)=>{const age=(performance.now()-r.born)/1000;list.set([...r.at,age<3?age:-1],i*4)});if(P.u['rings[0]'])gl.uniform4fv(P.u['rings[0]'],list);if(P.u.spot)gl.uniform3fv(P.u.spot,shown?[shown.at[0]+0.5,shown.at[2]+0.5,glow]:[0,0,0])};
+gl.bindVertexArray(vao);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
+if(pending&&gl.clientWaitSync(pending.sync,0,0)!==gl.TIMEOUT_EXPIRED){gl.deleteSync(pending.sync);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pbo);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,got);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);for(let i=0;i<pending.n;i++){const k=got[i*4+3];if(k<128){if(i===pending.n-1)last=null;continue}const hit=[got[i*4]+(k&1)*256-199.5,got[i*4+1]-7.5,got[i*4+2]+((k>>1)&1)*256-199.5];light(hit,e);last=hit;stats.hits++}pending=null}
+if(!pending&&hand.path.length&&t>1){const path=hand.path,n=Math.min(PICKS,path.length),spots=Array.from({length:n},(_,i)=>path[n===1?path.length-1:Math.round(i*(path.length-1)/(n-1))]);hand.path=[path[path.length-1]];
+gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,PICKS,1);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.SCISSOR_TEST);set(pick);
+spots.forEach(([X,Y],i)=>{const cx=Math.round(X*dpr),cy=hh-1-Math.round(Y*dpr);gl.viewport(i-cx,-cy,w,hh);gl.scissor(i,0,1,1);const nx=X/innerWidth*2-1,rx=(nx+sx)/A,ny=1-Y/innerHeight*2,ry=(ny+sy)/f;const D=nz([0,1,2].map(k=>S[k]*rx+U[k]*ry+F[k])),L=Math.hypot(D[0],D[2]);
+for(let c=0;c<625;c++){const x=Math.floor(c/25)*16-192-e[0],z=(c%25)*16-192-e[2];const go=(x*D[0]+z*D[2])/L;if(go<-12||Math.abs(x*D[2]-z*D[0])/L>13)continue;for(const [s,k] of facing(c,e)){at(s);gl.drawArraysInstanced(gl.TRIANGLES,0,6,k)}}});
+gl.disable(gl.SCISSOR_TEST);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pbo);gl.readPixels(0,0,PICKS,1,gl.RGBA,gl.UNSIGNED_BYTE,0);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);pending={sync:gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),n};gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+gl.viewport(0,0,w,hh);gl.clearColor(13/255,10/255,12/255,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+const list=[];let total=0;const half=Math.atan((1+Math.abs(sx))/A)+0.05,px=hh*f/2;for(let c=0;c<625;c++){const cx=Math.floor(c/25)*16-192-e[0],cz=(c%25)*16-192-e[2],d=Math.hypot(cx,cz);if(d>R+12)continue;if(d>40){const fl=Math.hypot(F[0],F[2]);if(Math.acos(Math.min(1,(cx*F[0]+cz*F[2])/(d*fl)))>half+Math.asin(Math.min(1,30/d))+0.12)continue}const flat=Math.max(1,d-12),side=px/Math.hypot(flat,Math.max(0,e[1]-88));const v=Math.min(9,Math.ceil(Math.max(1,side*side/9.0)+0.5));for(const [s,n] of facing(c,e)){list.push([s,n,v]);total+=n*v}}
+for(const P of [solid,dots]){set(P);if(P===solid){gl.colorMask(false,false,false,false);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,4)}else{gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE)}
+for(const [s,n,v] of list){at(s);P===solid?gl.drawArraysInstanced(gl.TRIANGLES,0,6,n):gl.drawArraysInstanced(gl.POINTS,0,v,n)}}
+if(shown&&glow>0.01){gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(empty);gl.useProgram(beams.p);gl.uniformMatrix4fv(beams.u.vp,false,m);gl.uniform3fv(beams.u.eye,e);gl.uniform1f(beams.u.px,px);gl.uniform1f(beams.u.time,t);gl.uniform4f(beams.u.at,shown.at[0]+0.5,shown.at[1]+1,shown.at[2]+0.5,glow);gl.drawArrays(gl.POINTS,0,2600)}gl.disable(gl.BLEND);
+tidy();stats.frames++;stats.points=total;stats.t=t;stats.look=F;stats.eye=e;stats.angle=angle;requestAnimationFrame(draw)}
+requestAnimationFrame(draw);window.ready=true;
+</script>
