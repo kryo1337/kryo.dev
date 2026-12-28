@@ -29,9 +29,8 @@ export function createMesh(gl: WebGL2RenderingContext, { quads, count, starts, l
     const layout = gl.createVertexArray();
     gl.bindVertexArray(layout);
     for (const [index, buffer, size, type, stride, offset] of [
-      [0, faces, 3, gl.UNSIGNED_SHORT, QUAD_BYTES, 0],
-      [1, faces, 4, gl.UNSIGNED_BYTE, QUAD_BYTES, 6],
-      [2, faces, 2, gl.UNSIGNED_BYTE, QUAD_BYTES, 10],
+      [0, faces, 4, gl.UNSIGNED_SHORT, QUAD_BYTES, 0],
+      [1, faces, 4, gl.UNSIGNED_BYTE, QUAD_BYTES, 8],
       [4, touches, 4, gl.UNSIGNED_SHORT, TOUCH_BYTES, 0],
     ] as const) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
