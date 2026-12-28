@@ -6,14 +6,15 @@
   "type": "module",
   "packageManager": "bun@1.5.0",
   "scripts": {
-    "predev": "bun run assets && bun run bake:world",
+    "predev": "bun run assets && bun run bake:world && bun run bake:points",
     "dev": "bun --bun vite --configLoader native",
-    "prebuild": "bun run assets && bun run bake:world",
+    "prebuild": "bun run assets && bun run bake:world && bun run bake:points",
     "build": "NODE_ENV=production bun --bun vite build --configLoader native",
     "preview": "bun --bun vite preview --configLoader native",
     "assets": "bun scripts/build-textures.ts",
     "draw:textures": "bun scripts/draw-textures.ts",
     "bake:world": "bun scripts/bake-world.ts",
+    "bake:points": "bun scripts/bake-points.ts",
     "check:edits": "bun scripts/check-edits.ts",
     "lint": "bun --bun eslint",
     "typecheck": "bun --bun tsc --noEmit"
