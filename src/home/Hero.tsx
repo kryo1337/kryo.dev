@@ -17,7 +17,7 @@ export default function Hero({
   const terminal = useTerminal();
 
   return (
-    <header className="hero-veil relative flex min-h-[92svh] flex-col">
+    <header className="hero-veil relative flex min-h-[92svh] flex-col lg:min-h-[calc(100svh-5rem)]">
       <div className="mx-auto w-full max-w-[1600px] px-4 md:px-8">
         <div className="flex flex-wrap-reverse items-center gap-x-4 pt-2 md:pt-3">
           <TerminalCommand {...terminal} />
@@ -53,7 +53,7 @@ export default function Hero({
           <TerminalOutput {...terminal} />
         </div>
       </div>
-      <div className="mt-auto flex flex-col items-center gap-5 px-4 pt-10 pb-[7svh]">
+      <div className="relative z-10 mt-auto flex flex-col items-center gap-5 px-4 pt-10 pb-[7svh]">
         <a
           href="/world"
           aria-describedby="enter-world-tip"

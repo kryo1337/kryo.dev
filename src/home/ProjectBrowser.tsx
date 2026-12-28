@@ -191,19 +191,17 @@ export default function ProjectBrowser({
             className="hologram-picture absolute inset-0 h-full w-full bg-contain bg-center bg-no-repeat object-contain text-transparent"
           />
         </button>
-        <div className="text-veil mt-[clamp(120px,21svh,220px)] flex w-full flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-[32px] leading-none text-white">{current.title}</h3>
-            <PreviewButtons project={current} />
-          </div>
-          <div className="grid">
-            {projects.map((project, i) => (
-              <div key={project.title} className={`flex flex-col gap-3 [grid-area:1/1] ${i === selected ? "" : "invisible"}`}>
-                <p className="text-[20px] leading-tight">{project.description}</p>
-                <p className="text-[18px] leading-tight text-muted">{project.tags.join(" · ")}</p>
+        <div className="text-veil mt-[clamp(120px,21svh,220px)] grid w-full">
+          {projects.map((project, i) => (
+            <div key={project.title} className={`flex flex-col gap-3 [grid-area:1/1] ${i === selected ? "" : "invisible"}`}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-[32px] leading-none text-white">{project.title}</h3>
+                <PreviewButtons project={project} />
               </div>
-            ))}
-          </div>
+              <p className="text-[20px] leading-tight">{project.description}</p>
+              <p className="text-[18px] leading-tight text-muted">{project.tags.join(" · ")}</p>
+            </div>
+          ))}
         </div>
       </aside>
     </div>
