@@ -1,11 +1,7 @@
 import { BLOCK_IDS, BlockId, CODES } from './blocks';
+import { SIZE_X, SIZE_Y, SIZE_Z, X0, Y0, Z0 } from './size';
 
-export const X0 = -200;
-export const Y0 = -8;
-export const Z0 = -200;
-export const SIZE_X = 400;
-export const SIZE_Y = 96;
-export const SIZE_Z = 400;
+export * from './size';
 
 export interface Voxels {
   codes: Uint8Array;

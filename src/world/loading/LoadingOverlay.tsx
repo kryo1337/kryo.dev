@@ -1,13 +1,38 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useProgress } from '@react-three/drei';
-import { advanceFrontier, DONE, loadPercent, lowestState, MESHED, QUEUED, subscribeChunks } from './map/chunks';
-import { FRAMES_NEEDED, useFramesRendered, useLinked } from './scene/warmup';
-import ChunkMap from './ui/ChunkMap';
+import { advanceFrontier, chunkState, DONE, FRONTIER, GENERATED, loadPercent, lowestState, MESHED, QUEUED, subscribeChunks } from '../map/chunks';
+import { startOpening } from '../scene/opening';
+import { FRAMES_NEEDED, useFramesRendered, useLinked } from '../scene/warmup';
+import { closePointMap, openPointMap } from './pointMap';
+import { reliefOf } from './relief';
 import WorldLoader from './WorldLoader';
 
 const STAGES = ['Generating terrain', 'Generating terrain', 'Building terrain', 'Preparing spawn area', 'Preparing spawn area', 'Preparing spawn area'];
 const SETTLE_MS = 240;
-const FADE_MS = 500;
+const FADE_MS = 300;
+
+function landChunks() {
+  const landed = new Uint8Array(FRONTIER.length);
+  let frame = 0;
+  const land = () => {
+    frame = 0;
+    for (const chunk of FRONTIER) {
+      const step = chunkState(chunk) - GENERATED;
+      if (step <= landed[chunk]) continue;
+      openPointMap()?.land(chunk, step, landed[chunk] ? undefined : reliefOf(chunk));
+      landed[chunk] = step;
+    }
+  };
+  land();
+  const unsubscribe = subscribeChunks(() => {
+    frame ||= requestAnimationFrame(land);
+  });
+  return () => {
+    unsubscribe();
+    cancelAnimationFrame(frame);
+    closePointMap();
+  };
+}
 
 export default function LoadingOverlay() {
   const { progress, active, loaded, total } = useProgress();
@@ -40,7 +65,12 @@ export default function LoadingOverlay() {
   }, [framesRendered]);
 
   useEffect(() => {
+    if (!faded) return landChunks();
+  }, [faded]);
+
+  useEffect(() => {
     if (!worldReady) return;
+    startOpening();
     const timer = setTimeout(() => setFaded(true), FADE_MS);
     return () => clearTimeout(timer);
   }, [worldReady]);
@@ -50,13 +80,12 @@ export default function LoadingOverlay() {
   return (
     <div
       aria-hidden={worldReady}
-      className={`absolute inset-0 z-40 transition-opacity duration-500 ${worldReady ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+      className={`absolute inset-0 z-40 transition-opacity duration-300 ${worldReady ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
     >
       <WorldLoader
         stage={loadStage}
         detail={!assetsReady && total > 0 ? `${loaded} / ${total} files` : undefined}
         progress={percent}
-        map={<ChunkMap />}
       />
     </div>
   );
