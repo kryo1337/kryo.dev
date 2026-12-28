@@ -23,17 +23,22 @@ function enterLandscape() {
     .catch(() => {});
 }
 
-export function usePointerLock(activeProject: number | null, setActiveProject: Dispatch<SetStateAction<number | null>>) {
+export function usePointerLock(openTable: number | null, setOpenTable: Dispatch<SetStateAction<number | null>>) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [locked, setLocked] = useState(false);
   const [resumeHint, setResumeHint] = useState(false);
   const lockChangeAt = useRef(0);
   const plainLock = useRef(false);
 
+  const refuse = useCallback(() => {
+    setResumeHint(true);
+    setOpenTable(null);
+  }, [setOpenTable]);
+
   const requestLock = useCallback(() => {
     if (TOUCH) {
       setLocked(true);
-      setActiveProject(null);
+      setOpenTable(null);
       if (getSettings().fullscreenOnPlay && !document.fullscreenElement) enterLandscape();
       return;
     }
@@ -47,10 +52,10 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
       try {
         p = el.requestPointerLock();
       } catch {
-        setResumeHint(true);
+        refuse();
         return;
       }
-      if (p?.then) p.then(fullscreen, () => setResumeHint(true));
+      if (p?.then) p.then(fullscreen, refuse);
       else fullscreen();
     };
     if (plainLock.current) {
@@ -75,9 +80,9 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
         plain();
         return;
       }
-      setResumeHint(true);
+      refuse();
     });
-  }, [setActiveProject]);
+  }, [refuse, setOpenTable]);
 
   const releaseLock = useCallback(() => {
     if (TOUCH) setLocked(false);
@@ -104,7 +109,7 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
     lockChangeAt.current = performance.now();
     if (document.pointerLockElement) {
       setLocked(true);
-      setActiveProject(null);
+      setOpenTable(null);
       setResumeHint(false);
     } else {
       setLocked(false);
@@ -127,8 +132,8 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
       if (!e.repeat && performance.now() - lockChangeAt.current > 150) document.exitPointerLock();
       return;
     }
-    if (activeProject !== null) {
-      setActiveProject(null);
+    if (openTable !== null) {
+      setOpenTable(null);
       setResumeHint(true);
       relockPending.current = true;
       return;
@@ -144,7 +149,7 @@ export function usePointerLock(activeProject: number | null, setActiveProject: D
     }
     const armed = escapeArmed.current;
     escapeArmed.current = false;
-    if (armed && !locked && activeProject === null && performance.now() - lockChangeAt.current > 300) requestLock();
+    if (armed && !locked && openTable === null && performance.now() - lockChangeAt.current > 300) requestLock();
   });
 
   useEffect(() => {
