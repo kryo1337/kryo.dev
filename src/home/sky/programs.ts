@@ -231,8 +231,8 @@ uniform float grain;
 flat out vec3 ink;
 void main() {
   gl_Position = view * vec4(spot.xyz, 1.0);
-  gl_PointSize = max(1.0, floor(clamp(focal / distance(spot.xyz, eye) * 0.3, 2.0 * grain, 5.0 * grain) * mix(1.0, 0.45, trail.x) + 0.5));
-  ink = mix(vec3(1.0, 0.62, 0.6), vec3(1.0, 0.105, 0.205), min(1.0, trail.x * 4.0)) * spot.w * pow(1.0 - trail.x, 1.4);
+  gl_PointSize = max(1.0, floor(clamp(focal / distance(spot.xyz, eye) * 0.2, 1.5 * grain, 3.0 * grain) * mix(1.0, 0.45, trail.x) + 0.5));
+  ink = mix(vec3(1.0, 0.3, 0.36), vec3(1.0, 0.105, 0.205), min(1.0, trail.x * 4.0)) * spot.w * (1.0 - trail.x);
 }`;
 
 const MOTE_VERTEX = `#version 300 es
