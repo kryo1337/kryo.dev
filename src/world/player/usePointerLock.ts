@@ -35,6 +35,8 @@ export function usePointerLock(openTable: number | null, setOpenTable: Dispatch<
     setOpenTable(null);
   }, [setOpenTable]);
 
+  const awaitRefusal = useCallback(() => document.addEventListener('pointerlockerror', refuse, { once: true }), [refuse]);
+
   const requestLock = useCallback(() => {
     if (TOUCH) {
       setLocked(true);
@@ -56,7 +58,10 @@ export function usePointerLock(openTable: number | null, setOpenTable: Dispatch<
         return;
       }
       if (p?.then) p.then(fullscreen, refuse);
-      else fullscreen();
+      else {
+        awaitRefusal();
+        fullscreen();
+      }
     };
     if (plainLock.current) {
       plain();
@@ -71,6 +76,7 @@ export function usePointerLock(openTable: number | null, setOpenTable: Dispatch<
     }
     if (!p?.then) {
       plainLock.current = true;
+      awaitRefusal();
       fullscreen();
       return;
     }
@@ -82,7 +88,7 @@ export function usePointerLock(openTable: number | null, setOpenTable: Dispatch<
       }
       refuse();
     });
-  }, [refuse, setOpenTable]);
+  }, [awaitRefusal, refuse, setOpenTable]);
 
   const releaseLock = useCallback(() => {
     if (TOUCH) setLocked(false);

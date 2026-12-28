@@ -28,7 +28,7 @@ const vec3 DARK = vec3(0.051, 0.039, 0.047);
 const vec3 PALE = vec3(0.93, 0.88, 0.89);
 const vec3 RED = vec3(1.0, 0.133, 0.278);
 
-float depthAt(ivec2 at) { return texelFetch(depths, clamp(at, ivec2(0), ivec2(size) - 1), 0).r; }
+float depthAt(ivec2 at) { return texelFetch(depths, at, 0).r; }
 
 vec3 placeOf(ivec2 at, float depth) {
   vec4 p = unproject * vec4((vec2(at) + 0.5) / size * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -42,7 +42,7 @@ float random(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 4375
 vec3 shorter(vec3 a, vec3 b) { return dot(a, a) < dot(b, b) ? a : b; }
 
 void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy);
+  ivec2 at = clamp(ivec2(gl_FragCoord.xy), ivec2(1), ivec2(size) - 2);
   float depth = depthAt(at);
   vec3 p = placeOf(at, depth);
   float far = distance(p, eye);

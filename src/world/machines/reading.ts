@@ -35,7 +35,7 @@ export function openHologram(machine: MachineSpot, placed: Layout) {
   layout = placed;
   changedAt = performance.now() - (still ? 1 : from) * OPEN_MS;
   opened = true;
-  covered = false;
+  covered = still;
 }
 
 export function closeHologram() {
@@ -44,6 +44,8 @@ export function closeHologram() {
   opened = false;
   covered = false;
 }
+
+export const isReading = () => opened && progress() === 1;
 
 export function placeHologram(placed: Layout) {
   layout = placed;

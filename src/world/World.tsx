@@ -84,7 +84,7 @@ export default function World() {
   };
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    if (isBound('interact', e.code)) inspect(near);
+    if (isBound('interact', e.code) && !e.repeat) inspect(near);
   });
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { type CSSProperties, lazy, type ReactNode, Suspense, type SyntheticEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import type { Project } from '@/projects';
+import { type Project, screenImage } from '@/projects';
 import { statusLabels } from '@/ui/status';
 import type { MachineSpot } from '../map';
 import { isBound } from '../player/controls';
@@ -7,7 +7,6 @@ import { keyLabel, useSettings } from '../player/settings';
 import { TOUCH } from '../player/touch';
 import { SCREEN_PADDING } from '../ui/Menu';
 import { closeHologram, coverShot, type Layout, openHologram, placeHologram } from './reading';
-import { screenImage } from './screens';
 
 const ImageLightbox = lazy(() => import('@/ui/ImageLightbox'));
 
@@ -18,9 +17,12 @@ const FULL = `${BUTTON} cursor-pointer border-[#ffd08a] bg-[#ffb35c] text-[#1c0e
 const OFF = `${BUTTON} cursor-not-allowed border-[#ffb35c]/20 text-[#ffeccb]/40`;
 const FOCUS = 'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe3b0]';
 
-function coverWhenShown({ currentTarget }: SyntheticEvent<HTMLImageElement>) {
-  if (currentTarget.complete && !currentTarget.getAnimations().length) coverShot();
-}
+const CONTROLS = 'a, button';
+const PRESSES = ['Enter', 'NumpadEnter', 'Space'];
+
+const pressesControl = ({ code, target }: KeyboardEvent) => PRESSES.includes(code) && target instanceof Element && target.closest(CONTROLS) !== null;
+
+const showSmallPicture = ({ currentTarget }: SyntheticEvent<HTMLImageElement>) => currentTarget.removeAttribute('srcset');
 
 const appear = (order: number) => ({ '--order': order }) as CSSProperties;
 
@@ -39,6 +41,7 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
   const view = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLButtonElement>(null);
+  const pressedOutside = useRef(false);
   const screen = screenImage(project.image);
 
   useLayoutEffect(() => {
@@ -59,7 +62,10 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const escape = e.code === 'Escape';
-    if (isBound('interact', e.code) && !zoomed && !e.repeat) onClose();
+    if (isBound('interact', e.code) && !zoomed && !e.repeat && !pressesControl(e)) {
+      e.stopPropagation();
+      onClose();
+    }
     if (!escape || !(zoomed || e.repeat)) return;
     e.stopPropagation();
     if (!e.repeat) setZoomed(false);
@@ -83,7 +89,12 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
         ref={view}
         inert={zoomed}
         className={`${SCREEN_PADDING} absolute inset-0 z-30 flex items-center justify-center overflow-hidden`}
-        onClick={onClose}
+        onPointerDown={(e) => {
+          pressedOutside.current = e.target === e.currentTarget;
+        }}
+        onClick={(e) => {
+          if (pressedOutside.current && e.target === e.currentTarget) onClose();
+        }}
       >
         <div
           ref={panel}
@@ -91,7 +102,6 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
           aria-modal="true"
           aria-labelledby="project-title"
           tabIndex={-1}
-          onClick={(e) => e.stopPropagation()}
           className="world-hologram relative flex max-h-full w-full max-w-[min(2240px,150dvh)] flex-col text-[#f3e2c6] outline-none max-lg:max-w-[1000px]"
         >
           <div className="world-hologram-part flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 pt-5 pb-4 tall:px-9 tall:pt-8 max-md:px-4 max-md:pt-4 max-md:pb-3 short:pt-3 short:pb-2" style={appear(0)}>
@@ -121,9 +131,10 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
                 srcSet={`${screen} 960w, ${project.image} 1920w`}
                 sizes="(min-width: 64rem) min(1230px, 95dvh, 62vw), 95vw"
                 alt=""
-                onLoad={coverWhenShown}
-                onAnimationEnd={coverWhenShown}
-                className="world-hologram-picture absolute inset-0 h-full w-full object-contain"
+                onError={showSmallPicture}
+                onAnimationEnd={coverShot}
+                className="world-hologram-picture absolute inset-0 h-full w-full bg-contain bg-center bg-no-repeat object-contain"
+                style={{ backgroundImage: `url(${screen})` }}
               />
             </button>
             <div className="flex min-w-0 flex-col gap-4 tall:gap-6 short:gap-2.5">
