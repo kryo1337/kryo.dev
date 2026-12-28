@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, NearestFilter, ShaderMaterial, SRGBColorSpace, Texture } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, NearestFilter, ShaderMaterial, SRGBColorSpace, Texture, Vector2, Vector3, Vector4 } from 'three';
 import type { Project } from '@/projects';
 import { statusLabels } from '@/ui/status';
 import { INVERSE_ACES_GLSL } from '../render/inverse-aces';
@@ -28,43 +28,66 @@ void main() {
 const PANEL_FRAGMENT = `
 uniform sampler2D uShot;
 uniform sampler2D uInfo;
-uniform float uAspect;
+uniform vec2 uSize;
+uniform vec4 uShotBox;
+uniform vec3 uFrame;
+uniform float uShown;
+uniform float uFolded;
+uniform float uSlip;
 uniform float uNear;
 uniform float uTime;
 varying vec2 vUv;
 ${INVERSE_ACES_GLSL}
-const vec2 SIZE = vec2(${PANEL.width.toFixed(3)}, ${PANEL_HEIGHT.toFixed(3)});
-const float INFO = ${PANEL.info.toFixed(3)};
+const vec2 INFO = vec2(${PANEL.width.toFixed(3)}, ${PANEL.info.toFixed(3)});
 const vec3 GOLD = vec3(1.0, 0.62, 0.22);
 const vec3 PALE = vec3(1.0, 0.86, 0.6);
 
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+bool inside(vec2 p) {
+  return all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0)));
+}
+
 void main() {
-  vec2 at = vUv * SIZE;
-  vec2 edge = min(at, SIZE - at);
+  vec2 at = (vUv - 0.5) * uSize;
+  vec2 edge = uSize * 0.5 - abs(at);
   float border = min(edge.x, edge.y);
+  float low = at.y + uSize.y * 0.5;
+  vec2 row = vec2(floor(low * 16.0), floor(uTime * 24.0));
+  vec2 from = at + vec2((hash(row) - 0.5) * step(0.72, hash(row + 9.0)) * uSlip * 0.5, 0.0);
   vec3 col = vec3(0.012, 0.007, 0.005);
-  if (at.y < INFO) {
-    col += texture2D(uInfo, vec2(vUv.x, at.y / INFO)).rgb;
-  } else {
-    vec2 room = vec2(SIZE.x, SIZE.y - INFO) - 0.12;
-    vec2 fit = room.x / room.y > uAspect ? vec2(room.y * uAspect, room.y) : vec2(room.x, room.x / uAspect);
-    vec2 p = (at - vec2(SIZE.x * 0.5, INFO + (SIZE.y - INFO) * 0.5)) / fit + 0.5;
-    if (all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0)))) col = texture2D(uShot, p).rgb * mix(0.86, 1.0, uNear);
-  }
-  float line = 0.94 + 0.06 * smoothstep(0.25, 0.75, abs(fract(at.y * 44.0 - uTime * 0.6) * 2.0 - 1.0));
+  vec2 info = vec2(from.x / INFO.x + 0.5, low / INFO.y);
+  if (inside(info)) col += texture2D(uInfo, info).rgb * uFolded;
+  vec2 shot = (from - uShotBox.xy) / uShotBox.zw + 0.5;
+  if (inside(shot)) col = mix(col, texture2D(uShot, shot).rgb * mix(0.86, 1.0, uNear), uShown);
+  col += GOLD * uSlip * (0.3 * exp(-border * 20.0) + 0.03 * hash(row + 3.0));
+  float line = 0.94 + 0.06 * smoothstep(0.25, 0.75, abs(fract(low * 44.0 - uTime * 0.6) * 2.0 - 1.0));
   col *= line;
-  float rule = step(abs(at.y - INFO), 0.008);
-  float frame = step(border, mix(0.014, 0.024, uNear));
-  float corner = step(border, 0.034) * step(max(edge.x, edge.y), mix(0.18, 0.34, uNear));
+  float rule = step(abs(low - INFO.y), 0.008) * uFolded;
+  float frame = step(border, uFrame.x);
+  float corner = step(border, uFrame.y) * step(max(edge.x, edge.y), uFrame.z);
   vec3 glow = mix(GOLD * 0.75, PALE, uNear);
   col = mix(col, glow, max(max(frame, corner), rule * 0.6));
   gl_FragColor = vec4(inverseAces(col), 1.0);
 }
 `;
 
-export const createPanelMaterial = (shot: Texture, info: Texture, aspect = 1.6) =>
+export const createPanelMaterial = (shot: Texture, info: Texture) =>
   new ShaderMaterial({
-    uniforms: { uShot: { value: shot }, uInfo: { value: info }, uAspect: { value: aspect }, uNear: { value: 0 }, uTime: TIME },
+    uniforms: {
+      uShot: { value: shot },
+      uInfo: { value: info },
+      uSize: { value: new Vector2(PANEL.width, PANEL_HEIGHT) },
+      uShotBox: { value: new Vector4() },
+      uFrame: { value: new Vector3() },
+      uShown: { value: 1 },
+      uFolded: { value: 1 },
+      uSlip: { value: 0 },
+      uNear: { value: 0 },
+      uTime: TIME,
+    },
     vertexShader: PANEL_VERTEX,
     fragmentShader: PANEL_FRAGMENT,
     transparent: true,
@@ -86,7 +109,7 @@ void main() {
   float side = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
   float rays = 0.65 + 0.35 * sin(vUv.x * 70.0 + sin(uTime * 0.8) * 2.0);
   float fall = mix(1.0, 0.25, vUv.y);
-  gl_FragColor = vec4(vec3(1.0, 0.5, 0.16) * side * rays * fall * mix(0.45, 0.95, uNear), 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.5, 0.16) * side * rays * fall * (0.45 + 0.5 * uNear), 1.0);
 }
 `;
 

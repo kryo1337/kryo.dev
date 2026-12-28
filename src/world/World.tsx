@@ -54,8 +54,8 @@ export default function World() {
     return mapVersions();
   });
   const [near, setNear] = useState<number | null>(null);
-  const [activeProject, setActiveProject] = useState<number | null>(null);
-  const { canvasRef, locked, resumeHint, requestLock, releaseLock } = usePointerLock(activeProject, setActiveProject);
+  const [openTable, setOpenTable] = useState<number | null>(null);
+  const { canvasRef, locked, resumeHint, requestLock, releaseLock } = usePointerLock(openTable, setOpenTable);
   const [started, setStarted] = useState(false);
   const [arrival, setArrival] = useState<Arrival | null>(null);
   if (locked && !started) setStarted(true);
@@ -73,8 +73,8 @@ export default function World() {
   useEffect(() => installMouseLook(), []);
 
   const inspect = (machine: number | null) => {
-    if (!locked || machine === null || activeProject !== null) return;
-    setActiveProject(WORLD.machines[machine].projectIndex);
+    if (!locked || machine === null || openTable !== null) return;
+    setOpenTable(machine);
     releaseLock();
   };
 
@@ -105,7 +105,7 @@ export default function World() {
         <Atmosphere versions={versions} onSun={setSunRef} />
         <BlockHighlight ref={highlightRef} />
         {sun && <Effects sun={sun} onComposer={setComposer} />}
-        {TOUCH && <AdaptiveResolution active={locked && activeProject === null} onScale={setScale} />}
+        {TOUCH && <AdaptiveResolution active={locked && openTable === null} onScale={setScale} />}
         <Warmup composer={composer} mounted={mounted} />
 
         <Suspense fallback={null}>
@@ -117,7 +117,7 @@ export default function World() {
           <Machines near={near} />
 
           <Player
-            active={locked && activeProject === null}
+            active={locked && openTable === null}
             arrival={arrival}
             buildMode={building}
             selectedBlock={PALETTE[selected]}
@@ -137,21 +137,15 @@ export default function World() {
 
       {locked && (
         <Hud
-          prompt={near !== null && activeProject === null ? personalProjects[WORLD.machines[near].projectIndex].title : null}
+          prompt={near !== null && openTable === null ? personalProjects[WORLD.machines[near].projectIndex].title : null}
           buildMode={building}
           selected={selected}
           onInspect={() => inspect(near)}
         />
       )}
 
-      {activeProject !== null && (
-        <ProjectPanel
-          project={personalProjects[activeProject]}
-          onClose={() => {
-            setActiveProject(null);
-            requestLock();
-          }}
-        />
+      {openTable !== null && (
+        <ProjectPanel machine={WORLD.machines[openTable]} project={personalProjects[WORLD.machines[openTable].projectIndex]} onClose={requestLock} />
       )}
 
       {BUILD_ENABLED && dialog === 'problems' && <ProblemsDialog onBack={requestLock} />}
@@ -167,9 +161,9 @@ export default function World() {
         />
       )}
 
-      {!locked && !dialog && activeProject === null && resumeHint && <ResumeHint onResume={requestLock} />}
+      {!locked && !dialog && openTable === null && resumeHint && <ResumeHint onResume={requestLock} />}
 
-      {!locked && !dialog && activeProject === null && !resumeHint && (
+      {!locked && !dialog && openTable === null && !resumeHint && (
         <PauseMenu
           onPlay={requestLock}
           onSpawn={() => arrive(null)}
