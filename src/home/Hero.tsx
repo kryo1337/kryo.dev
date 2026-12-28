@@ -3,7 +3,6 @@ import { buttonClass } from "@/ui/Button";
 import { TOOLTIP } from "@/ui/styles";
 import { TerminalCommand, TerminalOutput, useTerminal } from "./HeroTerminal";
 
-const DUNES = [1920, 2560, 3840].map((width) => `/images/world-dunes-${width}.avif ${width}w`).join(", ");
 const SCENES = [
   {
     name: "hall",
@@ -25,24 +24,22 @@ function onLoad(notify: () => void) {
 
 const isLoaded = () => document.readyState === "complete";
 
-export default function Hero({ onContact }: { onContact: () => void }) {
+export default function Hero({
+  playing,
+  onToggleMotion,
+  onContact,
+}: {
+  playing: boolean;
+  onToggleMotion: () => void;
+  onContact: () => void;
+}) {
   const terminal = useTerminal();
   const { run } = terminal;
   const glintDelay = { animationDelay: run ? "0s" : "1.5s" };
   const loaded = useSyncExternalStore(onLoad, isLoaded, () => false);
 
   return (
-    <header className="relative isolate overflow-hidden border-b border-border-subtle bg-[#2b1408] [--muted:#c2ab99]">
-      <img
-        src="/images/world-dunes-1920.avif"
-        srcSet={DUNES}
-        sizes="100vw"
-        alt=""
-        fetchPriority="high"
-        decoding="async"
-        className="absolute inset-0 -z-20 h-full w-full object-cover object-[45%_36%] lg:object-[50%_-13.3vw]"
-      />
-      <div aria-hidden="true" className="hero-overlay absolute inset-0 -z-10" />
+    <header className="hero-veil relative [--muted:#9d989e]">
       <div className="mx-auto max-w-[1600px] px-4 md:px-8">
         <div className="flex flex-wrap-reverse items-center gap-x-4 pt-2 md:pt-3">
           <TerminalCommand {...terminal} />
@@ -63,6 +60,9 @@ export default function Hero({ onContact }: { onContact: () => void }) {
             </a>
             <button type="button" onClick={onContact} className="link-tui">
               [contact]
+            </button>
+            <button type="button" onClick={onToggleMotion} aria-label={`${playing ? "pause" : "play"} the background motion`} className="link-tui">
+              [{playing ? "pause" : "play"}]
             </button>
           </nav>
         </div>

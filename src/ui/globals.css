@@ -21,13 +21,13 @@
 }
 
 html {
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
 }
 
  :root {
    --font-minecraft: "Press Start 2P", "Press Start 2P Fallback";
    --font-tui: "VT323", "VT323 Fallback";
-   --background: #111214;
+   --background: #0d0a0c;
    --bg-elevated: #181a1d;
    --bg-elevated-2: #1f2226;
    --foreground: #d4d4d4;
@@ -55,7 +55,7 @@ html {
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #111214;
+    --background: #0d0a0c;
     --foreground: #d4d4d4;
   }
 }
@@ -131,15 +131,12 @@ body {
   outline-offset: 2px;
 }
 
-.hero-overlay {
-  background: rgb(92 66 50);
-  mix-blend-mode: multiply;
+.hero-veil {
+  background: radial-gradient(120% 130% at 0 0, rgb(8 6 7 / 0.82), rgb(8 6 7 / 0.55) 34%, transparent 66%);
 }
 
-@media (width >= 64rem) {
-  .hero-overlay {
-    background: linear-gradient(90deg in oklab, rgb(78 56 44), rgb(92 66 48) calc(max(0px, 50% - 48rem) + 36rem), rgb(196 138 84) max(60%, 52rem), rgb(150 104 70));
-  }
+.soft-veil {
+  background: linear-gradient(transparent, rgb(8 6 7 / 0.72) 72px);
 }
 
 .cursor-blink {
