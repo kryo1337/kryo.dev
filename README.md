@@ -4,6 +4,8 @@ My portfolio: a project list, and a Minecraft world where each project is a holo
 
 **https://kryo.dev**
 
+![The home page: the desert palace drawn with points of light](public/images/home.avif)
+
 ![The desert world under an eclipsed sun](public/images/world-dunes-1920.avif)
 
 <p>

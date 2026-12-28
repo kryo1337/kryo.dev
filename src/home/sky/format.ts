@@ -5,7 +5,7 @@ export const UNIT = 16;
 export const CHUNK = 16;
 export const CHUNKS = SIDE / CHUNK;
 export const FACES = 6;
-export const RUNS = CHUNKS * CHUNKS * FACES;
+const RUNS = CHUNKS * CHUNKS * FACES;
 export const QUAD_BYTES = 12;
 
 export const TEXELS = 16;
@@ -33,7 +33,7 @@ export interface Cloud {
   filled: Uint8Array;
 }
 
-export interface Encoded {
+interface Encoded {
   shapes: number[][];
   counts: Uint8Array;
   heights: Uint8Array;

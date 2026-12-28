@@ -55,7 +55,7 @@ flat in vec3 ink;
 out vec4 color;
 void main() { color = vec4(ink, 1.0); }`;
 
-export interface PointMap {
+interface PointMap {
   canvas: HTMLCanvasElement;
   place: (box: DOMRect) => void;
   land: (chunk: number, step: number, shape?: Uint8Array) => void;

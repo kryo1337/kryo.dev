@@ -16,7 +16,7 @@ const RING_LIFE = 3;
 
 type Point = [x: number, y: number, ring: boolean];
 
-export interface Touch {
+interface Touch {
   point: (x: number, y: number, move: boolean) => void;
   ring: (x: number, y: number) => void;
   out: () => void;
