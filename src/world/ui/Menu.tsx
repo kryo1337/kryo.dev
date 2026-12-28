@@ -6,8 +6,8 @@ export const SCREEN_PADDING =
   '[--pad:1.5rem] max-md:[--pad:0.75rem] [@media(max-height:500px)]:[--pad:0.75rem] px-[max(var(--pad),env(safe-area-inset-left),env(safe-area-inset-right))] pt-[max(var(--pad),env(safe-area-inset-top))] pb-[max(var(--pad),env(safe-area-inset-bottom))]';
 
 const LOOK = {
-  dark: 'opacity-0',
-  opening: 'transition-opacity delay-[600ms] duration-[400ms]',
+  dark: 'invisible opacity-0',
+  opening: 'transition-[opacity,visibility] delay-[600ms] duration-[400ms]',
   open: 'bg-[#08080c]/55 transition-[background-color,backdrop-filter] duration-500 pointer-fine:backdrop-blur-[3px]',
 };
 

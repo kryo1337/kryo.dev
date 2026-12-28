@@ -12,6 +12,7 @@ export interface Project {
 }
 
 export const thumbImage = (image: string) => image.replace('/images/', '/images/thumbs/');
+export const screenImage = (image: string) => image.replace('/images/', '/images/screens/');
 
 export const personalProjects: Project[] = [
   {

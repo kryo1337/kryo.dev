@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useLoader } from '@react-three/fiber';
 import { AlwaysDepth, Group, LessEqualDepth, MathUtils, Mesh, ShaderMaterial, SRGBColorSpace, TextureLoader } from 'three';
-import type { Project } from '@/projects';
+import { type Project, screenImage } from '@/projects';
 import type { MachineSpot } from '../map';
 import { beamGeometry, createBeamMaterial, createPanelMaterial, infoTexture, PANEL, PANEL_HEIGHT, TABLE_TOP } from './hologram';
 import { usePixelFont } from './pixelFont';
 import { type Box, unfoldingOf } from './reading';
-import { screenImage } from './screens';
 
 const TURN_SPEED = 5;
 const GLOW_SPEED = 7;
