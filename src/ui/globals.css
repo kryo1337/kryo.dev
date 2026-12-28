@@ -123,8 +123,9 @@ body {
   inset: -6rem 0 0;
   z-index: -1;
   pointer-events: none;
+  --rise: 14rem;
   background: rgb(9 6 8 / 0.5);
-  mask-image: linear-gradient(transparent, #000 8.5rem, #000 calc(100% - 4rem), transparent);
+  mask-image: linear-gradient(transparent, #000 var(--rise), #000 calc(100% - 4rem), transparent);
 }
 
 .project-row-on {
@@ -252,6 +253,7 @@ body {
 
 @media (width >= 64rem) {
   .projects-veil::before {
+    --rise: 8.5rem;
     background: linear-gradient(90deg, rgb(9 6 8 / 0.92) 34%, rgb(9 6 8 / 0.8) 48%, rgb(9 6 8 / 0.24) 60%, transparent 72%);
   }
 }
