@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { type Camera, MathUtils, type Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { useBlockEditing } from '../build/useBlockEditing';
 import { arrivalPose } from '../machines/arrival';
+import { moveToHologram } from '../machines/reading';
 import { tappedTable } from '../machines/tap';
 import { type BlockId, SPAWN, WORLD } from '../map';
 import { createPlayerState, eyePosition, fovMultiplier, TICK_SECONDS, viewBob } from '../physics/mc189';
@@ -142,7 +143,9 @@ export default function Player({
     }
 
     if (getSettings().viewBobbing) bobCamera(camera, player, alpha);
-    if (camera instanceof PerspectiveCamera) updateFov(camera, player, eye, alpha, stepZoom(active && isZooming(), delta));
+    if (!(camera instanceof PerspectiveCamera)) return;
+    updateFov(camera, player, eye, alpha, stepZoom(active && isZooming(), delta));
+    moveToHologram(camera);
   });
 
   return null;

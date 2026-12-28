@@ -1,6 +1,7 @@
 /node_modules/
 /dist/
 /public/world/
+/src/home/sky/points.bin
 
 .env*
 *.pem

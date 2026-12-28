@@ -125,11 +125,15 @@ function Typed({ text, at }: { text: string; at: number }) {
 const CURSOR = "inline-block h-[0.85em] w-[0.45em] bg-foreground";
 const PROMPT_SIZE = "text-[length:min(20px,5.6vw)]";
 
+function Prompt() {
+  return <span className="text-mauve">[kryo@dev ~]$</span>;
+}
+
 export function TerminalCommand({ run }: Terminal) {
   const { command } = screenOf(run);
   return (
     <p key={run} className={`whitespace-pre text-muted max-md:w-full ${PROMPT_SIZE}`}>
-      [kryo@dev ~]$ <Typed text={command} at={START_MS} />
+      <Prompt /> <Typed text={command} at={START_MS} />
       <span aria-hidden="true" className={`term-until ${CURSOR} align-middle`} style={delay(outputAt(command, 0))} />
     </p>
   );
@@ -174,9 +178,9 @@ function Fastfetch() {
       <Line
         command="fastfetch"
         line={0}
-        className="shrink-0 border-2 border-black shadow-[0_0_0_2px_#3b3b4a] max-md:float-left max-md:mt-0.5 max-md:mr-4 max-md:ml-0.5"
+        className="shrink-0 max-md:float-left max-md:mt-0.5 max-md:mr-4"
       >
-        <img src="/images/kryo.webp" alt="" width={256} height={256} decoding="async" className="block max-md:size-20" />
+        <img src="/images/kryo.webp" alt="" width={256} height={256} decoding="async" className="block grayscale transition-[filter] duration-300 hover:grayscale-0 max-md:size-20" />
       </Line>
       <div>
         <Line command="fastfetch" line={0} className="text-foreground">
@@ -230,7 +234,7 @@ export function TerminalOutput({ run, clearing, onHold }: LiveTerminal) {
         className={`term-print mt-4 whitespace-pre text-muted ${PROMPT_SIZE}`}
         style={delay(outputAt(command, lines))}
       >
-        [kryo@dev ~]$ {clearing && <Typed text="clear" at={0} />}
+        <Prompt /> {clearing && <Typed text="clear" at={0} />}
         <span className={`cursor-blink align-middle ${CURSOR}`} />
       </p>
     </div>

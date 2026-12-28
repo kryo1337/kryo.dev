@@ -1,7 +1,7 @@
 import { decodeWorld, WORLD_URL } from './worldgen/bake';
 import { openMesher } from './render/mesh-client';
 import { buildMeshes, takeReleased } from './render/sectors';
-import { advance, chunkState, FRONTIER, GENERATED, MESHED, paintChunk, runSliced } from './map/chunks';
+import { advance, FRONTIER, GENERATED, MESHED, runSliced } from './map/chunks';
 import { fillWorld, finishWorld, indexWorld } from './map/world-data';
 import { loadScenery } from './scene/scenery-client';
 
@@ -11,30 +11,15 @@ const BAKED =
 
 let bake: ArrayBuffer | null = null;
 
-function generated(chunk: number) {
-  paintChunk(chunk);
-  advance(chunk, GENERATED);
-}
-
-function meshed(chunk: number) {
-  paintChunk(chunk);
-  advance(chunk, MESHED);
-}
-
-function* paintRest(): Generator<void, void> {
-  for (const chunk of FRONTIER) {
-    if (chunkState(chunk) >= GENERATED) continue;
-    generated(chunk);
-    yield;
-  }
-}
+const generated = () => FRONTIER.forEach((chunk) => advance(chunk, GENERATED));
+const meshed = (chunk: number) => advance(chunk, MESHED);
 
 async function generate() {
   const { generateWorld } = await import('./worldgen/generate');
   function* steps(): Generator<void, void> {
     yield* generateWorld();
     loadScenery();
-    yield* paintRest();
+    generated();
     yield* buildMeshes(FRONTIER, meshed);
   }
   await runSliced(steps());
@@ -60,7 +45,8 @@ async function loadBaked() {
     console.warn('The baked world did not load, generating it instead.', error);
     return generate();
   }
-  await Promise.all([runSliced(paintRest()), mesh(bake, mesher)]);
+  generated();
+  await mesh(bake, mesher);
 }
 
 async function mesh(bytes: ArrayBuffer, mesher = openMesher()) {

@@ -1,13 +1,17 @@
 import { Component, lazy, type ReactNode, Suspense, useSyncExternalStore } from 'react';
-import WorldLoader from './WorldLoader';
+import WorldLoader from './loading/WorldLoader';
 import Panel from '@/ui/Panel';
 import { Button, LinkButton } from '@/ui/Button';
-import { tiledBackground } from '@/ui/styles';
+import { TITLE } from '@/ui/styles';
 
-const World = lazy(() => import('./World'));
+const painted = () =>
+  new Promise<void>((resolve) => {
+    if (document.hidden) resolve();
+    else requestAnimationFrame(() => setTimeout(resolve));
+  });
+
+const World = lazy(() => painted().then(() => import('./World')));
 const BOOT_SCREEN = <WorldLoader stage="Loading game files" progress={0} />;
-
-const BACKGROUND = tiledBackground('dirt', 0.74);
 
 const subscribe = () => () => {};
 
@@ -21,8 +25,8 @@ class CrashScreen extends Component<{ children: ReactNode }, { crashed: boolean 
   render() {
     if (!this.state.crashed) return this.props.children;
     return (
-      <div style={BACKGROUND} className="fixed inset-0 flex flex-col items-center justify-center gap-8 p-6">
-        <h1 className="text-center font-minecraft text-[24px] leading-none text-mauve [text-shadow:3px_3px_0_#420812]">
+      <div className="fixed inset-0 flex bg-background flex-col items-center justify-center gap-8 p-6">
+        <h1 className={`${TITLE} text-center text-[24px]`}>
           kryo&apos;s world
         </h1>
         <Panel title="The world crashed" className="w-full max-w-sm">

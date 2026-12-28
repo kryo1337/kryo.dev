@@ -2,6 +2,7 @@ import {
   BackSide,
   BufferGeometry,
   DataArrayTexture,
+  DoubleSide,
   Group,
   InstancedMesh,
   Material,
@@ -50,6 +51,7 @@ export function createStandIns(): StandIns {
   );
   const shadows = new Group().add(
     shadow(mesh(solid), createSolidDepthMaterial()),
+    shadow(mesh(new MeshBasicMaterial({ shadowSide: DoubleSide })), createSolidDepthMaterial()),
     shadow(mesh(cutout), createCutoutDepthMaterial()),
     shadow(instanced(lanterns.frame))
   );
