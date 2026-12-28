@@ -11,6 +11,12 @@ const SMOOTH_MS = 1000 / 45;
 const POOR_MS = 1000 / 24;
 const LEAST_DETAIL = 0.2;
 const HELPED = 0.9;
+const CAPPED_MS = 1000 / 30;
+const AIM_DELAY = 140;
+const LEAVE_MS = 1450;
+const CONTROLS = 'a, button, [role=dialog]';
+const TABLE_DROP = 0.14;
+const LOWEST_ANCHOR = 0.7;
 const PHONE = { detail: 0.5, ratio: 1.6 };
 
 function loadCloud(signal: AbortSignal): Promise<Cloud> {
@@ -33,10 +39,13 @@ function loadCloud(signal: AbortSignal): Promise<Cloud> {
 
 export interface Show {
   setPlaying: (playing: boolean) => void;
+  aim: (project: number | null) => void;
+  leave: () => number;
+  enter: () => void;
   stop: () => void;
 }
 
-export function startSky(canvas: HTMLCanvasElement, playing: boolean): Show | null {
+export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | null, playing: boolean): Show | null {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const context = gl;
@@ -52,6 +61,8 @@ export function startSky(canvas: HTMLCanvasElement, playing: boolean): Show | nu
   let frame = 0;
   let before = 0;
   let measured = { from: 0, frames: 0 };
+  let aimed: number | null = null;
+  let waiting = 0;
 
   const moving = () => playing && !tooSlow;
 
@@ -60,20 +71,34 @@ export function startSky(canvas: HTMLCanvasElement, playing: boolean): Show | nu
     sky?.resize(canvas.clientWidth, canvas.clientHeight, ratio);
   }
 
+  function anchor() {
+    const box = hologram()?.getBoundingClientRect();
+    if (!sky || !box) return;
+    const x = ((box.left + box.right) / canvas.clientWidth) - 1;
+    const y = 1 - 2 * (box.bottom / canvas.clientHeight + TABLE_DROP);
+    sky.anchor = [x, Math.min(LOWEST_ANCHOR, Math.max(-LOWEST_ANCHOR, y))];
+  }
+
   function follow() {
+    if (!sky || !moving()) return;
     const room = document.documentElement.scrollHeight - window.innerHeight;
-    if (sky && moving()) sky.scroll = Math.min(1, Math.max(0, window.scrollY / Math.max(1, room)));
+    sky.scroll = Math.min(1, Math.max(0, window.scrollY / Math.max(1, room)));
+    anchor();
   }
 
   function hold() {
     if (!sky) return;
-    sky.land();
+    anchor();
+    sky.settle();
     sky.detail = fullDetail;
     sky.draw(0);
     sky.detail = detail;
   }
 
+  const capped = (each: number) => Math.abs(each - CAPPED_MS) < 1.5;
+
   function measure(now: number) {
+    if (now < measured.from) return;
     if (now - measured.from < WINDOW_MS) {
       measured.frames++;
       return;
@@ -81,7 +106,7 @@ export function startSky(canvas: HTMLCanvasElement, playing: boolean): Show | nu
     const each = (now - measured.from) / Math.max(1, measured.frames);
     measured = { from: now, frames: 1 };
     if (!sky || settled || each < SMOOTH_MS) return;
-    if (tried && each > tried.each * HELPED && each < POOR_MS) {
+    if (tried && each > tried.each * HELPED && capped(each) && capped(tried.each)) {
       sky.detail = detail = tried.detail;
       settled = true;
     } else if (detail > LEAST_DETAIL) {
@@ -114,6 +139,7 @@ export function startSky(canvas: HTMLCanvasElement, playing: boolean): Show | nu
       if (signal.aborted || context.isContextLost()) return;
       sky = createSky(context, programs, cloud);
       sky.detail = detail;
+      sky.aim(aimed);
       fit();
       follow();
       if (moving()) run();
@@ -129,6 +155,10 @@ export function startSky(canvas: HTMLCanvasElement, playing: boolean): Show | nu
     else hold();
   }
 
+  function point(event: PointerEvent, move: boolean) {
+    if (sky && moving()) sky.point(event.clientX / canvas.clientWidth, event.clientY / canvas.clientHeight, move);
+  }
+
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     cancelAnimationFrame(frame);
@@ -136,6 +166,13 @@ export function startSky(canvas: HTMLCanvasElement, playing: boolean): Show | nu
   }, { signal });
   canvas.addEventListener('webglcontextrestored', build, { signal });
   window.addEventListener('scroll', follow, { signal, passive: true });
+  window.addEventListener('pointermove', (event) => event.pointerType !== 'touch' && point(event, true), { signal, passive: true });
+  window.addEventListener('pointerdown', (event) => event.pointerType === 'touch' && point(event, false), { signal, passive: true });
+  document.documentElement.addEventListener('pointerleave', () => sky?.out(), { signal });
+  document.addEventListener('click', ({ target, clientX, clientY }) => {
+    if (!sky || !moving() || !(target instanceof Element) || target.closest(CONTROLS)) return;
+    sky.ring(clientX / canvas.clientWidth, clientY / canvas.clientHeight);
+  }, { signal });
   document.addEventListener('visibilitychange', () => !document.hidden && run(), { signal });
   const size = new ResizeObserver(redraw);
   size.observe(canvas);
@@ -148,7 +185,28 @@ export function startSky(canvas: HTMLCanvasElement, playing: boolean): Show | nu
       follow();
       if (next) run();
     },
+    aim(project) {
+      window.clearTimeout(waiting);
+      waiting = window.setTimeout(() => {
+        if (aimed === project) return;
+        aimed = project;
+        tried = null;
+        anchor();
+        sky?.aim(project);
+        if (!moving()) hold();
+      }, AIM_DELAY);
+    },
+    leave() {
+      if (!sky || !moving()) return 0;
+      sky.leave();
+      return LEAVE_MS;
+    },
+    enter() {
+      sky?.enter();
+      run();
+    },
     stop() {
+      window.clearTimeout(waiting);
       cancelAnimationFrame(frame);
       size.disconnect();
       ended.abort();

@@ -132,11 +132,79 @@ body {
 }
 
 .hero-veil {
-  background: radial-gradient(120% 130% at 0 0, rgb(8 6 7 / 0.82), rgb(8 6 7 / 0.55) 34%, transparent 66%);
+  background: radial-gradient(ellipse 62% 78% at 18% 16%, rgb(9 6 8 / 0.86), rgb(9 6 8 / 0.56) 46%, transparent);
 }
 
-.soft-veil {
-  background: linear-gradient(transparent, rgb(8 6 7 / 0.72) 72px);
+.page-text {
+  text-shadow: 0 0 8px #090608, 0 0 3px #090608;
+}
+
+.projects-veil {
+  isolation: isolate;
+}
+
+.projects-veil::before {
+  content: "";
+  position: absolute;
+  inset: -6rem 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: rgb(9 6 8 / 0.72);
+  mask-image: linear-gradient(transparent, #000 14rem, #000 86%, transparent);
+}
+
+.project-row-on {
+  background: linear-gradient(90deg, transparent, rgb(255 34 71 / 0.24) 10%, rgb(255 34 71 / 0.1) 62%, transparent);
+}
+
+.hologram {
+  mask-image: linear-gradient(transparent, #000 5%, #000 84%, transparent), linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  mask-composite: intersect;
+}
+
+.hologram-picture {
+  animation: hologram 420ms steps(6);
+}
+
+@keyframes hologram {
+  from {
+    opacity: 0.1;
+    clip-path: inset(48% 0);
+  }
+  40% {
+    opacity: 0.8;
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.text-veil {
+  --rise: 3.5rem;
+  --side: 5rem;
+  position: relative;
+  isolation: isolate;
+}
+
+.text-veil-small {
+  --rise: 1rem;
+  --side: 3rem;
+}
+
+.text-veil::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--rise)) -3rem;
+  z-index: -1;
+  background: rgb(9 6 8 / 0.86);
+  mask-image: linear-gradient(transparent, #000 var(--rise), #000 calc(100% - var(--rise)), transparent), linear-gradient(90deg, transparent, #000 var(--side), #000 calc(100% - var(--side)), transparent);
+  mask-composite: intersect;
+}
+
+@media (width >= 64rem) {
+  .projects-veil::before {
+    background: linear-gradient(90deg, rgb(9 6 8 / 0.92) 34%, rgb(9 6 8 / 0.8) 48%, rgb(9 6 8 / 0.24) 60%, transparent 72%);
+  }
 }
 
 .cursor-blink {
@@ -191,71 +259,8 @@ body {
   }
 }
 
-.glint {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  --glint: 0.26;
-  --glint-shift: 0px;
-}
-
-.glint-strong {
-  z-index: -1;
-  --glint: 1;
-  --glint-shift: -43px;
-}
-
-.glint::before {
-  content: "";
-  position: absolute;
-  top: -10%;
-  left: calc(50% - 70px + var(--glint-shift));
-  width: 140px;
-  height: 120%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgb(255 244 224 / var(--glint)) 45%,
-    rgb(255 244 224 / var(--glint)) 55%,
-    transparent 78%,
-    rgb(255 244 224 / calc(var(--glint) * 0.6)) 84%,
-    rgb(255 244 224 / calc(var(--glint) * 0.6)) 90%,
-    transparent
-  );
-  transform: translateX(420px) skewX(-20deg);
-  animation: glint 2.55s cubic-bezier(0.35, 0.1, 0.45, 1) backwards;
-  animation-delay: inherit;
-}
-
-@keyframes glint {
-  from {
-    transform: translateX(-420px) skewX(-20deg);
-  }
-}
-
-@property --wipe {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 395px;
-}
-
-.scene-in {
-  mask-image: linear-gradient(110deg, #000 calc(50% + var(--wipe) - 32px), transparent calc(50% + var(--wipe) + 32px));
-  animation: scene-in 2.55s cubic-bezier(0.35, 0.1, 0.45, 1);
-}
-
-@keyframes scene-in {
-  from {
-    --wipe: -395px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .glint {
-    display: none;
-  }
-
+  .hologram-picture,
   .cursor-blink,
   .term-type,
   .term-print,

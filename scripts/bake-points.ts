@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { brotliCompressSync } from 'node:zlib';
 import sharp from 'sharp';
-import { FULL_SHADE, LEAF, packCloud, SIDE, SOLID, TALL, TEXELS, UNIT, WATER } from '../src/home/sky/format';
+import { FULL_SHADE, LEAF, packCloud, SIDE, SOLID, TABLE_FIELDS, TALL, TEXELS, UNIT, WATER } from '../src/home/sky/format';
 import { BLOCK_DEFS, BLOCK_IDS, type BlockId, fillWorld, indexWorld, LIQUID_KIND, OPAQUE, WORLD, X0, Y0, Z0 } from '../src/world/map';
 import { DIRS, lightWorld } from '../src/world/render/grid';
 import { drawBoxes, type Box, FULL, WATER_TOP } from '../src/world/render/mesher';
@@ -131,6 +131,11 @@ for (let x = 0; x < SIDE; x++) {
   }
 }
 
+const tables = new Int16Array(WORLD.machines.length * TABLE_FIELDS);
+for (const { projectIndex, x, y, z, rotationY } of WORLD.machines) {
+  tables.set([x, y, z, Math.round(rotationY / (Math.PI / 2))], projectIndex * TABLE_FIELDS);
+}
+
 const order = shapes.map((_, i) => i).sort((a, b) => uses[b] - uses[a]);
 const rank = new Uint16Array(shapes.length);
 order.forEach((id, i) => (rank[id] = i));
@@ -142,6 +147,7 @@ const bytes = packCloud({
   ids: Uint16Array.from(cellIds, (id) => rank[id]),
   light: bakeLight(placed),
   textures: new Uint8Array(Buffer.concat(await Promise.all(paths.map(brightnessOf)))),
+  tables,
 });
 await writeFile(OUT, bytes);
 console.log(`src/home/sky/points.bin ${(brotliCompressSync(bytes).length / 1024).toFixed(0)} KB with brotli`);
