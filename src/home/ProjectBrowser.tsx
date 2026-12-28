@@ -104,7 +104,7 @@ export default function ProjectBrowser({
     <div
       onPointerLeave={leave}
       onBlur={blur}
-      className="mx-auto grid max-w-[1600px] grid-cols-1 gap-y-6 px-4 pt-10 pb-16 md:px-8 lg:grid-cols-2 lg:gap-x-16 lg:gap-y-4 lg:pt-24"
+      className="mx-auto grid max-w-[1600px] grid-cols-1 gap-y-6 px-4 pt-10 pb-16 md:px-8 lg:grid-cols-2 lg:gap-x-16 lg:gap-y-4"
     >
       <div className="flex items-baseline justify-between gap-4 text-[20px] text-muted lg:col-start-1 lg:row-start-1">
         <span>
@@ -113,7 +113,7 @@ export default function ProjectBrowser({
         <span className="whitespace-nowrap">{projects.length} items</span>
       </div>
 
-      <div onKeyDown={handleKeyDown} className="flex flex-col lg:col-start-1 lg:row-start-2">
+      <div onKeyDown={handleKeyDown} className="list-veil flex flex-col max-lg:relative max-lg:-mx-4 max-lg:px-4 md:max-lg:-mx-8 md:max-lg:px-8 lg:col-start-1 lg:row-start-2">
         <ul className="flex flex-col gap-1">
           {projects.map((project, i) => {
             const on = i === selected;
@@ -130,7 +130,7 @@ export default function ProjectBrowser({
                   tabIndex={on ? 0 : -1}
                   aria-current={on ? "true" : undefined}
                   onClick={() => pick(i)}
-                  className="grid min-h-16 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 text-left outline-none md:min-h-[88px] md:grid-cols-[48px_128px_minmax(0,1fr)_auto] md:gap-x-5"
+                  className="grid min-h-16 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 text-left outline-none md:min-h-[88px] md:grid-cols-[48px_128px_minmax(0,1fr)_auto] md:gap-x-5 lg:max-xl:grid-cols-[48px_96px_minmax(0,1fr)_auto] lg:max-xl:gap-x-3"
                 >
                   <span className="hidden items-center gap-2 text-[20px] text-muted md:flex">
                     <span aria-hidden="true" className="w-2 text-white">
@@ -138,7 +138,7 @@ export default function ProjectBrowser({
                     </span>
                     {pad(i + 1)}
                   </span>
-                  <span className="relative block h-[41px] w-18 overflow-hidden bg-black min-[380px]:h-[45px] min-[380px]:w-20 md:h-[72px] md:w-32">
+                  <span className="relative block h-[41px] w-18 overflow-hidden bg-black min-[380px]:h-[45px] min-[380px]:w-20 md:h-[72px] md:w-32 lg:max-xl:h-[54px] lg:max-xl:w-24">
                     <img
                       loading="lazy"
                       decoding="async"
@@ -151,7 +151,7 @@ export default function ProjectBrowser({
                     <span className={`truncate text-[20px] leading-tight min-[380px]:text-[22px] md:text-[24px] ${on ? "text-white" : "text-mauve"}`}>
                       {project.title}
                     </span>
-                    <span className="text-[18px] leading-tight text-muted md:truncate">{project.tagline}</span>
+                    <span className="text-[18px] leading-tight text-muted">{project.tagline}</span>
                   </span>
                   <StatusLabels project={project} />
                 </button>
@@ -160,7 +160,7 @@ export default function ProjectBrowser({
           })}
         </ul>
         <div className="flex min-h-10 items-center justify-between gap-4 py-3 text-[20px] text-muted">
-          <span className="max-md:hidden">hover or ↑ ↓ to browse · enter to open</span>
+          <span className="max-md:hidden pointer-coarse:hidden">hover or ↑ ↓ to browse · enter to open</span>
           <span className="ml-auto">
             {pad(selected + 1)}/{pad(projects.length)}
           </span>
@@ -177,7 +177,7 @@ export default function ProjectBrowser({
           type="button"
           onClick={() => onZoom(current)}
           aria-label={`zoom ${current.title}`}
-          className="hologram relative block aspect-video w-full max-w-[640px] cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground lg:w-[86%]"
+          className="hologram relative block aspect-video w-full max-w-[min(640px,80svh)] cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground lg:w-[86%]"
         >
           <img
             key={current.image}

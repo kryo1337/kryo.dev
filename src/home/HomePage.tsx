@@ -85,12 +85,12 @@ export default function HomePage() {
           />
         </section>
 
-        <footer id="contact" className="mx-auto max-w-[1600px] px-4 py-6 text-center text-[16px] md:px-8">
+        <footer id="contact" className="mx-auto max-w-[1600px] px-4 py-4 text-center text-[20px] md:px-8">
           <p className="text-veil text-veil-small mx-auto w-fit">
             &copy; kryo.dev ·{" "}
             <a
               href="mailto:contact@kryo.dev"
-              className={`transition-colors duration-300 hover:text-mauve ${contactFlash ? "bg-mauve text-background" : ""}`}
+              className={`inline-flex min-h-11 items-center px-1 transition-colors duration-300 hover:text-mauve ${contactFlash ? "bg-mauve text-background" : ""}`}
             >
               contact@kryo.dev
             </a>

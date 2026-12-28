@@ -118,7 +118,7 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
             </ul>
           </div>
 
-          <div className="grid min-h-0 flex-1 gap-x-7 gap-y-5 overflow-y-auto px-6 pb-1 [scrollbar-color:#ffb35c66_transparent] lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] tall:gap-x-10 tall:px-9 max-md:px-4 short:grid-cols-2 short:gap-x-5">
+          <div className="grid min-h-0 flex-1 gap-x-7 gap-y-5 overflow-y-auto px-6 pb-1 [scrollbar-color:#ffb35c66_transparent] lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] tall:gap-x-10 tall:px-9 max-md:px-4 short:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] short:gap-x-5">
             <button
               ref={picture}
               type="button"

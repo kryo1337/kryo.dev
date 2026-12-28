@@ -129,7 +129,7 @@ void main() {
   vec3 base = corner();
   uint quad = place.x + place.y * 6151u + place.z * 92821u + (face.x & 7u) * 7u;
   uint id = quad * 256u + uint(gl_VertexID);
-  vec2 at = fract(slot + vec2(random(quad + 5u), random(quad + 6u)) + (vec2(random(id), random(id + 7777777u)) - 0.5) * 0.05);
+  vec2 at = fract(slot + vec2(random(quad + 5u), random(quad + 6u)) + (vec2(random(id), random(id + 7777777u)) - 0.5) * (gl_VertexID < 9 ? 0.22 : 0.05));
   uint edges = face.x >> 3u;
   float line = 0.0;
   if (edges != 0u && random(id + 51u) < 0.6) {
