@@ -71,7 +71,7 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
     if (!e.repeat) setZoomed(false);
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const keyDown = (e: KeyboardEvent) => onKey(e);
     window.addEventListener('keydown', keyDown, true);
     return () => window.removeEventListener('keydown', keyDown, true);
