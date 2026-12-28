@@ -193,8 +193,14 @@ export default function ProjectBrowser({
             <h3 className="text-[32px] leading-none text-white">{current.title}</h3>
             <PreviewButtons project={current} />
           </div>
-          <p className="text-[20px] leading-tight">{current.description}</p>
-          <p className="text-[18px] leading-tight text-muted">{current.tags.join(" · ")}</p>
+          <div className="grid">
+            {projects.map((project, i) => (
+              <div key={project.title} className={`flex flex-col gap-3 [grid-area:1/1] ${i === selected ? "" : "invisible"}`}>
+                <p className="text-[20px] leading-tight">{project.description}</p>
+                <p className="text-[18px] leading-tight text-muted">{project.tags.join(" · ")}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </aside>
     </div>

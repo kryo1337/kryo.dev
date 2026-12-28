@@ -12,7 +12,10 @@ const POOR_MS = 1000 / 24;
 const LEAST_DETAIL = 0.2;
 const HELPED = 0.9;
 const CAPPED_MS = 1000 / 30;
+const FEWEST_FRAMES = 3;
 const AIM_DELAY = 140;
+const SCROLLED_MS = 150;
+const RETRY_MS = 3000;
 const LEAVE_MS = 1450;
 const CONTROLS = 'a, button, [role=dialog]';
 const TABLE_DROP = 0.14;
@@ -24,9 +27,10 @@ function loadCloud(signal: AbortSignal): Promise<Cloud> {
     const worker = new Worker(new URL('./unpack.worker.ts', import.meta.url), { type: 'module' });
     const stop = () => worker.terminate();
     signal.addEventListener('abort', stop, { once: true });
-    worker.onmessage = ({ data }: MessageEvent<Cloud>) => {
+    worker.onmessage = ({ data }: MessageEvent<Cloud | string>) => {
       stop();
-      resolve(data);
+      if (typeof data === 'string') reject(new Error(data));
+      else resolve(data);
     };
     worker.onerror = (event) => {
       event.preventDefault();
@@ -37,6 +41,12 @@ function loadCloud(signal: AbortSignal): Promise<Cloud> {
   });
 }
 
+const loadTwice = (signal: AbortSignal) =>
+  loadCloud(signal).catch(async () => {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    return loadCloud(signal);
+  });
+
 export interface Show {
   setPlaying: (playing: boolean) => void;
   aim: (project: number | null) => void;
@@ -45,7 +55,7 @@ export interface Show {
   stop: () => void;
 }
 
-export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | null, playing: boolean): Show | null {
+export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | null, playing: boolean, onHalt: () => void): Show | null {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const context = gl;
@@ -55,16 +65,17 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
   let sky: Sky | null = null;
   const fullDetail = phone ? PHONE.detail : 1;
   let detail = fullDetail;
-  let tooSlow = false;
   let settled = false;
   let tried: { detail: number; each: number } | null = null;
   let frame = 0;
   let before = 0;
-  let measured = { from: 0, frames: 0 };
+  let measured = { from: 0, frames: 0, longest: 0, stalled: false };
+  let leaving = false;
+  let scrolled = 0;
   let aimed: number | null = null;
   let waiting = 0;
 
-  const moving = () => playing && !tooSlow;
+  const moving = () => playing;
 
   function fit() {
     const ratio = phone ? Math.min(devicePixelRatio, PHONE.ratio) : devicePixelRatio;
@@ -80,7 +91,12 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
   }
 
   function follow() {
-    if (!sky || !moving()) return;
+    window.clearTimeout(scrolled);
+    if (!sky) return;
+    if (!moving()) {
+      if (aimed !== null) scrolled = window.setTimeout(hold, SCROLLED_MS);
+      return;
+    }
     const room = document.documentElement.scrollHeight - window.innerHeight;
     sky.scroll = Math.min(1, Math.max(0, window.scrollY / Math.max(1, room)));
     anchor();
@@ -97,14 +113,18 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
 
   const capped = (each: number) => Math.abs(each - CAPPED_MS) < 1.5;
 
-  function measure(now: number) {
-    if (now < measured.from) return;
+  function measure(now: number, gap: number) {
+    if (now < measured.from || leaving) return;
+    if (measured.frames) measured.longest = Math.max(measured.longest, gap);
     if (now - measured.from < WINDOW_MS) {
       measured.frames++;
       return;
     }
-    const each = (now - measured.from) / Math.max(1, measured.frames);
-    measured = { from: now, frames: 1 };
+    const { from, frames, longest, stalled } = measured;
+    const few = frames < FEWEST_FRAMES;
+    measured = { from: now, frames: 1, longest: 0, stalled: few };
+    if (few && !stalled) return;
+    const each = few ? (now - from) / Math.max(1, frames) : (now - from - longest) / (frames - 1);
     if (!sky || settled || each < SMOOTH_MS) return;
     if (tried && each > tried.each * HELPED && capped(each) && capped(tried.each)) {
       sky.detail = detail = tried.detail;
@@ -112,30 +132,33 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
     } else if (detail > LEAST_DETAIL) {
       tried = { detail, each };
       sky.detail = detail = Math.max(LEAST_DETAIL, detail * Math.max(0.35, SMOOTH_MS / each));
-    } else if (each > POOR_MS) tooSlow = true;
+    } else if (each > POOR_MS) {
+      playing = false;
+      onHalt();
+    }
   }
 
   function tick(now: number) {
     if (!moving()) return hold();
     frame = requestAnimationFrame(tick);
     if (now - before < FRAME_MS) return;
-    const dt = Math.min(LONGEST_STEP, (now - before) / 1000);
+    const gap = now - before;
     before = now;
-    sky!.draw(dt);
-    measure(now);
+    sky!.draw(Math.min(LONGEST_STEP, gap / 1000));
+    measure(now, gap);
   }
 
   function run() {
     cancelAnimationFrame(frame);
     if (!sky || !moving()) return;
     before = performance.now();
-    measured = { from: before + WARM_UP_MS, frames: 0 };
+    measured = { from: before + WARM_UP_MS, frames: 0, longest: 0, stalled: false };
     frame = requestAnimationFrame(tick);
   }
 
   async function build() {
     try {
-      const [programs, cloud] = await Promise.all([createPrograms(context), loadCloud(signal)]);
+      const [programs, cloud] = await Promise.all([createPrograms(context), loadTwice(signal)]);
       if (signal.aborted || context.isContextLost()) return;
       sky = createSky(context, programs, cloud);
       sky.detail = detail;
@@ -151,8 +174,17 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
 
   function redraw() {
     fit();
+    follow();
     if (moving()) sky?.draw(0);
     else hold();
+  }
+
+  function watchRatio() {
+    const ratio = window.matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    ratio.addEventListener('change', () => {
+      redraw();
+      watchRatio();
+    }, { signal, once: true });
   }
 
   function point(event: PointerEvent, move: boolean) {
@@ -176,12 +208,19 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
   document.addEventListener('visibilitychange', () => !document.hidden && run(), { signal });
   const size = new ResizeObserver(redraw);
   size.observe(canvas);
+  watchRatio();
   build();
 
   return {
     setPlaying(next) {
       if (playing === next) return;
       playing = next;
+      if (next && detail < fullDetail) {
+        detail = fullDetail;
+        settled = false;
+        tried = null;
+        if (sky) sky.detail = detail;
+      }
       follow();
       if (next) run();
     },
@@ -198,15 +237,19 @@ export function startSky(canvas: HTMLCanvasElement, hologram: () => Element | nu
     },
     leave() {
       if (!sky || !moving()) return 0;
+      leaving = true;
       sky.leave();
       return LEAVE_MS;
     },
     enter() {
+      leaving = false;
       sky?.enter();
-      run();
+      if (moving()) run();
+      else hold();
     },
     stop() {
       window.clearTimeout(waiting);
+      window.clearTimeout(scrolled);
       cancelAnimationFrame(frame);
       size.disconnect();
       ended.abort();

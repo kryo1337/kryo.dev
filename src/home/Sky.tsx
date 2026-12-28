@@ -11,10 +11,12 @@ export default function Sky({
   ref,
   playing,
   hologram,
+  onHalt,
 }: {
   ref: Ref<SkyHandle>;
   playing: boolean;
   hologram: RefObject<Element | null>;
+  onHalt: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const show = useRef<Show>(null);
@@ -39,7 +41,7 @@ export default function Sky({
     const begin = async () => {
       const { startSky } = await import('./sky/start');
       if (gone || !canvas.current) return;
-      show.current = startSky(canvas.current, () => hologram.current, latest.current.playing);
+      show.current = startSky(canvas.current, () => hologram.current, latest.current.playing, onHalt);
       show.current?.aim(latest.current.aimed);
     };
     if (document.readyState === 'complete') begin();
@@ -50,7 +52,7 @@ export default function Sky({
       show.current?.stop();
       show.current = null;
     };
-  }, [hologram]);
+  }, [hologram, onHalt]);
 
   return <canvas ref={canvas} aria-hidden="true" className="fixed inset-x-0 top-0 -z-10 h-lvh w-full" />;
 }

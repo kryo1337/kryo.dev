@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import ImageLightbox from "@/ui/ImageLightbox";
 import Hero from "./Hero";
 import ProjectBrowser from "./ProjectBrowser";
@@ -12,7 +12,9 @@ export default function HomePage() {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
   const [contactFlash, setContactFlash] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [playing, toggleMotion] = useMotion();
+  const [wanted, toggleMotion] = useMotion();
+  const [halted, setHalted] = useState(false);
+  const playing = wanted && !halted;
   const sky = useRef<SkyHandle>(null);
   const hologram = useRef<HTMLButtonElement>(null);
 
@@ -26,6 +28,8 @@ export default function HomePage() {
     return () => window.removeEventListener("pageshow", restore);
   }, []);
 
+  const halt = useCallback(() => setHalted(true), []);
+
   const enter = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!plainClick(event)) return;
     const { href } = event.currentTarget;
@@ -37,12 +41,12 @@ export default function HomePage() {
   };
 
   return (
-    <main className="relative isolate min-h-screen text-foreground [--muted:#9d989e] selection:bg-mauve-dim/30">
-      <Sky ref={sky} playing={playing} hologram={hologram} />
+    <main className="relative isolate min-h-screen overflow-x-clip text-foreground [--muted:#9d989e] selection:bg-mauve-dim/30">
+      <Sky ref={sky} playing={playing} hologram={hologram} onHalt={halt} />
       <div inert={leaving} className={`page-text transition-opacity duration-[450ms] ${leaving ? "opacity-0" : ""}`}>
         <Hero
           playing={playing}
-          onToggleMotion={toggleMotion}
+          onToggleMotion={() => (halted ? setHalted(false) : toggleMotion())}
           onEnter={enter}
           onContact={() => {
             document
