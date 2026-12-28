@@ -70,7 +70,9 @@ export function unpackCloud(bytes: Uint8Array<ArrayBuffer>): Cloud {
   const take = (length: number) => bytes.subarray(at, (at += length));
   const joined = (length: number) => {
     const [low, high] = [take(length), take(length)];
-    return Uint16Array.from(low, (v, i) => v | (high[i] << 8));
+    const whole = new Uint16Array(length);
+    for (let i = 0; i < length; i++) whole[i] = low[i] | (high[i] << 8);
+    return whole;
   };
   const tables = new Int16Array(take(tableBytes).slice().buffer);
   const lengths = joined(shapeCount);
@@ -94,7 +96,7 @@ export function unpackCloud(bytes: Uint8Array<ArrayBuffer>): Cloud {
   const runs = new Uint16Array(count);
   const starts = new Uint32Array(RUNS + 1);
   const tops = new Uint8Array(SIDE * SIDE);
-  const chunkAt = (v: number) => Math.min(CHUNKS - 1, Math.floor(v / UNIT / CHUNK));
+  const chunkAt = (v: number) => Math.min(CHUNKS - 1, v >> 8);
   let cell = 0;
   let quad = 0;
   for (let column = 0; column < SIDE * SIDE; column++) {
@@ -126,8 +128,10 @@ export function unpackCloud(bytes: Uint8Array<ArrayBuffer>): Cloud {
   for (let i = 0; i < count; i++) {
     const to = next[runs[i]]++;
     const y = places[i * 3 + 1];
-    for (let axis = 0; axis < 3; axis++) words[to * 6 + axis] = places[i * 3 + axis];
-    for (let k = 6; k < 11; k++) quads[to * QUAD_BYTES + k] = plane(k, sources[i]);
+    words[to * 6] = places[i * 3];
+    words[to * 6 + 1] = y;
+    words[to * 6 + 2] = places[i * 3 + 2];
+    for (let k = 6; k < 11; k++) quads[to * QUAD_BYTES + k] = planes[k * shapeQuads + sources[i]];
     quads[to * QUAD_BYTES + 11] = light[i];
     const chunk = Math.floor(runs[i] / FACES) * 2;
     spans[chunk] = Math.min(spans[chunk], y);
@@ -151,45 +155,49 @@ function fillCells(words: Uint16Array, quads: Uint8Array, count: number) {
   for (let i = 0; i < count; i++) {
     if ((quads[i * QUAD_BYTES + 10] & 3) === WATER) continue;
     const dir = quads[i * QUAD_BYTES + 6];
-    const [x, y, z] = [0, 1, 2].map((axis) => (words[i * 6 + axis] - Number(dir === axis * 2)) >> 4);
+    const x = (words[i * 6] - Number(dir === 0)) >> 4;
+    const y = (words[i * 6 + 1] - Number(dir === 2)) >> 4;
+    const z = (words[i * 6 + 2] - Number(dir === 4)) >> 4;
     const cell = cellAt(x, y, z);
     filled[cell >> 3] |= 1 << (cell & 7);
   }
   return filled;
 }
 
-const IN_PLANE = [[2, 1], [0, 2], [0, 1]] as const;
+const LEVELS = SIDE * UNIT + 1;
+const HIGH = TALL + 1;
+const FLOORS = 4 * LEVELS * SIDE * HIGH;
 const SLOTS = 1 << 21;
 
 function markEdges(words: Uint16Array, quads: Uint8Array, count: number) {
-  const known = new Float64Array(SLOTS).fill(-1);
-  const keyOf = (dir: number, level: number, u: number, v: number) => (((dir * SIDE * UNIT + level) * SIDE + u) * SIDE) + v;
+  const known = new Int32Array(SLOTS).fill(-1);
+  const keys = new Int32Array(count);
   const slotOf = (key: number) => {
-    let slot = (Math.imul(key % 4294967296, 0x9e3779b1) ^ (key / 4096)) & (SLOTS - 1);
+    let slot = Math.imul(key, 0x9e3779b1) >>> 11;
     while (known[slot] !== -1 && known[slot] !== key) slot = (slot + 1) & (SLOTS - 1);
     return slot;
   };
-  const visit = (each: (i: number, key: (du: number, dv: number) => number, start: number[]) => void) => {
-    for (let i = 0; i < count; i++) {
-      const dir = quads[i * QUAD_BYTES + 6];
-      const [a, b] = IN_PLANE[dir >> 1];
-      const [u, v] = [words[i * 6 + a], words[i * 6 + b]];
-      each(i, (du, dv) => keyOf(dir, words[i * 6 + (dir >> 1)], (u >> 4) + du, (v >> 4) + dv), [u & 15, v & 15]);
-    }
-  };
-  visit((_, key) => {
-    const own = key(0, 0);
-    known[slotOf(own)] = own;
-  });
-  visit((i, key, [u, v]) => {
+  for (let i = 0; i < count; i++) {
+    const [x, y, z] = [words[i * 6], words[i * 6 + 1], words[i * 6 + 2]];
+    const dir = quads[i * QUAD_BYTES + 6];
+    const key =
+      dir >> 1 === 1
+        ? FLOORS + (((dir & 1) * HIGH * UNIT + y) * SIDE + (x >> 4)) * SIDE + (z >> 4)
+        : ((dir < 2 ? dir : dir - 2) * LEVELS + (dir < 2 ? x : z)) * SIDE * HIGH + ((dir < 2 ? z : x) >> 4) * HIGH + (y >> 4);
+    keys[i] = key;
+    known[slotOf(key)] = key;
+  }
+  for (let i = 0; i < count; i++) {
     const at = i * QUAD_BYTES;
-    const alone = (du: number, dv: number) => known[slotOf(key(du, dv))] === -1;
-    const edges = [
-      u > 0 || alone(-1, 0),
-      u + quads[at + 8] < UNIT || alone(1, 0),
-      v > 0 || alone(0, -1),
-      v + quads[at + 9] < UNIT || alone(0, 1),
-    ];
-    edges.forEach((edge, bit) => (quads[at + 6] |= Number(edge) << (bit + 3)));
-  });
+    const flat = quads[at + 6] >> 1 === 1;
+    const across = flat ? SIDE : HIGH;
+    const u = words[i * 6 + (quads[at + 6] < 2 ? 2 : 0)] & 15;
+    const v = words[i * 6 + (flat ? 2 : 1)] & 15;
+    const edges =
+      Number(u > 0 || known[slotOf(keys[i] - across)] === -1) |
+      (Number(u + quads[at + 8] < UNIT || known[slotOf(keys[i] + across)] === -1) << 1) |
+      (Number(v > 0 || known[slotOf(keys[i] - 1)] === -1) << 2) |
+      (Number(v + quads[at + 9] < UNIT || known[slotOf(keys[i] + 1)] === -1) << 3);
+    quads[at + 6] |= edges << 3;
+  }
 }
