@@ -1,6 +1,8 @@
 export const SIDE = 400;
 export const TALL = 96;
 export const ORIGIN = [200, 8, 200] as const;
+export const ROUNDING = 90;
+export const FRAYED = 52;
 export const UNIT = 16;
 export const CHUNK = 16;
 export const CHUNKS = SIDE / CHUNK;

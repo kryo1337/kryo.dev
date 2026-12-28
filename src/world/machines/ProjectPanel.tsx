@@ -1,5 +1,6 @@
-import { type CSSProperties, lazy, type ReactNode, Suspense, type SyntheticEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, type SyntheticEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { type Project, screenImage } from '@/projects';
+import HologramZoom, { type Zoomed } from '@/ui/HologramZoom';
 import { statusLabels } from '@/ui/status';
 import type { MachineSpot } from '../map';
 import { isBound } from '../player/controls';
@@ -7,8 +8,6 @@ import { keyLabel, useSettings } from '../player/settings';
 import { TOUCH } from '../player/touch';
 import { SCREEN_PADDING } from '../ui/Menu';
 import { closeHologram, coverShot, type Layout, openHologram, placeHologram } from './reading';
-
-const ImageLightbox = lazy(() => import('@/ui/ImageLightbox'));
 
 const BUTTON =
   'inline-flex h-11 items-center justify-center gap-3 border-2 px-5 font-minecraft text-[14px] leading-none whitespace-nowrap outline-none select-none tall:h-14 tall:px-7 tall:text-[18px] max-sm:flex-1 max-sm:px-1 max-[380px]:text-[12px]';
@@ -36,7 +35,7 @@ function OutsideLink({ href, className, children }: { href?: string; className: 
 }
 
 export default function ProjectPanel({ machine, project, onClose }: { machine: MachineSpot; project: Project; onClose: () => void }) {
-  const [zoomed, setZoomed] = useState(false);
+  const [zoomed, setZoomed] = useState<Zoomed | null>(null);
   const { binds } = useSettings();
   const view = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -68,7 +67,6 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
     }
     if (!escape || !(zoomed || e.repeat)) return;
     e.stopPropagation();
-    if (!e.repeat) setZoomed(false);
   });
 
   useLayoutEffect(() => {
@@ -87,7 +85,7 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
     <>
       <div
         ref={view}
-        inert={zoomed}
+        inert={zoomed !== null}
         className={`${SCREEN_PADDING} absolute inset-0 z-30 flex items-center justify-center overflow-hidden`}
         onPointerDown={(e) => {
           pressedOutside.current = e.target === e.currentTarget;
@@ -122,7 +120,7 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
             <button
               ref={picture}
               type="button"
-              onClick={() => setZoomed(true)}
+              onClick={() => setZoomed({ src: project.image, alt: `${project.title} screenshot`, placeholder: screen, from: () => picture.current! })}
               aria-label={`Enlarge ${project.title} screenshot`}
               className={`relative block aspect-[16/9] w-full cursor-zoom-in self-start transition hover:brightness-115 ${FOCUS}`}
             >
@@ -168,9 +166,7 @@ export default function ProjectPanel({ machine, project, onClose }: { machine: M
           </div>
         </div>
       </div>
-      <Suspense>
-        <ImageLightbox image={zoomed ? { src: project.image, alt: project.title, placeholder: screen } : null} onClose={() => setZoomed(false)} />
-      </Suspense>
+      {zoomed && <HologramZoom gold zoomed={zoomed} onClose={() => setZoomed(null)} />}
     </>
   );
 }

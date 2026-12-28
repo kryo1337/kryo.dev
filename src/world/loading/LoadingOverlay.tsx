@@ -4,24 +4,28 @@ import { advanceFrontier, chunkState, DONE, FRONTIER, GENERATED, loadPercent, lo
 import { startOpening } from '../scene/opening';
 import { FRAMES_NEEDED, useFramesRendered, useLinked } from '../scene/warmup';
 import { closePointMap, openPointMap } from './pointMap';
+import type { Landing } from './points';
 import { reliefOf } from './relief';
 import WorldLoader from './WorldLoader';
 
-const STAGES = ['Generating terrain', 'Generating terrain', 'Building terrain', 'Preparing spawn area', 'Preparing spawn area', 'Preparing spawn area'];
+const STAGES = ['Generating terrain', 'Generating terrain', 'Building terrain', 'Preparing spawn area', 'Preparing spawn area', 'World ready'];
 const SETTLE_MS = 240;
 const FADE_MS = 300;
+const ADMIRE_MS = 1500;
 
 function landChunks() {
   const landed = new Uint8Array(FRONTIER.length);
   let frame = 0;
   const land = () => {
     frame = 0;
+    const landings: Landing[] = [];
     for (const chunk of FRONTIER) {
       const step = chunkState(chunk) - GENERATED;
       if (step <= landed[chunk]) continue;
-      openPointMap()?.land(chunk, step, landed[chunk] ? undefined : reliefOf(chunk));
+      landings.push({ chunk, step, shape: landed[chunk] ? undefined : reliefOf(chunk) });
       landed[chunk] = step;
     }
+    if (landings.length) openPointMap()?.land(landings);
   };
   land();
   const unsubscribe = subscribeChunks(() => {
@@ -44,7 +48,6 @@ export default function LoadingOverlay() {
   const percent = useSyncExternalStore(subscribeChunks, loadPercent, () => 0);
   const lowest = useSyncExternalStore(subscribeChunks, lowestState, () => 0);
   const [worldReady, setWorldReady] = useState(false);
-  if (lowest === DONE && !worldReady) setWorldReady(true);
   const [faded, setFaded] = useState(false);
   const linked = useLinked();
   const loadStage = !assetsReady ? 'Loading textures' : lowest === MESHED && !linked ? 'Compiling shaders' : STAGES[lowest];
@@ -67,6 +70,12 @@ export default function LoadingOverlay() {
   useEffect(() => {
     if (!faded) return landChunks();
   }, [faded]);
+
+  useEffect(() => {
+    if (lowest !== DONE) return;
+    const timer = setTimeout(() => setWorldReady(true), ADMIRE_MS);
+    return () => clearTimeout(timer);
+  }, [lowest]);
 
   useEffect(() => {
     if (!worldReady) return;

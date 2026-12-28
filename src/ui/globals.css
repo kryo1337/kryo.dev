@@ -30,6 +30,7 @@ html {
    --background: #0d0a0c;
    --foreground: #d4d4d4;
    --muted: #80868f;
+   --hologram-pad: clamp(8px, 1.1vw, 16px);
    --color-mauve: #FF1F44;
    --color-mauve-dim: #CC1936;
  }
@@ -91,13 +92,15 @@ body {
 }
 
 .link-tui {
-  transition: color 150ms, background-color 150ms;
+  text-shadow: inherit;
+  transition: color 150ms, background-color 150ms, text-shadow 150ms;
 }
 
 .link-tui:hover,
 .link-tui:focus-visible {
   background-color: var(--color-mauve);
   color: var(--background);
+  text-shadow: none;
 }
 
 .link-tui:focus-visible {
@@ -105,52 +108,71 @@ body {
   outline-offset: 2px;
 }
 
-.hero-veil {
-  background: radial-gradient(ellipse 62% 78% at 18% 16%, rgb(9 6 8 / 0.86), rgb(9 6 8 / 0.56) 46%, transparent);
-}
-
 .page-text {
-  text-shadow: 0 0 8px #090608, 0 0 3px #090608;
-}
-
-.projects-veil {
-  isolation: isolate;
-}
-
-.projects-veil::before {
-  content: "";
-  position: absolute;
-  inset: -6rem 0 0;
-  z-index: -1;
-  pointer-events: none;
-  --rise: 14rem;
-  background: rgb(9 6 8 / 0.5);
-  mask-image: linear-gradient(transparent, #000 var(--rise), #000 calc(100% - 4rem), transparent);
+  text-shadow: 0 0 3px #090608, 0 0 6px #090608, 0 0 14px #090608, 0 0 14px #090608;
 }
 
 .project-row-on {
   background: linear-gradient(90deg, transparent, rgb(255 34 71 / 0.24) 10%, rgb(255 34 71 / 0.1) 62%, transparent);
 }
 
-.hologram {
-  mask-image: linear-gradient(transparent, #000 5%, #000 84%, transparent), linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-  mask-composite: intersect;
+.hologram-frame {
+  --frame: var(--color-mauve);
+  --back: #12070a;
+  --arm: clamp(20px, 3vw, 37px);
+  position: absolute;
+  inset: calc(var(--hologram-pad) * -1);
+  pointer-events: none;
+  border: 3px solid var(--frame);
+  background:
+    linear-gradient(var(--frame) 0 0) 0 0 / var(--arm) 3px,
+    linear-gradient(var(--frame) 0 0) 0 0 / 3px var(--arm),
+    linear-gradient(var(--frame) 0 0) 100% 0 / var(--arm) 3px,
+    linear-gradient(var(--frame) 0 0) 100% 0 / 3px var(--arm),
+    linear-gradient(var(--frame) 0 0) 0 100% / var(--arm) 3px,
+    linear-gradient(var(--frame) 0 0) 0 100% / 3px var(--arm),
+    linear-gradient(var(--frame) 0 0) 100% 100% / var(--arm) 3px,
+    linear-gradient(var(--frame) 0 0) 100% 100% / 3px var(--arm),
+    var(--back);
+  background-repeat: no-repeat;
 }
 
-.hologram-picture {
-  animation: hologram 420ms steps(6);
+.hologram-frame-gold {
+  --frame: #f2eecb;
+  --back: #170e0a;
 }
 
-@keyframes hologram {
+.hologram-frame-in {
+  animation: frame-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes frame-in {
   from {
-    opacity: 0.1;
-    clip-path: inset(48% 0);
+    opacity: 0;
+    transform: scale(1.06);
   }
-  40% {
-    opacity: 0.8;
+}
+
+.loader-in {
+  animation: loader-in 300ms ease-out backwards;
+}
+
+@keyframes loader-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.hint-out {
+  animation: hint-out 5s ease-in forwards;
+}
+
+@keyframes hint-out {
+  0%, 70% {
+    opacity: 1;
   }
   to {
-    clip-path: inset(0);
+    opacity: 0;
   }
 }
 
@@ -217,47 +239,6 @@ body {
   }
 }
 
-.text-veil {
-  --rise: 3.5rem;
-  --side: 5rem;
-  position: relative;
-  isolation: isolate;
-}
-
-.text-veil-small {
-  --rise: 1rem;
-  --side: 3rem;
-}
-
-.text-veil::before {
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--rise)) -3rem;
-  z-index: -1;
-  background: rgb(9 6 8 / 0.86);
-  mask-image: linear-gradient(transparent, #000 var(--rise), #000 calc(100% - var(--rise)), transparent), linear-gradient(90deg, transparent, #000 var(--side), #000 calc(100% - var(--side)), transparent);
-  mask-composite: intersect;
-}
-
-@media (width < 64rem) {
-  .list-veil::before {
-    content: "";
-    position: absolute;
-    inset: -6rem 0 0;
-    z-index: -1;
-    pointer-events: none;
-    background: rgb(9 6 8 / 0.66);
-    mask-image: linear-gradient(transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
-  }
-}
-
-@media (width >= 64rem) {
-  .projects-veil::before {
-    --rise: 8.5rem;
-    background: linear-gradient(90deg, rgb(9 6 8 / 0.92) 34%, rgb(9 6 8 / 0.8) 48%, rgb(9 6 8 / 0.24) 60%, transparent 72%);
-  }
-}
-
 .cursor-blink {
   animation: cursor-blink 1.06s steps(1) infinite;
 }
@@ -311,7 +292,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hologram-picture,
+  .hologram-frame-in,
+  .loader-in,
   .world-hologram,
   .world-hologram::after,
   .world-hologram-part,
@@ -324,18 +306,3 @@ body {
   }
 }
 
-.mc-map-frame {
-  border-style: solid;
-  border-width: 20px;
-  border-image-source: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20fill%3D%22%23000%22%20d%3D%22M2%200h1v1h-1zM9%200h2v1h-2zM22%200h1v1h-1zM1%201h1v1h-1zM3%201h6v1h-6zM11%201h5v1h-5zM17%201h5v1h-5zM23%201h4v1h-4zM29%201h2v1h-2zM0%202h1v1h-1zM16%202h1v1h-1zM27%202h2v1h-2zM31%202h1v1h-1zM1%203h1v1h-1zM30%203h1v1h-1zM1%204h1v1h-1zM30%204h1v1h-1zM1%205h1v1h-1zM30%205h1v1h-1zM1%206h1v1h-1zM30%206h1v1h-1zM1%207h1v1h-1zM30%207h1v1h-1zM1%208h1v1h-1zM8%208h5v1h-5zM15%208h9v1h-9zM30%208h1v1h-1zM0%209h1v1h-1zM8%209h16v1h-16zM31%209h1v1h-1zM0%2010h1v1h-1zM8%2010h2v1h-2zM22%2010h2v1h-2zM31%2010h1v1h-1zM1%2011h1v1h-1zM8%2011h2v1h-2zM22%2011h2v1h-2zM30%2011h1v1h-1zM1%2012h1v1h-1zM8%2012h2v1h-2zM22%2012h2v1h-2zM30%2012h1v1h-1zM1%2013h1v1h-1zM9%2013h1v1h-1zM22%2013h1v1h-1zM30%2013h1v1h-1zM1%2014h1v1h-1zM9%2014h1v1h-1zM22%2014h1v1h-1zM30%2014h1v1h-1zM1%2015h1v1h-1zM8%2015h2v1h-2zM22%2015h2v1h-2zM30%2015h1v1h-1zM2%2016h1v1h-1zM8%2016h2v1h-2zM22%2016h2v1h-2zM29%2016h1v1h-1zM1%2017h1v1h-1zM8%2017h2v1h-2zM22%2017h2v1h-2zM30%2017h1v1h-1zM1%2018h1v1h-1zM8%2018h2v1h-2zM22%2018h2v1h-2zM30%2018h1v1h-1zM1%2019h1v1h-1zM8%2019h2v1h-2zM22%2019h2v1h-2zM30%2019h1v1h-1zM1%2020h1v1h-1zM8%2020h2v1h-2zM22%2020h2v1h-2zM30%2020h1v1h-1zM1%2021h1v1h-1zM8%2021h2v1h-2zM22%2021h2v1h-2zM30%2021h1v1h-1zM0%2022h1v1h-1zM8%2022h16v1h-16zM31%2022h1v1h-1zM1%2023h1v1h-1zM8%2023h5v1h-5zM15%2023h9v1h-9zM30%2023h1v1h-1zM1%2024h1v1h-1zM30%2024h1v1h-1zM1%2025h1v1h-1zM30%2025h1v1h-1zM1%2026h1v1h-1zM30%2026h1v1h-1zM2%2027h1v1h-1zM29%2027h1v1h-1zM2%2028h1v1h-1zM29%2028h1v1h-1zM1%2029h1v1h-1zM16%2029h1v1h-1zM27%2029h2v1h-2zM30%2029h1v1h-1zM1%2030h1v1h-1zM3%2030h6v1h-6zM11%2030h5v1h-5zM17%2030h5v1h-5zM23%2030h4v1h-4zM29%2030h2v1h-2zM2%2031h1v1h-1zM9%2031h2v1h-2zM22%2031h1v1h-1z%22%2F%3E%3Cpath%20fill%3D%22rgba%28255%2C255%2C255%2C.15%29%22%20d%3D%22M2%201h1v1h-1zM9%201h2v1h-2zM22%201h1v1h-1zM1%202h1v1h-1zM3%202h6v1h-6zM11%202h5v1h-5zM17%202h5v1h-5zM23%202h4v1h-4zM29%202h1v1h-1zM2%203h1v1h-1zM16%203h1v1h-1zM27%203h2v1h-2zM2%204h1v1h-1zM2%205h1v1h-1zM2%206h1v1h-1zM2%207h1v1h-1zM2%208h1v1h-1zM24%208h1v1h-1zM1%209h1v1h-1zM24%209h1v1h-1zM1%2010h1v1h-1zM24%2010h1v1h-1zM2%2011h1v1h-1zM24%2011h1v1h-1zM2%2012h1v1h-1zM24%2012h1v1h-1zM2%2013h1v1h-1zM23%2013h1v1h-1zM2%2014h1v1h-1zM23%2014h1v1h-1zM2%2015h1v1h-1zM24%2015h1v1h-1zM3%2016h1v1h-1zM24%2016h1v1h-1zM2%2017h1v1h-1zM24%2017h1v1h-1zM2%2018h1v1h-1zM24%2018h1v1h-1zM2%2019h1v1h-1zM24%2019h1v1h-1zM2%2020h1v1h-1zM24%2020h1v1h-1zM2%2021h1v1h-1zM24%2021h1v1h-1zM1%2022h1v1h-1zM24%2022h1v1h-1zM2%2023h1v1h-1zM13%2023h2v1h-2zM24%2023h1v1h-1zM2%2024h1v1h-1zM8%2024h5v1h-5zM15%2024h9v1h-9zM2%2025h1v1h-1zM2%2026h1v1h-1zM3%2027h1v1h-1zM3%2028h1v1h-1zM2%2029h1v1h-1z%22%2F%3E%3Cpath%20fill%3D%22%232a2933%22%20d%3D%22M2%202h1v1h-1zM9%202h2v1h-2zM22%202h1v1h-1zM3%203h13v1h-13zM17%203h10v1h-10zM3%204h26v1h-26zM3%205h26v1h-26zM3%206h26v1h-26zM3%207h4v1h-4zM13%207h2v1h-2zM24%207h5v1h-5zM3%208h4v1h-4zM25%208h4v1h-4zM2%209h5v1h-5zM25%209h5v1h-5zM2%2010h5v1h-5zM25%2010h5v1h-5zM3%2011h4v1h-4zM25%2011h4v1h-4zM3%2012h4v1h-4zM25%2012h4v1h-4zM3%2013h5v1h-5zM24%2013h5v1h-5zM3%2014h5v1h-5zM24%2014h5v1h-5zM3%2015h4v1h-4zM25%2015h4v1h-4zM4%2016h3v1h-3zM25%2016h3v1h-3zM3%2017h4v1h-4zM25%2017h4v1h-4zM3%2018h4v1h-4zM25%2018h4v1h-4zM3%2019h4v1h-4zM25%2019h4v1h-4zM3%2020h4v1h-4zM25%2020h4v1h-4zM3%2021h4v1h-4zM25%2021h4v1h-4zM2%2022h5v1h-5zM25%2022h5v1h-5zM3%2023h4v1h-4zM25%2023h4v1h-4zM3%2024h5v1h-5zM13%2024h2v1h-2zM24%2024h5v1h-5zM3%2025h26v1h-26zM3%2026h26v1h-26zM4%2027h24v1h-24zM4%2028h12v1h-12zM17%2028h10v1h-10zM9%2029h2v1h-2zM22%2029h1v1h-1z%22%2F%3E%3Cpath%20fill%3D%22%231a191f%22%20d%3D%22M30%202h1v1h-1zM29%203h1v1h-1zM29%204h1v1h-1zM29%205h1v1h-1zM29%206h1v1h-1zM7%207h6v1h-6zM15%207h9v1h-9zM29%207h1v1h-1zM7%208h1v1h-1zM13%208h2v1h-2zM29%208h1v1h-1zM7%209h1v1h-1zM30%209h1v1h-1zM7%2010h1v1h-1zM30%2010h1v1h-1zM7%2011h1v1h-1zM29%2011h1v1h-1zM7%2012h1v1h-1zM29%2012h1v1h-1zM8%2013h1v1h-1zM29%2013h1v1h-1zM8%2014h1v1h-1zM29%2014h1v1h-1zM7%2015h1v1h-1zM29%2015h1v1h-1zM7%2016h1v1h-1zM28%2016h1v1h-1zM7%2017h1v1h-1zM29%2017h1v1h-1zM7%2018h1v1h-1zM29%2018h1v1h-1zM7%2019h1v1h-1zM29%2019h1v1h-1zM7%2020h1v1h-1zM29%2020h1v1h-1zM7%2021h1v1h-1zM29%2021h1v1h-1zM7%2022h1v1h-1zM30%2022h1v1h-1zM7%2023h1v1h-1zM29%2023h1v1h-1zM29%2024h1v1h-1zM29%2025h1v1h-1zM29%2026h1v1h-1zM28%2027h1v1h-1zM16%2028h1v1h-1zM27%2028h2v1h-2zM3%2029h6v1h-6zM11%2029h5v1h-5zM17%2029h5v1h-5zM23%2029h4v1h-4zM29%2029h1v1h-1zM2%2030h1v1h-1zM9%2030h2v1h-2zM22%2030h1v1h-1z%22%2F%3E%3C%2Fsvg%3E");
-  border-image-slice: 10;
-  border-image-repeat: round;
-  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.15), inset -2px -2px 0 rgba(0, 0, 0, 0.5);
-  image-rendering: pixelated;
-}
-
-@media (min-width: 768px) {
-  .mc-map-frame {
-    border-width: 40px;
-  }
-}

@@ -1,4 +1,7 @@
-import { FULL_SHADE, ORIGIN, PLAIN_LIGHT, TEXELS, UNIT } from './format';
+import { FRAYED, FULL_SHADE, ORIGIN, PLAIN_LIGHT, ROUNDING, TEXELS, UNIT } from './format';
+
+import { RINGS } from './touch';
+import { TUNNEL_STOPS } from './tunnel';
 
 export const OUTLINED = 0.88;
 const PLAIN = 0.32;
@@ -23,10 +26,13 @@ uniform float reach;
 uniform float detail;
 uniform float left;
 uniform uint now;
-uniform vec4 rings[3];
+uniform vec4 rings[${RINGS}];
+uniform float powers[${RINGS}];
+uniform vec4 charge;
 uniform vec4 spot;
-uniform vec4 nose;
-uniform vec4 tail;
+uniform vec4 tunnel[${TUNNEL_STOPS}];
+uniform float embers[${TUNNEL_STOPS}];
+uniform vec4 bounds;
 ${RANDOM}
 #define place corners.xyz
 #define face uvec4(corners.w & 255u, corners.w >> 8u, looks.xy)
@@ -49,12 +55,19 @@ bool turnedAway(vec3 p) {
   return (face.x & 1u) == 0u ? side <= 0.0 : side >= 0.0;
 }
 
+float rim(vec3 p, float seed) {
+  float inside = ${ROUNDING.toFixed(1)} - length(max(abs(p.xz) - ${(ORIGIN[0] - ROUNDING).toFixed(1)}, 0.0));
+  if (inside > ${FRAYED.toFixed(1)}) return 1.0;
+  float wave = 0.5 + 0.5 * sin(time * 1.1 + 0.07 * (p.x - p.z) + 5.0 * random(blockSeed() + 17u));
+  return clamp((inside - 2.0 - 26.0 * seed - 18.0 * wave) / 6.0, 0.0, 1.0);
+}
+
 float landing(vec3 p, float seed) {
   float far = distance(p.xz, eye.xz);
   float edge = clamp((reach - far - seed * 38.0) / 6.0, 0.0, 1.0);
   float opening = clamp((landed - 0.15 - far / 95.0 - seed * 0.6) / 0.7, 0.0, 1.0);
-  float gone = left < 0.0 ? 0.0 : clamp((left - 0.7 * max(0.0, 1.0 - far / reach) - 0.28 * seed) / 0.42, 0.0, 1.0);
-  return min(min(edge, opening), 1.0 - gone);
+  float gone = left < 0.0 ? 0.0 : clamp((left - 0.95 * max(0.0, 1.0 - far / reach) - 0.38 * seed) / 0.57, 0.0, 1.0);
+  return min(min(edge, rim(p, seed)), min(opening, 1.0 - gone));
 }
 
 float overshoot(float k) { float q = k - 1.0; return 1.0 + 2.7 * q * q * q + 1.7 * q * q; }
@@ -71,28 +84,47 @@ vec4 stirred(float seed) {
     heat = force * smoothstep(0.0, 0.1, on) * exp(-max(0.0, off - 0.1) * (1.5 + 3.8 * seed));
     push.y = (heat * heat * (0.25 + 0.6 * seed) + force * 0.9 * (0.3 + seed) * sin(min(on / 0.38, 1.0) * 3.1416)) * wide;
   }
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < ${RINGS}; i++) {
     if (rings[i].w < 0.0) continue;
     float t = rings[i].w;
-    float edge = (distance(at, rings[i].xyz) + (seed - 0.5) * 5.0 - t * 46.0) / 1.7;
-    float wave = exp(-edge * edge - t * 1.5) * smoothstep(0.12, 0.5, random(blockSeed() + 41u));
+    float power = powers[i];
+    float edge = (distance(at, rings[i].xyz) + (seed - 0.5) * (5.0 + 5.0 * power) - t * (46.0 + 26.0 * power)) / (1.7 + 4.3 * power);
+    float wave = exp(-edge * edge - t * (1.5 - 0.95 * power)) * smoothstep(0.12 - 0.4 * power, 0.5 - 0.4 * power, random(blockSeed() + 41u));
     heat = max(heat, wave);
-    push.y += wave * (0.8 + 2.2 * seed) * wide;
+    push.y += wave * (0.8 + 2.2 * seed) * (1.0 + 1.9 * power) * wide;
+  }
+  if (charge.w > 0.0) {
+    vec3 out3 = at - charge.xyz;
+    float far = length(out3);
+    float size = (3.0 + 10.0 * charge.w) * wide;
+    float near = charge.w * (1.0 - smoothstep(size * 0.25, size, far + (seed - 0.5) * 4.0));
+    heat = max(heat, near);
+    push -= vec3(out3.x, 0.0, out3.z) / max(far, 1.0) * near * 1.4;
+    push.y += near * (0.6 + 2.4 * seed + 0.45 * sin(time * 40.0 + seed * 60.0)) * wide;
   }
   if (spot.w > 0.0) {
     float near = spot.w * (1.0 - smoothstep(5.0, 8.0 + 8.0 * seed, distance(at.xz, spot.xy) * spot.z)) * (0.6 + 0.4 * sin(time * 2.2 + seed * 6.283));
     heat = max(heat, near);
     push.y += near * 0.5 * seed * wide / spot.z;
   }
-  if (nose.w > 0.0) {
-    vec3 along = nose.xyz - tail.xyz;
-    float t = clamp(dot(at - tail.xyz, along) / dot(along, along), 0.0, 1.0);
-    vec3 away = at - tail.xyz - along * t;
-    float far = length(away);
-    float hole = tail.w * smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(0.55, 1.0, t)) * nose.w;
-    float hit = 1.0 - smoothstep(hole * 0.55, hole + 0.01, far - seed * 2.0);
-    push += away / max(far, 0.01) * hit * (hole * (1.0 + 0.5 * seed) - far * 0.7);
-    heat = max(heat, smoothstep(0.0, 0.4, hit) * nose.w);
+  if (bounds.w > 0.0 && distance(at, bounds.xyz) < bounds.w) {
+    float most = 0.0;
+    float ember = 0.0;
+    vec3 aside = vec3(0.0);
+    for (int i = 0; i < ${TUNNEL_STOPS - 1}; i++) {
+      vec3 along = tunnel[i + 1].xyz - tunnel[i].xyz;
+      float t = clamp(dot(at - tunnel[i].xyz, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
+      vec3 away = at - tunnel[i].xyz - along * t;
+      float far = length(away);
+      float hole = mix(tunnel[i].w, tunnel[i + 1].w, t);
+      float hit = smoothstep(0.2, 1.6, hole) * (1.0 - smoothstep(hole * 0.55, hole + 0.01, far - seed * 2.0));
+      if (hit <= most) continue;
+      most = hit;
+      ember = mix(embers[i], embers[i + 1], t);
+      aside = away / max(far, 0.01) * (hole * (1.0 + 0.5 * seed) - far * 0.7);
+    }
+    push += aside * most;
+    heat = max(heat, ember * smoothstep(0.0, 0.4, most));
   }
   return vec4(push, heat);
 }
@@ -119,8 +151,18 @@ void main() { color = vec4(0.0); }`;
 const DOT_VERTEX = `${WORLD}
 layout(location = 3) in vec2 slot;
 uniform highp sampler2DArray textures;
+uniform vec4 veil;
 flat out vec3 ink;
 flat out float radius;
+
+float veiled(vec2 at) {
+  vec2 corner = (at - vec2(-0.75, 0.7)) / vec2(veil.w, 0.85);
+  vec2 middle = (at - vec2(0.0, -0.5)) / vec2(veil.w * 0.62, 0.3);
+  float low = 0.62 * smoothstep(-0.62, -1.0, at.y);
+  float hero = 1.0 - (1.0 - 0.8 * exp(-dot(corner, corner))) * (1.0 - 0.68 * exp(-dot(middle, middle))) * (1.0 - low);
+  float list = mix(0.82, mix(0.68, 0.76, smoothstep(0.1, -0.35, at.y)), smoothstep(-0.6, 0.8, at.x));
+  return min(0.96, veil.x * mix(hero, list, veil.y) + veil.z);
+}
 
 void hide() { gl_Position = vec4(3.0); gl_PointSize = 1.0; ink = vec3(0.0); radius = 0.5; }
 
@@ -147,7 +189,7 @@ void main() {
   float facing = abs(eye[int(face.x & 7u) >> 1] - p[int(face.x & 7u) >> 1]) / far;
   float wanted = side * side * detail / 9.0 * (edges != 0u ? ${OUTLINED} : ${PLAIN}) * mix(1.0, clamp(facing * 2.0, 0.16, 1.0), smoothstep(8.0, 20.0, side));
   float count = clamp(wanted > 9.0 ? 9.0 * pow(wanted / 9.0, 0.65) : wanted, 0.5, 225.0);
-  float part = clamp(count - float(gl_VertexID) - random(quad) + 0.5, 0.0, 1.0);
+  float part = clamp(count - float(gl_VertexID) - random(quad) + 0.5, 0.0, 1.0) * min(1.0, facing / (int(face.x & 7u) >> 1 == 1 ? 0.1 : 0.34));
   if (part <= 0.0) { hide(); return; }
   float area = float(face.z * face.w) / 256.0;
   if (random(id + 31u) > min(1.0, area * (kind == 2u ? 3.2 : 1.6))) { hide(); return; }
@@ -183,7 +225,7 @@ void main() {
   vec3 middle = mix(vec3(0.80, 0.785, 0.75), vec3(1.0, 0.105, 0.205), hot);
   vec3 bone = mix(vec3(1.0, 0.99, 0.96), vec3(1.0, 0.42, 0.40), hot);
   float level = clamp(light * 1.25, 0.0, 2.0);
-  ink = (level < 1.0 ? middle * level : mix(middle, bone, (level - 1.0) * 0.75)) * fog * part;
+  ink = (level < 1.0 ? middle * level : mix(middle, bone, (level - 1.0) * 0.75)) * fog * part * (1.0 - veiled(gl_Position.xy / max(gl_Position.w, 0.1)) * (1.0 - 0.45 * hot));
 }`;
 
 const DOT_FRAGMENT = `#version 300 es
@@ -206,6 +248,7 @@ uniform float time;
 uniform vec4 beam;
 uniform float tall;
 uniform float cone;
+uniform float spread;
 flat out vec3 ink;
 flat out float radius;
 ${RANDOM}
@@ -213,13 +256,13 @@ void main() {
   uint id = uint(gl_VertexID);
   float up = fract(random(id) + time * (0.03 + 0.06 * random(id + 3u)) * (1.0 + 2.0 * cone));
   float turn = random(id + 1u) * 6.2832 + time * 0.6 + up * 9.0 * (1.0 - cone);
-  float wide = mix(0.5 + 1.9 * random(id + 2u), (0.8 + up * tall) * sqrt(random(id + 2u)), cone);
+  float wide = mix(0.5 + 1.9 * random(id + 2u), (0.6 + up * spread) * sqrt(random(id + 2u)), cone);
   vec3 p = beam.xyz + vec3(cos(turn) * wide, up * tall, sin(turn) * wide);
   float size = clamp(focal / distance(p, eye) * 0.12, 1.3, 3.2);
   gl_Position = view * vec4(p, 1.0);
   gl_PointSize = size + 1.0;
   radius = size * 0.5;
-  ink = mix(vec3(1.0, 0.12, 0.24), vec3(1.0, 0.6, 0.58), random(id + 5u) * random(id + 6u)) * beam.w * pow(1.0 - up, 1.1);
+  ink = mix(vec3(1.0, 0.12, 0.24), vec3(1.0, 0.6, 0.58), random(id + 5u) * random(id + 6u)) * beam.w * pow(1.0 - up, mix(1.1, 0.5, cone));
 }`;
 
 const SPARK_VERTEX = `#version 300 es

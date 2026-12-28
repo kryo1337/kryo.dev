@@ -1,27 +1,27 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, Ref } from "react";
 import { buttonClass } from "@/ui/Button";
 import { TerminalCommand, TerminalOutput, useTerminal } from "./HeroTerminal";
 import { prefetchWorld } from "./prefetch";
 
 export default function Hero({
-  playing,
-  onToggleMotion,
+  hide,
+  onHide,
   onContact,
   onEnter,
 }: {
-  playing: boolean;
-  onToggleMotion: () => void;
+  hide: Ref<HTMLButtonElement>;
+  onHide: () => void;
   onContact: () => void;
   onEnter: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const terminal = useTerminal();
 
   return (
-    <header className="hero-veil relative flex min-h-[92svh] flex-col lg:min-h-[calc(100svh-5rem)]">
+    <header className="relative flex min-h-[92svh] flex-col lg:min-h-[calc(100svh-5rem)]">
       <div className="mx-auto w-full max-w-[1600px] px-4 md:px-8">
         <div className="flex flex-wrap-reverse items-center gap-x-4 pt-2 md:pt-3">
           <TerminalCommand {...terminal} />
-          <nav aria-label="Links" className="ml-auto flex flex-wrap justify-end gap-1">
+          <nav aria-label="Links" className="ml-auto flex flex-wrap justify-end gap-1 max-sm:gap-0 max-sm:[&_.link-tui]:px-1.5">
             <a href="https://x.com/kryoxd" target="_blank" rel="noopener noreferrer" className="link-tui">
               [x]
             </a>
@@ -39,13 +39,8 @@ export default function Hero({
             <button type="button" onClick={onContact} className="link-tui">
               [contact]
             </button>
-            <button
-              type="button"
-              onClick={onToggleMotion}
-              aria-label={`${playing ? "pause" : "play"} the background motion`}
-              className="link-tui"
-            >
-              [{playing ? "pause" : "play"}]
+            <button ref={hide} type="button" onClick={onHide} aria-label="hide the page and watch the map" className="link-tui">
+              [hide ui]
             </button>
           </nav>
         </div>
@@ -67,7 +62,7 @@ export default function Hero({
         </a>
         <p
           id="enter-world-tip"
-          className="text-veil text-veil-small order-first text-center text-[20px] leading-tight text-foreground transition-opacity duration-200 md:text-[22px] [@media(hover:hover)]:opacity-0 peer-hover:opacity-100 peer-focus-visible:opacity-100"
+          className="order-first text-center text-[20px] leading-tight text-foreground transition-opacity duration-200 md:text-[22px] [@media(hover:hover)]:opacity-0 peer-hover:opacity-100 peer-focus-visible:opacity-100"
         >
           explore my projects as holograms in a minecraft world
         </p>

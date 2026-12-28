@@ -1,11 +1,12 @@
 import { createCamera, DRAWN, type Frame, orbitHeights, type Place, type View, viewOf } from './camera';
-import { CHUNK, CHUNKS, type Cloud, LAYERS, ORIGIN, ROWS, TEXELS } from './format';
+import { CHUNK, CHUNKS, type Cloud, FRAYED, LAYERS, ORIGIN, ROUNDING, ROWS, TEXELS } from './format';
 import { createMesh, type Run } from './mesh';
 import { placesOf } from './places';
 import { OUTLINED, type Program, type Programs } from './programs';
 import { MOST_DOTS } from './slots';
 import { createSparks } from './sparks';
 import { createTouch, ticksOf } from './touch';
+import { createTunnel } from './tunnel';
 
 const MAX_PIXELS = 3.7e6;
 const ALL_LANDED = 8;
@@ -17,12 +18,11 @@ const RISE = 6;
 const SPLIT = 12;
 const FIRST_LANDING = 0.85;
 const NEXT_LANDING = 0.3;
-const NOSE = 0.4;
-const TAIL = 0.3;
-const TUNNEL = 9;
 const BEAM_DOTS = 2600;
+const CONE_DOTS = 4000;
 const BEAM_TALL = 130;
-const CONE_TALL = 9;
+const NO_TUNNEL = new Float32Array(4);
+export const TABLE_DROP = 0.14;
 const MOTES = 260;
 const BACKGROUND = [13 / 255, 10 / 255, 12 / 255] as const;
 
@@ -34,16 +34,24 @@ export interface Sky {
   settle: () => void;
   aim: (project: number | null) => void;
   point: (x: number, y: number, move: boolean) => void;
-  ring: (x: number, y: number) => void;
+  press: (x: number, y: number) => void;
+  release: () => void;
+  cancel: () => void;
+  arrival: () => number;
   out: () => void;
   leave: () => void;
   enter: () => void;
   anchor: readonly [number, number];
+  span: number;
   scroll: number;
+  shade: number;
+  bare: boolean;
+  dimmed: boolean;
   detail: number;
 }
 
 const approach = (rate: number, dt: number) => 1 - Math.exp(-dt * rate);
+const insideRim = (x: number, z: number) => ROUNDING - Math.hypot(...[x, z].map((v) => Math.max(0, Math.abs(v) + ROUNDING - ORIGIN[0])));
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const smoothstep = (low: number, high: number, v: number) => {
   const t = clamp((v - low) / (high - low), 0, 1);
@@ -53,6 +61,7 @@ const smoothstep = (low: number, high: number, v: number) => {
 export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud: Cloud): Sky {
   const mesh = createMesh(gl, cloud);
   const touch = createTouch(mesh, cloud);
+  const tunnel = createTunnel();
   const sparks = createSparks(gl, cloud, touch.light);
   const places = placesOf(cloud.tables);
   const camera = createCamera(orbitHeights(cloud.tops));
@@ -69,6 +78,9 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
   let landed = FIRST_LANDING;
   let left = -1;
   let scrolled = 0;
+  let shaded = 0;
+  let covered = 1;
+  let dim = 0;
   let aimed: Place | null = null;
   let lit: Place | null = null;
   let glow = 0;
@@ -94,7 +106,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
     return Math.min(MOST_DOTS, Math.ceil(most + 0.5));
   }
 
-  function batchesFor(view: View, pixels: number, reach: number, flying: boolean): Batch[] {
+  function batchesFor(view: View, pixels: number, reach: number, flying: boolean, lift: number): Batch[] {
     const batches: Batch[] = [];
     const [ex, ey, ez] = view.eye;
     for (let chunk = 0; chunk < CHUNKS * CHUNKS; chunk++) {
@@ -103,9 +115,10 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
       const [bottom, top] = [mesh.bottom(chunk), mesh.top(chunk)];
       const near = [clamp(ex, x, x + CHUNK), Math.min(ey, top), clamp(ez, z, z + CHUNK)];
       const far = Math.hypot(near[0] - ex, near[2] - ez);
-      if (far > reach) continue;
-      const drop = far > reach - 80 || landed < ALL_LANDED || left >= 0 ? DROP : LOOSE;
-      if (!inSight(view, [x - LOOSE, bottom - drop, z - LOOSE], [x + CHUNK + LOOSE, top + LOOSE, z + CHUNK + LOOSE])) continue;
+      const rim = insideRim(x + CHUNK / 2, z + CHUNK / 2);
+      if (far > reach || rim < -CHUNK) continue;
+      const drop = far > reach - 80 || rim < FRAYED + CHUNK || landed < ALL_LANDED || left >= 0 ? DROP : LOOSE;
+      if (!inSight(view, [x - LOOSE, bottom - drop, z - LOOSE], [x + CHUNK + LOOSE, top + LOOSE + lift, z + CHUNK + LOOSE])) continue;
       const most = dotsAt(Math.hypot(far, near[1] - ey), pixels);
       if (most < SPLIT) {
         for (const run of mesh.runs(chunk, view.eye)) batches.push([...run, most]);
@@ -115,7 +128,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
         const low = layer * ROWS - ORIGIN[1];
         const high = low + ROWS;
         if (high < bottom || low > top) continue;
-        if (!inSight(view, [x - LOOSE, low - drop, z - LOOSE], [x + CHUNK + LOOSE, high + RISE, z + CHUNK + LOOSE])) continue;
+        if (!inSight(view, [x - LOOSE, low - drop, z - LOOSE], [x + CHUNK + LOOSE, high + RISE + lift, z + CHUNK + LOOSE])) continue;
         const dots = dotsAt(Math.hypot(far, clamp(ey, low, high) - ey), pixels);
         for (const run of mesh.runs(chunk, view.eye, { layer, sides: flying ? undefined : 0 })) batches.push([...run, dots]);
       }
@@ -132,7 +145,11 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
 
   const sky: Sky = {
     anchor: [0.5, 0],
+    span: 0.6,
     scroll: 0,
+    shade: 0,
+    bare: false,
+    dimmed: false,
     detail: 1,
     resize(width, height, ratio) {
       const scale = Math.min(ratio, 2, Math.sqrt(MAX_PIXELS / (width * height)));
@@ -143,17 +160,24 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
     settle() {
       landed = ALL_LANDED;
       scrolled = sky.scroll;
+      shaded = sky.shade;
+      covered = Number(!sky.bare);
+      dim = Number(sky.dimmed);
       anchored = [...sky.anchor];
       lit = aimed;
       glow = lit ? 1 : 0;
       camera.settle();
+      tunnel.forget();
     },
     aim(project) {
       aimed = project === null ? null : places[project];
       camera.aim(aimed, time);
     },
     point: touch.point,
-    ring: touch.ring,
+    press: touch.press,
+    release: touch.release,
+    cancel: touch.cancel,
+    arrival: () => camera.flown(time),
     out: touch.out,
     leave() {
       left = 0;
@@ -167,20 +191,20 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
       landed += dt;
       if (left >= 0) left += dt;
       scrolled += (sky.scroll - scrolled) * approach(3, dt);
+      shaded += (sky.shade - shaded) * approach(3, dt);
       anchored = anchored.map((v, i) => v + (sky.anchor[i] - v) * approach(12, dt));
+      covered += (Number(!sky.bare) - covered) * approach(6, dt);
+      dim += (Number(sky.dimmed) - dim) * approach(9, dt);
       shine(dt);
 
       const { width, height } = canvas;
       const aspect = width / height;
       const frame: Frame = { wide: aspect > 1, aspect, scroll: scrolled, anchor: anchored };
-      const { pose, velocity } = camera.sample(time, frame);
+      const pose = camera.sample(time, frame);
       const reach = pose[DRAWN];
       const view = viewOf(pose, aspect);
       const pixels = (height * view.focal[1]) / 2;
-      const force = smoothstep(18, 45, Math.hypot(...velocity));
-      const nose = view.eye.map((v, i) => v + velocity[i] * NOSE);
-      const tail = view.eye.map((v, i) => v - velocity[i] * TAIL);
-      const rings = touch.rings(time);
+      const parted = dt > 0 ? tunnel.follow(time, camera.placeAt) : null;
       const away = lit ? Math.hypot(...lit.at.map((v, i) => v - view.eye[i])) : 0;
 
       const start = ({ program, at }: Program) => {
@@ -194,9 +218,14 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
         gl.uniform1f(at.reach, reach);
         gl.uniform1f(at.detail, sky.detail);
         gl.uniform1ui(at.now, ticksOf(time));
-        gl.uniform4fv(at['rings[0]'], rings);
-        gl.uniform4f(at.nose, nose[0], nose[1], nose[2], force);
-        gl.uniform4f(at.tail, tail[0], tail[1], tail[2], TUNNEL);
+        gl.uniform4fv(at['rings[0]'], waves.rings);
+        gl.uniform1fv(at['powers[0]'], waves.powers);
+        gl.uniform4fv(at.charge, waves.charge);
+        gl.uniform4fv(at.bounds, parted?.bounds ?? NO_TUNNEL);
+        if (parted) {
+          gl.uniform4fv(at['tunnel[0]'], parted.stops);
+          gl.uniform1fv(at['embers[0]'], parted.embers);
+        }
         gl.uniform4f(at.spot, (lit?.at[0] ?? 0) + 0.5, (lit?.at[2] ?? 0) + 0.5, clamp(80 / Math.max(1, away), 1, 3), glow);
       };
 
@@ -206,10 +235,11 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
       gl.colorMask(true, true, true, true);
       gl.disable(gl.BLEND);
       touch.read(view, time, reach);
+      const waves = touch.waves(time);
       gl.viewport(0, 0, width, height);
       gl.clearColor(...BACKGROUND, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const batches = batchesFor(view, pixels, reach, force > 0);
+      const batches = batchesFor(view, pixels, reach, parted !== null, waves.lift);
 
       start(programs.solid);
       gl.colorMask(false, false, false, false);
@@ -221,6 +251,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
       }
 
       start(programs.dots);
+      gl.uniform4f(programs.dots.at.veil, covered, smoothstep(0.08, 0.75, shaded), dim * 0.2, aspect > 1 ? 0.95 : 1.7);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.colorMask(true, true, true, true);
       gl.depthMask(false);
@@ -245,15 +276,17 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
       gl.uniform1f(programs.sparks.at.grain, grain);
       sparks.draw();
       if (!lit || glow < 0.01) return;
-      const cone = 1 - smoothstep(34, 90, away);
-      const tall = BEAM_TALL + (CONE_TALL - BEAM_TALL) * cone;
+      const cone = 1 - smoothstep(38, 90, away);
+      const screen = (2 * away) / view.focal[1];
+      const tall = BEAM_TALL + (TABLE_DROP * screen - BEAM_TALL) * cone;
       gl.disable(gl.DEPTH_TEST);
       gl.bindVertexArray(empty);
       start(programs.beam);
       gl.uniform4f(programs.beam.at.beam, lit.at[0] + 0.5, lit.at[1] + 1, lit.at[2] + 0.5, glow);
       gl.uniform1f(programs.beam.at.tall, tall);
       gl.uniform1f(programs.beam.at.cone, cone);
-      gl.drawArrays(gl.POINTS, 0, BEAM_DOTS);
+      gl.uniform1f(programs.beam.at.spread, (sky.span * screen) / 2);
+      gl.drawArrays(gl.POINTS, 0, Math.round(BEAM_DOTS + (CONE_DOTS - BEAM_DOTS) * cone));
     },
   };
   return sky;

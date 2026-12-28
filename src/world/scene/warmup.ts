@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { RootState, useFrame, useThree } from '@react-three/fiber';
-import { Camera, DirectionalLight, Material, Mesh, Object3D, Scene, ShaderMaterial, Texture, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { BufferGeometry, Camera, DirectionalLight, Material, Mesh, Object3D, Scene, ShaderMaterial, Texture, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { Composer, drawFrame } from './Effects';
 import { createStandIns, StandIns } from './standIns';
 import { isReading } from '../machines/reading';
@@ -47,7 +47,7 @@ export function useLinked() {
 }
 
 const SLICE_MS = 8;
-const PROGRAMS_PER_BATCH = 3;
+const UPLOAD_BYTES = 12e6;
 const LINK_SHARE = 0.5;
 const UPLOAD_SHARE = 0.2;
 const READING_MS = 1000 / 30 - 1;
@@ -125,10 +125,84 @@ function programBatches(gl: WebGLRenderer, materials: Iterable<Material>): Mater
     const program = programOf(gl, material)!;
     byProgram.set(program, [...(byProgram.get(program) ?? []), material]);
   }
-  const groups = [...byProgram.values()];
-  const batches: Material[][] = [];
-  for (let i = 0; i < groups.length; i += PROGRAMS_PER_BATCH) batches.push(groups.slice(i, i + PROGRAMS_PER_BATCH).flat());
-  return batches;
+  return [...byProgram.values()];
+}
+
+type Drawable = Object3D & { geometry: BufferGeometry };
+
+const isDrawable = (object: Object3D): object is Drawable => (object as Mesh).geometry instanceof BufferGeometry;
+
+const bytesOf = ({ geometry }: Drawable) =>
+  [geometry.index, ...Object.values(geometry.attributes)].reduce((sum, attribute) => sum + (attribute?.array?.byteLength ?? 0), 0);
+
+function portionsOf(meshes: Drawable[], uploaded: Set<BufferGeometry>): Set<Drawable>[] {
+  const portions = [new Set<Drawable>()];
+  let bytes = 0;
+  for (const mesh of meshes) {
+    const size = uploaded.has(mesh.geometry) ? 0 : bytesOf(mesh);
+    uploaded.add(mesh.geometry);
+    if (bytes && bytes + size > UPLOAD_BYTES) {
+      portions.push(new Set());
+      bytes = 0;
+    }
+    portions.at(-1)!.add(mesh);
+    bytes += size;
+  }
+  return portions;
+}
+
+function* settled(gl: WebGLRenderer): Steps {
+  const context = gl.getContext() as WebGL2RenderingContext;
+  const fence = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  do yield 'wait';
+  while (fence && context.getSyncParameter(fence, context.SYNC_STATUS) !== context.SIGNALED);
+  context.deleteSync(fence);
+}
+
+const sunsOf = (scene: Scene) =>
+  descendants(scene).filter((object): object is DirectionalLight => object instanceof DirectionalLight && object.castShadow);
+
+function* warmShadows(gl: WebGLRenderer, scene: Scene, camera: Camera): Steps {
+  const target = new WebGLRenderTarget(1, 1);
+  const suns = sunsOf(scene);
+  for (const sun of suns) {
+    suns.forEach(({ shadow }) => (shadow.needsUpdate = shadow === sun.shadow));
+    gl.setRenderTarget(target);
+    gl.render(scene, camera);
+    gl.setRenderTarget(null);
+    yield* settled(gl);
+  }
+  target.dispose();
+}
+
+function* warmPasses(gl: WebGLRenderer, composer: Composer, scene: Scene, camera: Camera): Steps {
+  const { render } = gl;
+  const warmed = new Set<Program>();
+  const freshIn = (pass: Object3D) =>
+    pass === scene ? [] : descendants(pass).flatMap(materialsOf).map((material) => programOf(gl, material)!).filter((program) => program && !warmed.has(program));
+  for (let drawn = true; drawn; ) {
+    drawn = false;
+    gl.render = (pass, view) => {
+      const fresh = drawn ? [] : freshIn(pass);
+      if (!fresh.length) return;
+      fresh.forEach((program) => warmed.add(program));
+      drawn = true;
+      render.call(gl, pass, view);
+    };
+    try {
+      drawFrame(gl, composer, camera, 0);
+    } finally {
+      gl.render = render;
+    }
+    if (drawn) yield* settled(gl);
+  }
+}
+
+function* readUniforms(programs: Program[]): Steps {
+  for (const program of [...programs]) {
+    program.getUniforms();
+    yield 'slice';
+  }
 }
 
 function* warmUp({ gl, scene, camera }: RootState, standIns: StandIns, inputs: { current: Inputs }): Steps {
@@ -152,16 +226,23 @@ function* warmUp({ gl, scene, camera }: RootState, standIns: StandIns, inputs: {
     yield 'wait';
   }
   reportLinked();
-  for (const program of [...programs]) {
-    program.getUniforms();
-    yield 'slice';
-  }
+  yield* readUniforms(programs);
+  yield* warmShadows(gl, scene, camera);
+  yield* warmPasses(gl, inputs.current.composer, scene, camera);
   while (!inputs.current.mounted) yield 'wait';
 
   yield* compileObjects(gl, scene, scene, camera);
-  const materials = new Set(descendants(scene).flatMap(materialsOf));
+  while (!programs.every((program) => program.isReady())) yield 'wait';
+  yield* readUniforms(programs);
+  const objects = descendants(scene);
+  const materials = new Set(objects.flatMap(materialsOf));
   const textures = materialTextures(materials);
-  const batches = programBatches(gl, materials);
+  const uploaded = new Set<BufferGeometry>();
+  const drawables = objects.filter(isDrawable);
+  const batches = programBatches(gl, materials).flatMap((batch) => {
+    const meshes = drawables.filter((object) => materialsOf(object).some((material) => batch.includes(material)));
+    return portionsOf(meshes, uploaded).map((portion) => ({ batch, rest: drawables.filter((object) => !portion.has(object)) }));
+  });
   const shown = new Map([...materials].map((material) => [material, material.visible]));
   const start = readyBefore < 0 ? 0 : LINK_SHARE;
   const report = (share: number) => advanceFrontier(start + (1 - start) * share, DRAWN);
@@ -179,28 +260,27 @@ function* warmUp({ gl, scene, camera }: RootState, standIns: StandIns, inputs: {
     yield 'slice';
   }
 
-  const context = gl.getContext() as WebGL2RenderingContext;
+  const layers = new Map(objects.map((object) => [object, object.layers.mask]));
+  const showAll = () => layers.forEach((mask, object) => (object.layers.mask = mask));
   try {
-    for (const [i, batch] of batches.entries()) {
+    for (const [i, { batch, rest }] of batches.entries()) {
       shown.forEach((visible, material) => (material.visible = visible && batch.includes(material)));
+      showAll();
+      rest.forEach((mesh) => (mesh.layers.mask = 0));
       requestShadows(scene);
       yield 'draw';
-      const fence = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      do yield 'wait';
-      while (fence && context.getSyncParameter(fence, context.SYNC_STATUS) !== context.SIGNALED);
-      context.deleteSync(fence);
+      yield* settled(gl);
       report(UPLOAD_SHARE + ((1 - UPLOAD_SHARE) * (i + 1)) / batches.length);
     }
   } finally {
+    showAll();
     shown.forEach((visible, material) => (material.visible = visible));
   }
   requestShadows(scene);
 }
 
 function requestShadows(scene: Scene) {
-  scene.traverse((object) => {
-    if (object instanceof DirectionalLight && object.castShadow) object.shadow.needsUpdate = true;
-  });
+  sunsOf(scene).forEach(({ shadow }) => (shadow.needsUpdate = true));
 }
 
 function advanceWarmup(steps: Steps, draw: () => void): boolean {

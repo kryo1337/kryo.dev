@@ -1,7 +1,7 @@
 import { CHUNK, CHUNKS, type Cloud, FACES, LAYERS, ORIGIN, QUAD_BYTES, ROWS, UNIT } from './format';
 import { spreadSlots } from './slots';
 
-const MARGIN = 9;
+const MARGIN = 13;
 const TOUCH_BYTES = 8;
 
 export type Run = [start: number, count: number];

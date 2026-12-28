@@ -1,7 +1,7 @@
 import type { Cloud } from './format';
 import { fetchPoints } from './points';
 import { createPrograms } from './programs';
-import { createSky, type Sky } from './sky';
+import { createSky, type Sky, TABLE_DROP } from './sky';
 
 const LONGEST_STEP = 0.1;
 const WARM_UP_MS = 1200;
@@ -12,12 +12,11 @@ const LEAST_DETAIL = 0.2;
 const HELPED = 0.9;
 const CAPPED_MS = 1000 / 30;
 const FEWEST_FRAMES = 3;
-const AIM_DELAY = 140;
+const AIM_DELAY = 110;
 const SCROLLED_MS = 150;
 const RETRY_MS = 3000;
-const LEAVE_MS = 1450;
+const LEAVE_MS = 1550;
 const CONTROLS = 'a, button, [role=dialog]';
-const TABLE_DROP = 0.14;
 const LOWEST_ANCHOR = 0.7;
 const PHONE = { detail: 0.5, ratio: 1.6, frameMs: 10 };
 const DESK = { detail: 1, ratio: Infinity, frameMs: 7.4 };
@@ -53,9 +52,13 @@ const loadCloud = (points: Promise<ArrayBuffer>, signal: AbortSignal) =>
     return unpack(fetchPoints(signal), signal);
   });
 
+const holdsText = ({ childNodes }: Element) => [...childNodes].some((node) => node instanceof Text && node.data.trim());
+
 export interface Show {
   setPlaying: (playing: boolean) => void;
+  setView: (view: { bare: boolean; dimmed: boolean }) => void;
   aim: (project: number | null) => void;
+  arrival: (project: number) => number | null;
   leave: () => number;
   enter: () => void;
   stop: () => void;
@@ -79,7 +82,6 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
   let sky: Sky | null = null;
   let detail = limits.detail;
   let settled = false;
-  let halted = false;
   let tried: { detail: number; each: number } | null = null;
   let frame = 0;
   let before = 0;
@@ -88,6 +90,8 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
   let scrolled = 0;
   let aimed: number | null = null;
   let waiting = 0;
+  let pressed = false;
+  let view = { bare: false, dimmed: false };
 
   const moving = () => playing;
 
@@ -100,18 +104,20 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
     if (!sky || !box) return;
     const x = ((box.left + box.right) / canvas.clientWidth) - 1;
     const y = 1 - 2 * (box.bottom / canvas.clientHeight + TABLE_DROP);
+    sky.span = box.width / canvas.clientHeight;
     sky.anchor = [x, Math.min(LOWEST_ANCHOR, Math.max(-LOWEST_ANCHOR, y))];
   }
 
   function follow() {
     window.clearTimeout(scrolled);
     if (!sky) return;
+    const room = document.documentElement.scrollHeight - window.innerHeight;
+    sky.shade = Math.min(1, Math.max(0, window.scrollY / Math.max(1, room)));
     if (!moving()) {
-      if (aimed !== null) scrolled = window.setTimeout(hold, SCROLLED_MS);
+      scrolled = window.setTimeout(hold, SCROLLED_MS);
       return;
     }
-    const room = document.documentElement.scrollHeight - window.innerHeight;
-    sky.scroll = Math.min(1, Math.max(0, window.scrollY / Math.max(1, room)));
+    sky.scroll = sky.shade;
     anchor();
   }
 
@@ -147,7 +153,6 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
       sky.detail = detail = Math.max(LEAST_DETAIL, detail * Math.max(0.35, SMOOTH_MS / each));
     } else if (each > POOR_MS) {
       playing = false;
-      halted = true;
       onHalt();
     }
   }
@@ -176,6 +181,7 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
       if (signal.aborted || context.isContextLost()) return;
       sky = createSky(context, programs, cloud);
       sky.detail = detail;
+      Object.assign(sky, view);
       sky.aim(aimed);
       fit();
       follow();
@@ -218,10 +224,22 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
   window.addEventListener('pointermove', (event) => event.pointerType !== 'touch' && point(event, true), { signal, passive: true });
   window.addEventListener('pointerdown', (event) => event.pointerType === 'touch' && point(event, false), { signal, passive: true });
   document.documentElement.addEventListener('pointerleave', () => sky?.out(), { signal });
-  document.addEventListener('click', ({ target, clientX, clientY }) => {
-    if (!sky || !moving() || !(target instanceof Element) || target.closest(CONTROLS)) return;
-    sky.ring(clientX / canvas.clientWidth, clientY / canvas.clientHeight);
-  }, { signal });
+  document.addEventListener('pointerdown', ({ target, clientX, clientY, button, isPrimary }) => {
+    if (!sky || !moving() || leaving || button || !isPrimary) return;
+    if (!(target instanceof Element) || target.closest(CONTROLS) || holdsText(target)) return;
+    pressed = true;
+    sky.press(clientX / canvas.clientWidth, clientY / canvas.clientHeight);
+  }, { signal, passive: true });
+  const free = (released: boolean) => () => {
+    if (!pressed) return;
+    pressed = false;
+    if (released) sky?.release();
+    else sky?.cancel();
+  };
+  window.addEventListener('pointerup', free(true), { signal });
+  window.addEventListener('pointercancel', free(false), { signal });
+  window.addEventListener('blur', free(false), { signal });
+  for (const type of ['selectstart', 'contextmenu', 'dragstart']) document.addEventListener(type, (event) => pressed && event.preventDefault(), { signal });
   document.addEventListener('visibilitychange', () => !document.hidden && run(), { signal });
   const size = new ResizeObserver(redraw);
   size.observe(canvas);
@@ -232,15 +250,13 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
     setPlaying(next) {
       if (playing === next) return;
       playing = next;
-      if (next && halted) {
-        halted = false;
-        detail = limits.detail;
-        settled = false;
-        tried = null;
-        if (sky) sky.detail = detail;
-      }
       follow();
       if (next) run();
+    },
+    setView(next) {
+      view = next;
+      if (sky) Object.assign(sky, view);
+      if (!moving()) hold();
     },
     aim(project) {
       window.clearTimeout(waiting);
@@ -252,6 +268,10 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
         sky?.aim(project);
         if (!moving()) hold();
       }, AIM_DELAY);
+    },
+    arrival(project) {
+      if (!sky || !moving()) return null;
+      return aimed === project ? sky.arrival() : 0;
     },
     leave() {
       if (!sky || !moving()) return 0;

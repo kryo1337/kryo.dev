@@ -1,42 +1,9 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { TITLE } from '@/ui/styles';
-import { keyLabel, Settings, useSettings } from '../player/settings';
-import { useTouch } from '../player/touch';
 import KeyCap from '../ui/KeyCap';
 import { openPointMap } from './pointMap';
 
-const HINT_MS = 5000;
-
-type Hint = [string, string, string];
-
-function hints({ binds, toggleSprint }: Settings): Hint[] {
-  return [
-    toggleSprint
-      ? ['Press', keyLabel(binds.sprint), 'to toggle sprint on and off']
-      : ['Hold', keyLabel(binds.sprint), 'to sprint'],
-    ['Hold', keyLabel(binds.sneak), 'to sneak and stay on ledges'],
-    ['Walk up to a table and press', keyLabel(binds.interact), 'to open the project'],
-    ['Press', 'Esc', 'to pause and rebind your keys'],
-  ];
-}
-
-const TOUCH_HINTS: Hint[] = [
-  ['Push the stick', 'far forward', 'to sprint'],
-  ['Tap', 'Sneak', 'to sneak and stay on ledges'],
-  ['Walk up to a table and tap', 'Inspect', 'to open the project'],
-  ['Tap', 'Jump', 'twice to fly'],
-];
-
-function subscribeHint(onChange: () => void) {
-  const id = setInterval(onChange, 500);
-  return () => clearInterval(id);
-}
-
 export default function WorldLoader({ stage, detail, progress }: { stage: string; detail?: string; progress: number }) {
-  const settings = useSettings();
-  const tick = useSyncExternalStore(subscribeHint, () => Math.floor(Date.now() / HINT_MS), () => 0);
-  const list = useTouch() ? TOUCH_HINTS : hints(settings);
-  const [before, key, after] = list[tick % list.length];
   const percent = Math.floor(progress);
   const sky = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
@@ -44,12 +11,16 @@ export default function WorldLoader({ stage, detail, progress }: { stage: string
   useLayoutEffect(() => {
     const points = openPointMap();
     if (!points || !sky.current || !map.current) return;
-    const box = map.current;
+    const [box, room] = [map.current, sky.current];
     points.canvas.className = 'size-full';
-    sky.current.append(points.canvas);
-    const size = new ResizeObserver(() => points.place(box.getBoundingClientRect()));
+    room.append(points.canvas);
+    const size = new ResizeObserver(() => {
+      const ratio = Math.min(2, window.devicePixelRatio);
+      const { x, y, width } = box.getBoundingClientRect();
+      points.place({ width: Math.round(room.clientWidth * ratio), height: Math.round(room.clientHeight * ratio), ratio, box: { x, y, width } });
+    });
     size.observe(box);
-    size.observe(sky.current);
+    size.observe(room);
     return () => size.disconnect();
   }, []);
 
@@ -81,9 +52,9 @@ export default function WorldLoader({ stage, detail, progress }: { stage: string
 
       <p className="absolute inset-x-0 bottom-8 flex flex-wrap items-center justify-center gap-2 px-6 font-tui text-[22px] leading-none text-foreground [@media(max-height:500px)]:bottom-[max(0.75rem,env(safe-area-inset-bottom))]">
         <span className="text-[#9d989e]">Tip:</span>
-        <span>{before}</span>
-        <KeyCap>{key}</KeyCap>
-        <span>{after}</span>
+        <span>Use</span>
+        <KeyCap>Teleport</KeyCap>
+        <span>in the menu to jump to any hologram</span>
       </p>
     </div>
   );

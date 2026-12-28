@@ -1,7 +1,9 @@
 import { type FocusEvent, type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button, LinkButton } from "@/ui/Button";
 import { statusLabels } from "@/ui/status";
-import { Project, screenImage, thumbImage } from "@/projects";
+import { Project, thumbImage } from "@/projects";
+import ProjectPicture from "./ProjectPicture";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -41,21 +43,33 @@ function PreviewButtons({ project }: { project: Project }) {
 export default function ProjectBrowser({
   projects,
   hologram,
+  arrival,
+  pinned,
   onAim,
   onZoom,
 }: {
   projects: Project[];
   hologram: RefObject<HTMLButtonElement | null>;
+  arrival: (project: number) => number | null;
+  pinned: RefObject<boolean>;
   onAim: (project: number | null) => void;
   onZoom: (project: Project) => void;
 }) {
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [visit, setVisit] = useState(0);
+  const aimed = useRef<number | null>(null);
   const previewRef = useRef<HTMLElement>(null);
   const release = useRef(() => {});
-  const current = projects[selected];
+  const current = selected === null ? null : projects[selected];
+
+  const letGo = () => {
+    if (aimed.current === null || pinned.current) return;
+    aimed.current = null;
+    onAim(null);
+  };
 
   useEffect(() => {
-    release.current = () => onAim(null);
+    release.current = letGo;
   });
 
   useEffect(() => {
@@ -65,7 +79,10 @@ export default function ProjectBrowser({
   }, [hologram]);
 
   const choose = (index: number) => {
+    if (aimed.current === index) return;
+    aimed.current = index;
     setSelected(index);
+    setVisit(visit + 1);
     onAim(index);
   };
 
@@ -86,18 +103,18 @@ export default function ProjectBrowser({
   };
 
   const pick = (index: number) => {
-    choose(index);
+    flushSync(() => choose(index));
     if (!window.matchMedia("(max-width: 1023px)").matches) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     previewRef.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
   };
 
   const leave = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "mouse" && !e.currentTarget.contains(document.activeElement)) onAim(null);
+    if (e.pointerType === "mouse" && !e.currentTarget.contains(document.activeElement)) letGo();
   };
 
   const blur = (e: FocusEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(":hover")) onAim(null);
+    if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(":hover")) letGo();
   };
 
   return (
@@ -113,21 +130,21 @@ export default function ProjectBrowser({
         <span className="whitespace-nowrap">{projects.length} items</span>
       </div>
 
-      <div onKeyDown={handleKeyDown} className="list-veil flex flex-col max-lg:relative max-lg:-mx-4 max-lg:px-4 md:max-lg:-mx-8 md:max-lg:px-8 lg:col-start-1 lg:row-start-2">
+      <div onKeyDown={handleKeyDown} className="flex flex-col lg:col-start-1 lg:row-start-2">
         <ul className="flex flex-col gap-1">
           {projects.map((project, i) => {
             const on = i === selected;
             return (
               <li
                 key={project.title}
-                onMouseMove={() => choose(i)}
+                onPointerMove={(e) => e.pointerType === "mouse" && choose(i)}
                 onFocus={() => choose(i)}
                 className={`project-row -mx-4 has-[[data-row]:focus-visible]:outline-2 has-[[data-row]:focus-visible]:-outline-offset-4 has-[[data-row]:focus-visible]:outline-foreground ${on ? "project-row-on" : ""}`}
               >
                 <button
                   type="button"
                   data-row=""
-                  tabIndex={on ? 0 : -1}
+                  tabIndex={i === (selected ?? 0) ? 0 : -1}
                   aria-current={on ? "true" : undefined}
                   onClick={() => pick(i)}
                   className="grid min-h-16 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 text-left outline-none md:min-h-[88px] md:grid-cols-[48px_128px_minmax(0,1fr)_auto] md:gap-x-5 lg:max-xl:grid-cols-[48px_96px_minmax(0,1fr)_auto] lg:max-xl:gap-x-3"
@@ -162,7 +179,7 @@ export default function ProjectBrowser({
         <div className="flex min-h-10 items-center justify-between gap-4 py-3 text-[20px] text-muted">
           <span className="max-md:hidden pointer-coarse:hidden">hover or ↑ ↓ to browse · enter to open</span>
           <span className="ml-auto">
-            {pad(selected + 1)}/{pad(projects.length)}
+            {selected === null ? "--" : pad(selected + 1)}/{pad(projects.length)}
           </span>
         </div>
       </div>
@@ -170,28 +187,18 @@ export default function ProjectBrowser({
       <aside
         ref={previewRef}
         aria-label="Project preview"
-        className="flex scroll-mt-4 flex-col items-center self-start max-lg:order-first lg:sticky lg:top-8 lg:col-start-2 lg:row-start-2"
+        className={`flex scroll-mt-4 flex-col items-center self-start max-lg:order-first ${current ? "" : "invisible max-lg:hidden"} lg:sticky lg:top-8 lg:mt-4 lg:col-start-2 lg:row-start-2`}
       >
         <button
           ref={hologram}
           type="button"
-          onClick={() => onZoom(current)}
-          aria-label={`zoom ${current.title}`}
-          className="hologram relative block aspect-video w-full max-w-[min(640px,80svh)] cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground lg:w-[86%]"
+          onClick={() => current && onZoom(current)}
+          aria-label={current ? `zoom ${current.title}` : undefined}
+          className="relative block aspect-video w-full max-w-[min(640px,80svh)] cursor-zoom-in transition hover:brightness-115 focus-visible:outline-2 focus-visible:outline-offset-[calc(var(--hologram-pad)+5px)] focus-visible:outline-mauve lg:w-[86%]"
         >
-          <img
-            key={current.image}
-            loading="lazy"
-            src={current.image}
-            srcSet={`${screenImage(current.image)} 960w, ${current.image} 1920w`}
-            sizes="(min-width: 64rem) min(640px, 43vw), (min-width: 40rem) 640px, 240px"
-            alt={`${current.title} screenshot`}
-            decoding="async"
-            style={{ backgroundImage: `url(${thumbImage(current.image)})` }}
-            className="hologram-picture absolute inset-0 h-full w-full bg-contain bg-center bg-no-repeat object-contain text-transparent"
-          />
+          {current && <ProjectPicture key={visit} project={current} arrival={() => arrival(selected!)} />}
         </button>
-        <div className="text-veil mt-[clamp(120px,21svh,220px)] grid w-full">
+        <div className="mt-[clamp(120px,21svh,220px)] grid w-full">
           {projects.map((project, i) => (
             <div key={project.title} className={`flex flex-col gap-3 [grid-area:1/1] ${i === selected ? "" : "invisible"}`}>
               <div className="flex flex-wrap items-center justify-between gap-3">

@@ -4,7 +4,13 @@ import Panel from '@/ui/Panel';
 import { Button, LinkButton } from '@/ui/Button';
 import { TITLE } from '@/ui/styles';
 
-const World = lazy(() => import('./World'));
+const painted = () =>
+  new Promise<void>((resolve) => {
+    if (document.hidden) resolve();
+    else requestAnimationFrame(() => setTimeout(resolve));
+  });
+
+const World = lazy(() => painted().then(() => import('./World')));
 const BOOT_SCREEN = <WorldLoader stage="Loading game files" progress={0} />;
 
 const subscribe = () => () => {};

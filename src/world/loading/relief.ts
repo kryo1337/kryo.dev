@@ -1,6 +1,6 @@
 import { columnIndex, SIZE_X, SIZE_Y, WORLD, X0, Z0 } from '../map';
 import { CHUNKS } from '../map/size';
-import { CHUNK_CELLS, MAP_CELLS } from './pointMap';
+import { CHUNK_CELLS, MAP_CELLS } from './points';
 
 const CELL = SIZE_X / MAP_CELLS;
 const FLAT = 0.13;
