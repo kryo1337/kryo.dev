@@ -1,4 +1,4 @@
-import { createCamera, DRAWN, type Frame, orbitHeights, type Place, type View, viewOf } from './camera';
+import { createCamera, DRAWN, type Frame, type Place, trackOver, type View, viewOf } from './camera';
 import { CHUNK, CHUNKS, type Cloud, FRAYED, LAYERS, ORIGIN, ROUNDING, ROWS, TEXELS } from './format';
 import { createMesh, type Run } from './mesh';
 import { placesOf } from './places';
@@ -37,6 +37,9 @@ export interface Sky {
   press: (x: number, y: number) => void;
   release: () => void;
   cancel: () => void;
+  grab: () => boolean;
+  drag: (turn: number, tilt: number) => void;
+  drop: (turnSpeed: number) => void;
   arrival: () => number;
   out: () => void;
   leave: () => void;
@@ -64,7 +67,7 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
   const tunnel = createTunnel();
   const sparks = createSparks(gl, cloud, touch.light);
   const places = placesOf(cloud.tables);
-  const camera = createCamera(orbitHeights(cloud.tops));
+  const camera = createCamera(trackOver(cloud.tops));
   const empty = gl.createVertexArray();
   const { canvas } = gl;
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
@@ -177,6 +180,9 @@ export function createSky(gl: WebGL2RenderingContext, programs: Programs, cloud:
     press: touch.press,
     release: touch.release,
     cancel: touch.cancel,
+    grab: () => camera.grab(time),
+    drag: camera.drag,
+    drop: (turnSpeed) => camera.drop(turnSpeed, time),
     arrival: () => camera.flown(time),
     out: touch.out,
     leave() {

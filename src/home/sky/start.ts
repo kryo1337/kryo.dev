@@ -17,6 +17,10 @@ const SCROLLED_MS = 150;
 const RETRY_MS = 3000;
 const LEAVE_MS = 1550;
 const CONTROLS = 'a, button, [role=dialog]';
+const SLACK = { mouse: 6, touch: 10 };
+const TURN_REACH = 1.9;
+const TILT_REACH = 1.6;
+const FLICK_MS = 90;
 const LOWEST_ANCHOR = 0.7;
 const PHONE = { detail: 0.5, ratio: 1.6, frameMs: 10 };
 const DESK = { detail: 1, ratio: Infinity, frameMs: 7.4 };
@@ -54,6 +58,13 @@ const loadCloud = (points: Promise<ArrayBuffer>, signal: AbortSignal) =>
 
 const holdsText = ({ childNodes }: Element) => [...childNodes].some((node) => node instanceof Text && node.data.trim());
 
+interface Press {
+  id: number;
+  mouse: boolean;
+  trail: { x: number; y: number; at: number }[];
+  turning: boolean;
+}
+
 export interface Show {
   setPlaying: (playing: boolean) => void;
   setView: (view: { bare: boolean; dimmed: boolean }) => void;
@@ -90,7 +101,7 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
   let scrolled = 0;
   let aimed: number | null = null;
   let waiting = 0;
-  let pressed = false;
+  let pressed: Press | null = null;
   let view = { bare: false, dimmed: false };
 
   const moving = () => playing;
@@ -224,17 +235,52 @@ export function startSky({ canvas, hologram, playing, onHalt, points }: Stage): 
   window.addEventListener('pointermove', (event) => event.pointerType !== 'touch' && point(event, true), { signal, passive: true });
   window.addEventListener('pointerdown', (event) => event.pointerType === 'touch' && point(event, false), { signal, passive: true });
   document.documentElement.addEventListener('pointerleave', () => sky?.out(), { signal });
-  document.addEventListener('pointerdown', ({ target, clientX, clientY, button, isPrimary }) => {
+  document.addEventListener('pointerdown', ({ target, clientX: x, clientY: y, button, isPrimary, pointerId, pointerType, timeStamp }) => {
     if (!sky || !moving() || leaving || button || !isPrimary) return;
     if (!(target instanceof Element) || target.closest(CONTROLS) || holdsText(target)) return;
-    pressed = true;
-    sky.press(clientX / canvas.clientWidth, clientY / canvas.clientHeight);
+    pressed = { id: pointerId, mouse: pointerType === 'mouse', trail: [{ x, y, at: timeStamp }], turning: false };
+    sky.press(x / canvas.clientWidth, y / canvas.clientHeight);
   }, { signal, passive: true });
-  const free = (released: boolean) => () => {
-    if (!pressed) return;
-    pressed = false;
-    if (released) sky?.release();
-    else sky?.cancel();
+  window.addEventListener('pointermove', ({ clientX: x, clientY: y, pointerId, timeStamp: at }) => {
+    if (!sky || !pressed || pressed.id !== pointerId || leaving) return;
+    const { trail, mouse } = pressed;
+    const last = trail[trail.length - 1];
+    if (!pressed.turning) {
+      if (!mouse && !view.bare) return;
+      if (Math.hypot(x - last.x, y - last.y) < (mouse ? SLACK.mouse : SLACK.touch) || !sky.grab()) return;
+      pressed.turning = true;
+      pressed.trail = [{ x, y, at }];
+      sky.cancel();
+      canvas.setPointerCapture(pointerId);
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
+    const [turn, tilt] = swept(x - last.x, y - last.y);
+    sky.drag(turn, tilt);
+    pressed.trail = [...trail.filter((spot) => at - spot.at < FLICK_MS), { x, y, at }];
+  }, { signal, passive: true });
+
+  function swept(x: number, y: number) {
+    const size = Math.min(canvas.clientHeight, canvas.clientWidth * 1.6);
+    return [(x / size) * TURN_REACH, (y / size) * TILT_REACH] as const;
+  }
+
+  const free = (released: boolean) => (event: Event) => {
+    if (!pressed || (event instanceof PointerEvent && event.pointerId !== pressed.id)) return;
+    const { turning, trail } = pressed;
+    pressed = null;
+    if (!turning) {
+      if (released) sky?.release();
+      else sky?.cancel();
+      return;
+    }
+    canvas.style.cursor = '';
+    const recent = trail.filter((spot) => event.timeStamp - spot.at < FLICK_MS);
+    if (!released || recent.length < 2) return sky?.drop(0);
+    const last = recent[recent.length - 1];
+    const seconds = Math.max(16, event.timeStamp - recent[0].at) / 1000;
+    const [turn] = swept(last.x - recent[0].x, 0);
+    sky?.drop(turn / seconds);
   };
   window.addEventListener('pointerup', free(true), { signal });
   window.addEventListener('pointercancel', free(false), { signal });

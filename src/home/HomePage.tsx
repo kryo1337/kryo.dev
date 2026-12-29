@@ -79,7 +79,9 @@ export default function HomePage() {
   };
 
   return (
-    <main className="relative isolate min-h-screen overflow-x-clip text-foreground [--muted:#9d989e] selection:bg-mauve-dim/30">
+    <main
+      className={`relative isolate min-h-screen overflow-x-clip text-foreground [--muted:#9d989e] selection:bg-mauve-dim/30 ${bare ? "touch-none" : ""}`}
+    >
       <Sky ref={sky} playing={wanted && !halted} bare={bare} dimmed={zoomed !== null} hologram={hologram} onHalt={halt} onLoaded={prefetchWorldWhenIdle} />
       <div inert={leaving || bare || zoomed !== null} className={`page-text transition-opacity duration-300 ${leaving || bare ? "opacity-0" : ""}`}>
         <Hero
@@ -127,7 +129,10 @@ export default function HomePage() {
           <button type="button" autoFocus onClick={show} className="link-tui">
             [show ui]
           </button>
-          <p className="hint-out pointer-events-none fixed inset-x-0 bottom-8 text-center text-[20px]">click the map, or hold to charge a bigger wave</p>
+          <p className="hint-out pointer-events-none fixed inset-x-0 bottom-8 px-6 text-center text-[20px] leading-tight text-balance">
+            <span className="bg-background box-decoration-clone px-2 pointer-coarse:hidden">click the map, hold to charge a bigger wave, or drag to spin it</span>
+            <span className="hidden bg-background box-decoration-clone px-2 pointer-coarse:inline">tap the map, hold to charge a bigger wave, or swipe to spin it</span>
+          </p>
         </div>
       )}
 

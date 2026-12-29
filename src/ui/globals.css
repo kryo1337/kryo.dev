@@ -164,7 +164,7 @@ body {
 }
 
 .hint-out {
-  animation: hint-out 5s ease-in forwards;
+  animation: hint-out 7s ease-in forwards;
 }
 
 @keyframes hint-out {
