@@ -200,7 +200,7 @@ void main() {
   float side = focal / far;
   float facing = abs(eye[int(face.x & 7u) >> 1] - p[int(face.x & 7u) >> 1]) / far;
   float count = clamp(dotsFor(side * sqrt(mix(1.0, clamp(facing * 2.0, 0.16, 1.0), smoothstep(8.0, 20.0, side))), edges != 0u), 0.5, 225.0);
-  float part = clamp(count - order, 0.0, 1.0) * min(1.0, facing / 0.34);
+  float part = clamp(count - order, 0.0, 1.0) * pow(min(1.0, facing / 0.34), edges != 0u && int(face.x & 7u) >> 1 == 1 ? 1.5 : 1.0);
   if (part <= 0.0) { hide(); return; }
   float area = float(face.z * face.w) / 256.0;
   if (random(id + 31u) > min(1.0, area * (kind == 2u ? 3.2 : 1.6))) { hide(); return; }
